@@ -124,6 +124,44 @@ ordinario via OIDC.
 Regole: staging sempre prima; produzione solo dopo staging riuscito e approvazione di una persona;
 ogni ambiente ha il proprio snapshot di rollback.
 
+## Migrazione una tantum di produzione
+
+Produzione gira sul deploy storico: nessuno stamp di rilascio (`/deployment_health` e `/api/deployment-health` danno 404),
+quindi `plan` e `snapshot` si rifiutano. Serve **un solo aggiornamento sul posto** con le credenziali personali
+dell'operatore, poi il flusso ordinario via OIDC. Stato letto il 28/11/2026: 139 funzioni Python (131 HTTP o schedulate,
+8 trigger Firestore), 1 sito SSR e la funzione legacy `app` (js_codebase, non toccata); il codice ne ha 141: mancano
+`deployment_health` e `recover_order_event`, da **creare**. Nessuna funzione orfana, niente da cancellare.
+
+- Strumento: `scripts/deployment/migrate_production.py` (`prepare`, `check`, `apply`) + `firebase-migrate-production.cjs`.
+- Guard (`installCliGuards`, opzione `productionMigration`): aggiorna solo le 139 funzioni approvate, tipo di trigger
+  invariato; crea solo le 2 nuove (accesso pubblico solo per queste); cancellare e' vietato; i job Scheduler si sostituiscono
+  solo per le 3 funzioni schedulate approvate; nessuna scrittura IAM su segreti, progetto o servizi.
+- `check` (sola lettura, nessuna scrittura): inventario esatto, invoker Cloud Run coerenti (HTTP `allUsers`, schedulate
+  l'account runtime), retention del registro, e salva `.local/release/pre-migration-traffic.json` (nomi di servizi e
+  revisioni che servono traffico adesso, punto di partenza per un ripristino manuale).
+- `apply`: richiede `PRODUCTION_MIGRATION_APPROVED=true` (consenso distinto), operatore con OAuth personale verificato,
+  commit pulito di `origin/main`. Fasi: backend, verifica di tutti gli stamp, sito, smoke. In caso di errore si ferma:
+  nessun rollback ne' retry automatici. Non produce una baseline di rollback.
+- Le variabili pubbliche si leggono con `--from-github-variables` (solo i 13 nomi pubblici dell'Environment `production`).
+- Prerequisito di provisioning (scritture cloud a parte, con ok dell'owner): le 3 funzioni schedulate devono avere come
+  unico invoker l'account runtime; `check` elenca quelle da correggere.
+- **Eccezione accettata dall'owner il 28/11/2026:** per lanciare in giornata la revisione indipendente del codice di
+  guardia e gli strumenti di ripristino dedicati sono rimandati a dopo la migrazione.
+
+## Ri-baseline controllato (file di topologia)
+
+`verify_topology` rifiuta ogni rilascio automatico se, tra il commit del sito live e il nuovo commit, cambiano
+`firebase.json`, `mcp-backend/functions/triggers`, `mcp-backend/functions/api/decorators` o
+`mcp-backend/functions/config/function_secrets.py` (opzioni globali: account, limiti di istanza, memoria). Il controllo e nello
+snapshot, quindi **blocca ogni rilascio** finche il commit live non include la modifica. Esempio: la PR #57 (512 MiB) ha fatto
+fallire il rilascio staging `46191545324` allo snapshot, prima di qualsiasi modifica (errore "trigger/deployment topology changed").
+
+Procedura: un aggiornamento sul posto con le credenziali dell'operatore, che ristampa l'identita di ogni funzione al nuovo commit.
+- Staging: `scripts/deployment/migrate_staging.py prepare|apply` (130 funzioni HTTP + sito, `MIGRATION_APPROVED=true`).
+- Produzione: `scripts/deployment/migrate_production.py check|apply --update-only` (tutte le funzioni esistono: nessuna creazione),
+  stessi controlli e consensi della migrazione, `PRODUCTION_MIGRATION_APPROVED=true`. Prima `check` (sola lettura).
+- Regola: raggruppare le modifiche di topologia in un solo ri-baseline per ambiente.
+
 ## Rollback
 
 **Snapshot (prima di ogni deploy, passo d).** Salva, per ogni servizio Cloud Run, le revisioni attive e le
@@ -331,6 +369,25 @@ account, CPU) di tutti gli endpoint, incluso il pagamento PayPal live, e richied
 4. Prova a vuoto: `operation=verify` su produzione (sola lettura, include il dry run del backend), poi `ROLLBACK_BASELINE_VERIFIED`
    per produzione e un primo rilascio con approvazione manuale; `ENABLE_PRODUCTION_DEPLOY` resta spento finché la prova non è verde.
 5. Dopo il primo rilascio: stesse verifiche di staging (smoke, controlli pubblici) e solo allora rilascio automatico dopo staging.
+
+**Avanzamento (28/11/2026, sera).** Passi 1-3 fatti: segreti in Secret Manager, identita e WIF, Environment GitHub `production`
+(revisore owner, nessun bypass admin, solo `main`, 11 variabili pubbliche). Il passo 4 `operation=verify` con
+`verify_environment=production` e verde (run 46163021593): accesso federato, probe in sola lettura e dry run del backend.
+Ancora spenti: `ENABLE_PRODUCTION_DEPLOY`, `ROLLBACK_BASELINE_VERIFIED`, `PAYMENT_ROLLOUT_APPROVED`. Nessun deploy fatto.
+
+**Cosa serve oltre ai permessi di progetto (scoperto con i fallimenti del verify, utile per ogni nuovo progetto).**
+- Sul bucket Storage dell'app: `github-deploy` con un ruolo custom che contiene solo `storage.buckets.get`; `app-runtime` con `storage.objectAdmin`.
+- Sui bucket `gcf-v2-sources-*` e `gcf-v2-uploads-*` della regione: `functions-build` con `storage.objectViewer`.
+- Sul repository Artifact Registry `gcf-artifacts`: `github-deploy` reader, `functions-build` writer.
+- A livello progetto: `roles/eventarc.eventReceiver` per `app-runtime` (richiesto dal guard se il backend ha trigger a evento).
+- Catalogo: il bucket di produzione e `mcp-website-2a1ad.firebasestorage.app` e le origini includono `https://musiconnectingpeople.com`.
+- Il log del job nasconde il messaggio del guard: per capire un errore leggere `scripts/deployment/cli-guards.cjs` e confrontare con lo staging.
+
+**Prima del primo deploy reale (non ancora fatto).** Il primo rilascio OIDC sostituisce la configurazione di tutte le funzioni
+(modalita provider, segreti, account). Variabili presenti oggi nelle revisioni e non lette dal nuovo codice:
+`MAILERLITE_API_KEY`, `PAYPAL_MERCHANT_ID`, `GOOGLE_MAIL_REFRESH_TOKEN`; da confrontare con i default del nuovo codice:
+`GMAIL_MAIL`, `CONTACT_MESSAGES_TO_EMAIL`, `LOGO_URL`, `INSTAGRAM_URL`, `MAILERSEND_LOGO_URL`, `GENDER_API_URL`.
+Decisione owner: primo deploy dopo il lancio, con approvazione manuale e snapshot di partenza.
 
 **Latenza (misure del 28/11/2026, curl dall'Italia, 4 richieste per endpoint).** A caldo 0,22-0,33 s su produzione e staging
 (baseline del 24/10: 0,26-0,39 s): invariata. Alla prima richiesta dopo inattività 4,6-13 s su entrambe (istanze a 0). Rimedio
