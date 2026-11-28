@@ -122,6 +122,19 @@ def verify_deployed(manifest, cloud, *, hosting=False, stamps=True):
         release.smoke(manifest, site_sha=manifest['sha'])
 
 
+def retention_allowed(repository, name):
+    """Same rule as `migrationRetentionAllowed` in cli-guards.cjs: the opt-out label does not disable an existing
+    DELETE policy, so a DELETE policy must be a dry run. Both layers must agree, or the CLI guard would stop the
+    run in the middle of the deploy (firebase-tools checks the repository only after the updates)."""
+    policies = list(repository.get('cleanupPolicies', {}).values())
+    deletes = any(policy.get('action') == 'DELETE' for policy in policies)
+    dry_run = repository.get('cleanupPolicyDryRun') is True
+    opted_out = repository.get('labels', {}).get('firebase-functions-cleanup-opted-out') == 'true'
+    require(repository.get('name') == name and not (deletes and not dry_run) and
+        (opted_out or (bool(policies) and (dry_run or not deletes))),
+        'artifact retention that cannot delete images during migration')
+
+
 def read_checks(manifest, cloud, scratch):
     """Everything that can be verified before the first write. Returns nothing; raises on the first problem."""
     release.cloud_preflight(manifest, cloud=cloud)
@@ -129,7 +142,7 @@ def read_checks(manifest, cloud, scratch):
     validate_existing_inventory(manifest, functions, release.hosting(manifest, '/releases?pageSize=1', cloud=cloud))
     repository = json.loads(cloud(manifest, 'artifacts', 'repositories', 'describe', 'gcf-artifacts',
         '--location', release.REGION, '--format=json(name,labels,cleanupPolicies,cleanupPolicyDryRun)'))
-    staging.validate_migration_retention(repository,
+    retention_allowed(repository,
         'projects/' + manifest['project'] + '/locations/' + release.REGION + '/repositories/gcf-artifacts')
     bad = invoker_mismatches(manifest, cloud)
     require(not bad, 'service invokers match the approved configuration; owner provisioning needed for: ' + ', '.join(bad))
@@ -176,9 +189,11 @@ def apply(manifest, env):
         verify_deployed(manifest, cloud)
         firebase('hosting')
         verify_deployed(manifest, cloud, hosting=True)
-    except Exception:
+    except BaseException as error:  # an interrupt (Ctrl-C, closed terminal) also leaves production half-updated
         result['status'] = 'incomplete-owner-investigation-required'
         record.write_text(json.dumps(result) + '\n')
+        if not isinstance(error, Exception):
+            raise
         raise ValueError('Migration stopped; inspect public result and cloud inventory; no automatic rollback or retry') from None
     result['status'] = 'migrated-not-a-rollback-baseline'
     record.write_text(json.dumps(result) + '\n')
