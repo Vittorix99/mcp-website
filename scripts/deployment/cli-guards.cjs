@@ -66,15 +66,36 @@ function migrationRetentionAllowed(repo) {
     (policies.length > 0 && (repo.cleanupPolicyDryRun === true || policies.every(policy => policy.action !== 'DELETE')))
 }
 
-function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, httpUpdatesOnly = false, approvedFunctions = []} = {}) {
+// One-time production migration: `update` ids already exist and are updated in place, `create` ids are the only
+// functions that may be created (public HTTP only), `kinds` maps every approved id to http|event|schedule.
+function validateProductionMigration(manifest, plan) {
+  const ids = [...plan.update, ...plan.create]
+  requireCondition(manifest.environment === 'production' && manifest.project === catalog.environments.production.project_id &&
+    ids.every(id => /^[a-z][a-z0-9_-]{0,62}$/.test(id)) && new Set(ids).size === ids.length &&
+    plan.update.length > 0 && plan.create.every(id => plan.kinds[id] === 'http') &&
+    ids.every(id => ['http','event','schedule'].includes(plan.kinds[id])) &&
+    Object.keys(plan.kinds).length === ids.length, 'Production migration requires an exact approved inventory')
+}
+
+function endpointKind(endpoint) {
+  const kinds = [['httpsTrigger','http'],['eventTrigger','event'],['scheduleTrigger','schedule']]
+    .filter(([field]) => endpoint[field]).map(([, kind]) => kind)
+  const others = ['callableTrigger','taskQueueTrigger','blockingTrigger'].some(field => endpoint[field])
+  return kinds.length === 1 && !others ? kinds[0] : null
+}
+
+function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, httpUpdatesOnly = false, approvedFunctions = [],
+  productionMigration = null} = {}) {
   validateIdentities(manifest)
+  requireCondition(!productionMigration || (!bootstrap && !migrate && !httpUpdatesOnly), 'Production migration excludes other restricted modes')
+  if (productionMigration) validateProductionMigration(manifest, productionMigration)
   requireCondition(!bootstrap || manifest.environment === 'staging', 'Bootstrap requires staging')
   // One-time owner migration: update the existing approved HTTP functions in place, never create or delete.
   requireCondition(!migrate || (!bootstrap && manifest.environment === 'staging'), 'Migration requires staging and excludes bootstrap')
   requireCondition(!httpUpdatesOnly || (!bootstrap && !migrate && manifest.environment === 'staging' &&
     approvedFunctions.length > 0 && approvedFunctions.every(id => /^[a-z][a-z0-9_-]{0,62}$/.test(id)) &&
     new Set(approvedFunctions).size === approvedFunctions.length), 'HTTP updates require an approved staging inventory')
-  const restricted = bootstrap || migrate || httpUpdatesOnly
+  const restricted = bootstrap || migrate || httpUpdatesOnly || Boolean(productionMigration)
   requireCondition(cli('./package.json').version === '14.26.0', 'Review the pinned CLI adapter')
   const functions = cli('./lib/gcp/cloudfunctionsv2.js')
   const resource = cli('./lib/gcp/resourceManager.js')
@@ -85,12 +106,13 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
   const proto = cli('./lib/gcp/proto.js')
   const artifacts = cli('./lib/functions/artifacts.js')
   const secrets = cli('./lib/gcp/secretManager.js')
+  const scheduler = cli('./lib/gcp/cloudscheduler.js')
   const originals = {deleteFunction:functions.deleteFunction,updateFunction:functions.updateFunction,
     createFunction:functions.createFunction,
     cleanupCheck:artifacts.checkCleanupPolicy,cleanupSet:artifacts.setCleanupPolicies,convert:functions.functionFromEndpoint, projectSet:resource.setIamPolicy,
     secretSet:secrets.setIamPolicy,
     agentCheck:checks.ensureServiceAgentRoles, accountCheck:checks.checkServiceAccountIam, runSet:run.setIamPolicy,
-    invokerCreate:run.setInvokerCreate, invokerUpdate:run.setInvokerUpdate}
+    invokerCreate:run.setInvokerCreate, invokerUpdate:run.setInvokerUpdate, jobWrite:scheduler.createOrReplaceJob}
   if (bootstrap) {
     functions.deleteFunction = async () => { throw new Error('Bootstrap forbids function deletion and destructive recovery') }
     functions.updateFunction = async () => { throw new Error('Bootstrap requires new functions; updates need owner investigation') }
@@ -134,6 +156,41 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
       return originals.updateFunction.call(this,cloudFunction,...rest)
     }
   }
+  if (productionMigration) {
+    const updatable = new Set(productionMigration.update)
+    const creatable = new Set(productionMigration.create)
+    const functionId = cloudFunction => {
+      const id = String(cloudFunction?.name || '').split('/').at(-1)
+      requireCondition(cloudFunction?.name === `projects/${manifest.project}/locations/us-central1/functions/${id}`, 'Unexpected function target')
+      return id
+    }
+    functions.deleteFunction = async () => { throw new Error('Production migration forbids function deletion') }
+    functions.createFunction = async function(cloudFunction, ...rest) {
+      requireCondition(creatable.has(functionId(cloudFunction)), 'Unapproved production creation')
+      return originals.createFunction.call(this,cloudFunction,...rest)
+    }
+    functions.updateFunction = async function(cloudFunction, ...rest) {
+      const id = functionId(cloudFunction)
+      requireCondition(updatable.has(id) || webFunctions.has(id), 'Unapproved production update')
+      return originals.updateFunction.call(this,cloudFunction,...rest)
+    }
+    artifacts.checkCleanupPolicy = async (project, locations) => {
+      requireCondition(project === manifest.project && locations.every(location => location === 'us-central1'), 'Unexpected artifact repository')
+      for (const location of locations) {
+        const repo = await artifacts.getRepo(project,location,true)
+        requireCondition(repo.name === `projects/${project}/locations/${location}/repositories/gcf-artifacts` &&
+          migrationRetentionAllowed(repo), 'Approved artifact retention required before migration')
+      }
+      return {locationsToSetup:[],locationsWithErrors:[]}
+    }
+    // Scheduled functions replace their Cloud Scheduler job: only the approved jobs, in the approved region.
+    const approvedJobs = new Set(productionMigration.update.filter(id => productionMigration.kinds[id] === 'schedule')
+      .map(id => `projects/${manifest.project}/locations/us-central1/jobs/firebase-schedule-${id}-us-central1`))
+    scheduler.createOrReplaceJob = async function(job, ...rest) {
+      requireCondition(approvedJobs.has(job?.name), 'Unapproved scheduler job')
+      return originals.jobWrite.call(this,job,...rest)
+    }
+  }
   function serviceTarget(project, name) {
     requireCondition(project === manifest.project && typeof name === 'string' &&
       name === `projects/${manifest.project}/locations/us-central1/services/${name.split('/').at(-1)}` &&
@@ -141,7 +198,13 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
   }
   functions.functionFromEndpoint = endpoint => {
     const result = withBuildIdentity(endpoint,manifest,originals.convert)
-    if (restricted) {
+    if (productionMigration && endpoint.codebase === 'python_codebase') {
+      const id = endpoint.id
+      requireCondition(productionMigration.kinds[id] === endpointKind(endpoint), 'Production migration changes the trigger kind')
+      if (productionMigration.create.includes(id)) {
+        newPublicServices.add(`projects/${manifest.project}/locations/us-central1/services/${id.toLowerCase().replaceAll('_','-')}`)
+      }
+    } else if (restricted) {
       requireCondition(endpoint.httpsTrigger && !endpoint.eventTrigger && !endpoint.scheduleTrigger &&
         !endpoint.taskQueueTrigger && !endpoint.blockingTrigger, 'Restricted staging modes only permit HTTP functions')
       if (endpoint.codebase === 'python_codebase') {
@@ -178,7 +241,7 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
   }
   run.setInvokerCreate = async (project, name, invoker, ...rest) => {
     serviceTarget(project,name)
-    requireCondition(bootstrap && newPublicServices.has(name) &&
+    requireCondition((bootstrap || productionMigration) && newPublicServices.has(name) &&
       JSON.stringify(invoker) === '["public"]', 'New service IAM requires approved operator bootstrap')
     return originals.invokerCreate(project,name,invoker,...rest)
   }
@@ -206,15 +269,16 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
     run.setIamPolicy = originals.runSet
     run.setInvokerCreate = originals.invokerCreate
     run.setInvokerUpdate = originals.invokerUpdate
+    scheduler.createOrReplaceJob = originals.jobWrite
   }
 }
 
-function bootstrapSelectors(cli, endpoints) {
+function endpointSelectors(cli, endpoints, kinds) {
   requireCondition(Array.isArray(endpoints) && endpoints.length > 0 &&
     endpoints.every(row => /^[a-z][a-z0-9_-]{0,62}$/.test(row.id) &&
       ['http','event','schedule'].includes(row.kind)) &&
     new Set(endpoints.map(row => row.id)).size === endpoints.length, 'Invalid bootstrap inventory')
-  const approved = endpoints.filter(row => row.kind === 'http').map(row => row.id).sort()
+  const approved = endpoints.filter(row => kinds.includes(row.kind)).map(row => row.id).sort()
   requireCondition(approved.length > 0, 'Empty bootstrap HTTP inventory')
   const only = approved.map(id => 'functions:python_codebase:' + id).join(',')
   const helper = cli('./lib/deploy/functions/functionsDeployHelper.js')
@@ -225,4 +289,8 @@ function bootstrapSelectors(cli, endpoints) {
   return only
 }
 
-module.exports = {bootstrapSelectors, validateIdentities, withBuildIdentity, assertProjectBindings, installCliGuards, migrationRetentionAllowed}
+function bootstrapSelectors(cli, endpoints) {
+  return endpointSelectors(cli, endpoints, ['http'])
+}
+
+module.exports = {bootstrapSelectors, endpointSelectors, endpointKind, validateProductionMigration, validateIdentities, withBuildIdentity, assertProjectBindings, installCliGuards, migrationRetentionAllowed}
