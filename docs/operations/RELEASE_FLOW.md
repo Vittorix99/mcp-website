@@ -124,6 +124,30 @@ ordinario via OIDC.
 Regole: staging sempre prima; produzione solo dopo staging riuscito e approvazione di una persona;
 ogni ambiente ha il proprio snapshot di rollback.
 
+## Migrazione una tantum di produzione
+
+Produzione gira sul deploy storico: nessuno stamp di rilascio (`/deployment_health` e `/api/deployment-health` danno 404),
+quindi `plan` e `snapshot` si rifiutano. Serve **un solo aggiornamento sul posto** con le credenziali personali
+dell'operatore, poi il flusso ordinario via OIDC. Stato letto il 28/11/2026: 139 funzioni Python (131 HTTP o schedulate,
+8 trigger Firestore), 1 sito SSR e la funzione legacy `app` (js_codebase, non toccata); il codice ne ha 141: mancano
+`deployment_health` e `recover_order_event`, da **creare**. Nessuna funzione orfana, niente da cancellare.
+
+- Strumento: `scripts/deployment/migrate_production.py` (`prepare`, `check`, `apply`) + `firebase-migrate-production.cjs`.
+- Guard (`installCliGuards`, opzione `productionMigration`): aggiorna solo le 139 funzioni approvate, tipo di trigger
+  invariato; crea solo le 2 nuove (accesso pubblico solo per queste); cancellare e' vietato; i job Scheduler si sostituiscono
+  solo per le 3 funzioni schedulate approvate; nessuna scrittura IAM su segreti, progetto o servizi.
+- `check` (sola lettura, nessuna scrittura): inventario esatto, invoker Cloud Run coerenti (HTTP `allUsers`, schedulate
+  l'account runtime), retention del registro, e salva `.local/release/pre-migration-traffic.json` (nomi di servizi e
+  revisioni che servono traffico adesso, punto di partenza per un ripristino manuale).
+- `apply`: richiede `PRODUCTION_MIGRATION_APPROVED=true` (consenso distinto), operatore con OAuth personale verificato,
+  commit pulito di `origin/main`. Fasi: backend, verifica di tutti gli stamp, sito, smoke. In caso di errore si ferma:
+  nessun rollback ne' retry automatici. Non produce una baseline di rollback.
+- Le variabili pubbliche si leggono con `--from-github-variables` (solo i 13 nomi pubblici dell'Environment `production`).
+- Prerequisito di provisioning (scritture cloud a parte, con ok dell'owner): le 3 funzioni schedulate devono avere come
+  unico invoker l'account runtime; `check` elenca quelle da correggere.
+- **Eccezione accettata dall'owner il 28/11/2026:** per lanciare in giornata la revisione indipendente del codice di
+  guardia e gli strumenti di ripristino dedicati sono rimandati a dopo la migrazione.
+
 ## Rollback
 
 **Snapshot (prima di ogni deploy, passo d).** Salva, per ogni servizio Cloud Run, le revisioni attive e le
