@@ -193,3 +193,20 @@ test('production migration updates exactly one SSR site function and nothing it 
     assert.throws(() => functions.functionFromEndpoint({...ssr('ssrsite'), httpsTrigger:undefined, scheduleTrigger:{schedule:'every 24 hours'}}), /only permit HTTP functions/)
   } finally { restore(); unstub() }
 })
+
+test('update-only production migration has no function to create and keeps every guard', async () => {
+  const cli = createRequire(require.resolve('firebase-tools/package.json'))
+  const updateOnly = {...manifest, bootstrap:{operator, endpoints, create:[]}}
+  const only = migrationPlan(updateOnly)
+  assert.deepEqual(only.create, [])
+  assert.equal(only.update.length, endpoints.length)
+  const {functions, calls, unstub} = stub(cli)
+  const restore = installCliGuards(cli, updateOnly, {productionMigration:only})
+  try {
+    await functions.updateFunction({name:name('deployment_health')})
+    assert.deepEqual(calls.update, [name('deployment_health')])
+    await assert.rejects(functions.createFunction({name:name('deployment_health')}), /Unapproved production creation/)
+    await assert.rejects(functions.createFunction({name:name('brand_new')}), /Unapproved production creation/)
+    await assert.rejects(functions.updateFunction({name:name('brand_new')}), /Unapproved production update/)
+  } finally { restore(); unstub() }
+})

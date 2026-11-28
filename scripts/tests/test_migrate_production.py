@@ -247,3 +247,23 @@ def test_an_interrupt_marks_the_run_incomplete_and_is_not_swallowed(tmp_path, mo
     with pytest.raises(KeyboardInterrupt):
         migrate.apply(manifest, env)
     assert json.loads((scratch / 'migration-production-result.json').read_text())['status'] == 'incomplete-owner-investigation-required'
+
+
+def test_update_only_mode_creates_nothing_and_expects_every_function_to_exist():
+    endpoints = ENDPOINTS
+    env = {key: value for key, value in environment().items() if not key.startswith('GITHUB_')}
+    manifest = migrate.prepare(env, endpoints, create=[])
+    assert manifest['bootstrap']['create'] == []
+    everything = [e['id'] for e in endpoints]
+    migrate.validate_existing_inventory(manifest, live(manifest, python=everything), HOSTING)
+    # The first-run inventory (new functions missing) is not valid for update-only, and vice versa.
+    with pytest.raises(ValueError):
+        migrate.validate_existing_inventory(manifest, live(manifest), HOSTING)
+    first = manifest_for()
+    with pytest.raises(ValueError):
+        migrate.validate_existing_inventory(first, live(first, python=everything), HOSTING)
+    # `create` can never name a function outside the approved new ones, and cannot repeat.
+    for bad in [['get_event'], ['deployment_health', 'deployment_health'], ['on_member']]:
+        with pytest.raises(ValueError):
+            migrate.prepare(env, endpoints, create=bad)
+    assert migrate.prepare(env, endpoints, create=['deployment_health'])['bootstrap']['create'] == ['deployment_health']

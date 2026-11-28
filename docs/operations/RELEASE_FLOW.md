@@ -148,6 +148,20 @@ dell'operatore, poi il flusso ordinario via OIDC. Stato letto il 28/11/2026: 139
 - **Eccezione accettata dall'owner il 28/11/2026:** per lanciare in giornata la revisione indipendente del codice di
   guardia e gli strumenti di ripristino dedicati sono rimandati a dopo la migrazione.
 
+## Ri-baseline controllato (file di topologia)
+
+`verify_topology` rifiuta ogni rilascio automatico se, tra il commit del sito live e il nuovo commit, cambiano
+`firebase.json`, `mcp-backend/functions/triggers`, `mcp-backend/functions/api/decorators` o
+`mcp-backend/functions/config/function_secrets.py` (opzioni globali: account, limiti di istanza, memoria). Il controllo e nello
+snapshot, quindi **blocca ogni rilascio** finche il commit live non include la modifica. Esempio: la PR #57 (512 MiB) ha fatto
+fallire il rilascio staging `46191545324` allo snapshot, prima di qualsiasi modifica (errore "trigger/deployment topology changed").
+
+Procedura: un aggiornamento sul posto con le credenziali dell'operatore, che ristampa l'identita di ogni funzione al nuovo commit.
+- Staging: `scripts/deployment/migrate_staging.py prepare|apply` (130 funzioni HTTP + sito, `MIGRATION_APPROVED=true`).
+- Produzione: `scripts/deployment/migrate_production.py check|apply --update-only` (tutte le funzioni esistono: nessuna creazione),
+  stessi controlli e consensi della migrazione, `PRODUCTION_MIGRATION_APPROVED=true`. Prima `check` (sola lettura).
+- Regola: raggruppare le modifiche di topologia in un solo ri-baseline per ambiente.
+
 ## Rollback
 
 **Snapshot (prima di ogni deploy, passo d).** Salva, per ogni servizio Cloud Run, le revisioni attive e le

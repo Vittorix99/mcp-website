@@ -45,7 +45,11 @@ def service_name(function_id):
     return function_id.lower().replace('_', '-')
 
 
-def prepare(env, endpoints):
+def prepare(env, endpoints, *, create=None):
+    # `create` is the list of functions that do not exist yet: all of NEW_FUNCTIONS on the first run, none (update-only)
+    # once they exist. It can never name anything outside NEW_FUNCTIONS.
+    create = list(NEW_FUNCTIONS if create is None else create)
+    require(set(create) <= set(NEW_FUNCTIONS) and len(set(create)) == len(create), 'creatable functions are a subset of the approved new ones')
     require(not any(env.get(key) for key in ['CI', 'GITHUB_ACTIONS', 'FIREBASE_TOKEN',
         'GOOGLE_APPLICATION_CREDENTIALS']), 'local explicit operator authentication')
     operator = env.get('BOOTSTRAP_OPERATOR_EMAIL', '')
@@ -57,7 +61,7 @@ def prepare(env, endpoints):
         len({row['id'] for row in endpoints}) == len(endpoints), 'SDK endpoint inventory')
     kinds = {row['id']: row['kind'] for row in endpoints}
     require(all(kinds.get(name) == 'http' for name in NEW_FUNCTIONS), 'approved new functions are HTTP endpoints of the code')
-    manifest['bootstrap'] = dict(operator=operator, endpoints=endpoints, create=NEW_FUNCTIONS)
+    manifest['bootstrap'] = dict(operator=operator, endpoints=endpoints, create=create)
     return manifest
 
 
@@ -158,7 +162,7 @@ def read_checks(manifest, cloud, scratch):
 def apply(manifest, env):
     require(env.get('PRODUCTION_MIGRATION_APPROVED') == 'true', 'explicit production migration approval')
     clean_env = {key: value for key, value in env.items() if key != 'GOOGLE_APPLICATION_CREDENTIALS'}
-    require(manifest == prepare(clean_env, bootstrap.discover_endpoints()), 'unchanged migration plan')
+    require(manifest == prepare(clean_env, bootstrap.discover_endpoints(), create=manifest['bootstrap']['create']), 'unchanged migration plan')
     bootstrap.source_check(env)
     credential = env.get('BOOTSTRAP_OPERATOR_ADC', '')
     require(Path(credential).is_absolute(), 'explicit private operator ADC path')
@@ -208,11 +212,13 @@ def with_github_variables(env):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('operation', choices=['prepare', 'check', 'apply'])
+    parser.add_argument('--update-only', action='store_true',
+        help='re-baseline an already migrated production: update every function in place, create none')
     parser.add_argument('--from-github-variables', action='store_true',
         help='read the public production Environment variables with gh instead of the shell environment')
     args = parser.parse_args()
     env = with_github_variables(os.environ) if args.from_github_variables else dict(os.environ)
-    manifest = prepare(env, bootstrap.discover_endpoints())
+    manifest = prepare(env, bootstrap.discover_endpoints(), create=[] if args.update_only else None)
     if args.operation != 'check':  # `check` is read-only: it may run before the approved commit is on main
         bootstrap.source_check(env)
     # Validate against the real pinned CLI selector, without authenticating or deploying.
