@@ -36,10 +36,6 @@ Core WS1 è implementato e verificato localmente; i tre rilievi della review ind
 - [Entrance Scanner](./features/ENTRANCE_SCANNER.md)
 - [MailerSend](./features/MailerSend.md)
 
-## Roadmap
-
-- [MCP Website Agile Roadmap v2](./roadmap/MCP%20Website%20Agile%20Roadmap%20v2.docx.md)
-
 ## Core WS1 verification
 
 - [Verifica locale e limiti operativi](./reviews/WS1_CORE_VERIFICATION.md)
