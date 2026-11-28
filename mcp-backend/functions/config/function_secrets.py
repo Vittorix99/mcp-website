@@ -97,4 +97,6 @@ def configure_runtime_identity(settings):
         raise RuntimeConfigurationError('Unsafe or invalid runtime setting: MCP_RUNTIME_SERVICE_ACCOUNT')
     from firebase_functions import options
     limits = STAGING_INSTANCE_LIMITS if settings.environment.value == 'staging' else {}
-    options.set_global_options(service_account=account, **limits)
+    # 512 MiB is the most Cloud Run allows with the current fractional CPU. At 256 MiB the python runtime exceeded its
+    # limit on ordinary requests and on triggers (live test of 28/11/2026), and the analytics rebuild never finished.
+    options.set_global_options(service_account=account, memory=options.MemoryOption.MB_512, **limits)
