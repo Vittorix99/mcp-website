@@ -146,3 +146,67 @@ test('production migration needs its own approval, the named operator and a clea
     assert.throws(() => validateMigration(m, e, s), /Production migration validation failed|exact approved inventory/)
   }
 })
+
+test('production migration checks the artifact registry itself, with the same rule as the Python layer', async () => {
+  const cli = createRequire(require.resolve('firebase-tools/package.json'))
+  const artifacts = cli('./lib/functions/artifacts.js')
+  const savedRepo = artifacts.getRepo
+  const {functions, unstub} = stub(cli)
+  const repoName = `projects/${project}/locations/us-central1/repositories/gcf-artifacts`
+  const keep = {action:'KEEP'}, remove = {action:'DELETE'}
+  const optOut = {'firebase-functions-cleanup-opted-out':'true'}
+  let repo
+  artifacts.getRepo = async () => repo
+  const restore = installCliGuards(cli, manifest, {productionMigration:plan})
+  try {
+    for (const allowed of [{labels:optOut}, {cleanupPolicies:{a:keep}},
+      {cleanupPolicies:{a:keep,b:remove}, cleanupPolicyDryRun:true}, {labels:optOut, cleanupPolicies:{a:keep,b:remove}, cleanupPolicyDryRun:true}]) {
+      repo = {name:repoName, ...allowed}
+      assert.deepEqual(await artifacts.checkCleanupPolicy(project, ['us-central1']), {locationsToSetup:[],locationsWithErrors:[]})
+    }
+    // The opt-out label alone does not disable an existing DELETE policy: the CLI guard refuses it mid-run.
+    for (const refused of [{}, {labels:optOut, cleanupPolicies:{a:remove}}, {cleanupPolicies:{a:keep,b:remove}},
+      {labels:optOut, cleanupPolicies:{a:keep,b:remove}, cleanupPolicyDryRun:false}]) {
+      repo = {name:repoName, ...refused}
+      await assert.rejects(artifacts.checkCleanupPolicy(project, ['us-central1']), /retention required/)
+    }
+    repo = {name:repoName, labels:optOut}
+    await assert.rejects(artifacts.checkCleanupPolicy('other', ['us-central1']), /Unexpected artifact repository/)
+    await assert.rejects(artifacts.checkCleanupPolicy(project, ['europe-west1']), /Unexpected artifact repository/)
+  } finally { restore(); artifacts.getRepo = savedRepo; unstub() }
+})
+
+test('production migration updates exactly one SSR site function and nothing it has not seen', async () => {
+  const cli = createRequire(require.resolve('firebase-tools/package.json'))
+  const {functions, calls, unstub} = stub(cli)
+  const restore = installCliGuards(cli, manifest, {productionMigration:plan})
+  const ssr = id => ({platform:'gcfv2',id,region:'us-central1',project,entryPoint:id,runtime:'nodejs22',
+    codebase:'firebase-frameworks-' + project, source:{storageSource:{bucket:'b',object:'o'}},
+    serviceAccount:identities.WEB_RUNTIME_SERVICE_ACCOUNT, labels:{}, httpsTrigger:{}})
+  try {
+    await assert.rejects(functions.updateFunction({name:name('ssrsite')}), /Unapproved production update/)
+    functions.functionFromEndpoint(ssr('ssrsite'))
+    await functions.updateFunction({name:name('ssrsite')})
+    assert.deepEqual(calls.update, [name('ssrsite')])
+    assert.throws(() => functions.functionFromEndpoint(ssr('anotherssr')), /Unexpected extra SSR function/)
+    // The SSR site must stay HTTP: an event or scheduled site function is refused by the restricted rule.
+    assert.throws(() => functions.functionFromEndpoint({...ssr('ssrsite'), httpsTrigger:undefined, scheduleTrigger:{schedule:'every 24 hours'}}), /only permit HTTP functions/)
+  } finally { restore(); unstub() }
+})
+
+test('update-only production migration has no function to create and keeps every guard', async () => {
+  const cli = createRequire(require.resolve('firebase-tools/package.json'))
+  const updateOnly = {...manifest, bootstrap:{operator, endpoints, create:[]}}
+  const only = migrationPlan(updateOnly)
+  assert.deepEqual(only.create, [])
+  assert.equal(only.update.length, endpoints.length)
+  const {functions, calls, unstub} = stub(cli)
+  const restore = installCliGuards(cli, updateOnly, {productionMigration:only})
+  try {
+    await functions.updateFunction({name:name('deployment_health')})
+    assert.deepEqual(calls.update, [name('deployment_health')])
+    await assert.rejects(functions.createFunction({name:name('deployment_health')}), /Unapproved production creation/)
+    await assert.rejects(functions.createFunction({name:name('brand_new')}), /Unapproved production creation/)
+    await assert.rejects(functions.updateFunction({name:name('brand_new')}), /Unapproved production update/)
+  } finally { restore(); unstub() }
+})
