@@ -45,7 +45,11 @@ def service_name(function_id):
     return function_id.lower().replace('_', '-')
 
 
-def prepare(env, endpoints):
+def prepare(env, endpoints, *, create=None):
+    # `create` is the list of functions that do not exist yet: all of NEW_FUNCTIONS on the first run, none (update-only)
+    # once they exist. It can never name anything outside NEW_FUNCTIONS.
+    create = list(NEW_FUNCTIONS if create is None else create)
+    require(set(create) <= set(NEW_FUNCTIONS) and len(set(create)) == len(create), 'creatable functions are a subset of the approved new ones')
     require(not any(env.get(key) for key in ['CI', 'GITHUB_ACTIONS', 'FIREBASE_TOKEN',
         'GOOGLE_APPLICATION_CREDENTIALS']), 'local explicit operator authentication')
     operator = env.get('BOOTSTRAP_OPERATOR_EMAIL', '')
@@ -57,7 +61,7 @@ def prepare(env, endpoints):
         len({row['id'] for row in endpoints}) == len(endpoints), 'SDK endpoint inventory')
     kinds = {row['id']: row['kind'] for row in endpoints}
     require(all(kinds.get(name) == 'http' for name in NEW_FUNCTIONS), 'approved new functions are HTTP endpoints of the code')
-    manifest['bootstrap'] = dict(operator=operator, endpoints=endpoints, create=NEW_FUNCTIONS)
+    manifest['bootstrap'] = dict(operator=operator, endpoints=endpoints, create=create)
     return manifest
 
 
@@ -122,6 +126,19 @@ def verify_deployed(manifest, cloud, *, hosting=False, stamps=True):
         release.smoke(manifest, site_sha=manifest['sha'])
 
 
+def retention_allowed(repository, name):
+    """Same rule as `migrationRetentionAllowed` in cli-guards.cjs: the opt-out label does not disable an existing
+    DELETE policy, so a DELETE policy must be a dry run. Both layers must agree, or the CLI guard would stop the
+    run in the middle of the deploy (firebase-tools checks the repository only after the updates)."""
+    policies = list(repository.get('cleanupPolicies', {}).values())
+    deletes = any(policy.get('action') == 'DELETE' for policy in policies)
+    dry_run = repository.get('cleanupPolicyDryRun') is True
+    opted_out = repository.get('labels', {}).get('firebase-functions-cleanup-opted-out') == 'true'
+    require(repository.get('name') == name and not (deletes and not dry_run) and
+        (opted_out or (bool(policies) and (dry_run or not deletes))),
+        'artifact retention that cannot delete images during migration')
+
+
 def read_checks(manifest, cloud, scratch):
     """Everything that can be verified before the first write. Returns nothing; raises on the first problem."""
     release.cloud_preflight(manifest, cloud=cloud)
@@ -129,7 +146,7 @@ def read_checks(manifest, cloud, scratch):
     validate_existing_inventory(manifest, functions, release.hosting(manifest, '/releases?pageSize=1', cloud=cloud))
     repository = json.loads(cloud(manifest, 'artifacts', 'repositories', 'describe', 'gcf-artifacts',
         '--location', release.REGION, '--format=json(name,labels,cleanupPolicies,cleanupPolicyDryRun)'))
-    staging.validate_migration_retention(repository,
+    retention_allowed(repository,
         'projects/' + manifest['project'] + '/locations/' + release.REGION + '/repositories/gcf-artifacts')
     bad = invoker_mismatches(manifest, cloud)
     require(not bad, 'service invokers match the approved configuration; owner provisioning needed for: ' + ', '.join(bad))
@@ -145,7 +162,7 @@ def read_checks(manifest, cloud, scratch):
 def apply(manifest, env):
     require(env.get('PRODUCTION_MIGRATION_APPROVED') == 'true', 'explicit production migration approval')
     clean_env = {key: value for key, value in env.items() if key != 'GOOGLE_APPLICATION_CREDENTIALS'}
-    require(manifest == prepare(clean_env, bootstrap.discover_endpoints()), 'unchanged migration plan')
+    require(manifest == prepare(clean_env, bootstrap.discover_endpoints(), create=manifest['bootstrap']['create']), 'unchanged migration plan')
     bootstrap.source_check(env)
     credential = env.get('BOOTSTRAP_OPERATOR_ADC', '')
     require(Path(credential).is_absolute(), 'explicit private operator ADC path')
@@ -176,9 +193,11 @@ def apply(manifest, env):
         verify_deployed(manifest, cloud)
         firebase('hosting')
         verify_deployed(manifest, cloud, hosting=True)
-    except Exception:
+    except BaseException as error:  # an interrupt (Ctrl-C, closed terminal) also leaves production half-updated
         result['status'] = 'incomplete-owner-investigation-required'
         record.write_text(json.dumps(result) + '\n')
+        if not isinstance(error, Exception):
+            raise
         raise ValueError('Migration stopped; inspect public result and cloud inventory; no automatic rollback or retry') from None
     result['status'] = 'migrated-not-a-rollback-baseline'
     record.write_text(json.dumps(result) + '\n')
@@ -193,11 +212,13 @@ def with_github_variables(env):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('operation', choices=['prepare', 'check', 'apply'])
+    parser.add_argument('--update-only', action='store_true',
+        help='re-baseline an already migrated production: update every function in place, create none')
     parser.add_argument('--from-github-variables', action='store_true',
         help='read the public production Environment variables with gh instead of the shell environment')
     args = parser.parse_args()
     env = with_github_variables(os.environ) if args.from_github_variables else dict(os.environ)
-    manifest = prepare(env, bootstrap.discover_endpoints())
+    manifest = prepare(env, bootstrap.discover_endpoints(), create=[] if args.update_only else None)
     if args.operation != 'check':  # `check` is read-only: it may run before the approved commit is on main
         bootstrap.source_check(env)
     # Validate against the real pinned CLI selector, without authenticating or deploying.

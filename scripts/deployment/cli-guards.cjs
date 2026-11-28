@@ -279,7 +279,7 @@ function endpointSelectors(cli, endpoints, kinds) {
       ['http','event','schedule'].includes(row.kind)) &&
     new Set(endpoints.map(row => row.id)).size === endpoints.length, 'Invalid bootstrap inventory')
   const approved = endpoints.filter(row => kinds.includes(row.kind)).map(row => row.id).sort()
-  requireCondition(approved.length > 0, 'Empty bootstrap HTTP inventory')
+  requireCondition(approved.length > 0, 'Empty migration inventory for the selected endpoint kinds')
   const only = approved.map(id => 'functions:python_codebase:' + id).join(',')
   const helper = cli('./lib/deploy/functions/functionsDeployHelper.js')
   const filters = helper.getEndpointFilters({only},[{codebase:'python_codebase'}])

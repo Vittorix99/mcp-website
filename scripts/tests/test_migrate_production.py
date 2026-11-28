@@ -98,17 +98,17 @@ def test_invokers_must_match_before_the_first_write():
     assert migrate.invoker_mismatches(manifest, lambda *a: '{}') == ['get_event', 'nightly']
 
 
-def test_after_the_backend_phase_the_site_keeps_its_legacy_identity_until_hosting_runs():
+def test_after_the_backend_phase_the_site_keeps_its_legacy_identity_until_hosting_runs(monkeypatch):
     manifest = manifest_for()
     everything = [e['id'] for e in ENDPOINTS]
     rows = live(manifest, python=everything)
     legacy_site = [dict(r, serviceConfig={'serviceAccountEmail': 'default@x.iam.gserviceaccount.com'}) if 'ssr' in r['name'] else r
                    for r in rows]
-    migrate.release.verify_function_releases = lambda *a, **k: None
+    monkeypatch.setattr(migrate.release, 'verify_function_releases', lambda *a, **k: None)
     migrate.verify_deployed(manifest, lambda *a: json.dumps(legacy_site))               # backend phase
     with pytest.raises(ValueError):
         migrate.verify_deployed(manifest, lambda *a: json.dumps(legacy_site), hosting=True)   # hosting phase
-    migrate.release.smoke = lambda *a, **k: None
+    monkeypatch.setattr(migrate.release, 'smoke', lambda *a, **k: None)
     migrate.verify_deployed(manifest, lambda *a: json.dumps(rows), hosting=True)
     for bad in [live(manifest, python=everything[:-1]), live(manifest, python=everything + ['extra']),
                 [dict(r, buildConfig={}) if r is rows[0] else r for r in rows],
@@ -202,3 +202,68 @@ def test_failed_phase_stops_without_retry_rollback_or_leaking_diagnostics(tmp_pa
     assert 'SENTINEL' not in str(error) and 'no automatic rollback or retry' in str(error)
     assert calls == ['validate', 'backend'] and verifications == []
     assert result['status'] == 'incomplete-owner-investigation-required'
+
+
+def test_retention_rule_matches_the_cli_guard():
+    name = f'projects/{PROJECT}/locations/us-central1/repositories/gcf-artifacts'
+    keep, delete = {'action': 'KEEP'}, {'action': 'DELETE'}
+    optout = {'firebase-functions-cleanup-opted-out': 'true'}
+    for repository in [{'name': name, 'labels': optout},
+                       {'name': name, 'labels': optout, 'cleanupPolicies': {'a': keep, 'b': delete}, 'cleanupPolicyDryRun': True},
+                       {'name': name, 'cleanupPolicies': {'a': keep}},
+                       {'name': name, 'cleanupPolicies': {'a': keep, 'b': delete}, 'cleanupPolicyDryRun': True}]:
+        migrate.retention_allowed(repository, name)
+    for repository in [{'name': name}, {'name': name, 'cleanupPolicies': {}},
+                       # the opt-out label alone does not disable an existing DELETE policy (this passed the old check)
+                       {'name': name, 'labels': optout, 'cleanupPolicies': {'a': delete}},
+                       {'name': name, 'labels': optout, 'cleanupPolicies': {'a': keep, 'b': delete}, 'cleanupPolicyDryRun': False},
+                       {'name': name, 'cleanupPolicies': {'a': keep, 'b': delete}},
+                       {'name': 'projects/other/locations/us-central1/repositories/gcf-artifacts', 'labels': optout}]:
+        with pytest.raises(ValueError):
+            migrate.retention_allowed(repository, name)
+
+
+def test_an_interrupt_marks_the_run_incomplete_and_is_not_swallowed(tmp_path, monkeypatch):
+    env = {**environment(), 'PRODUCTION_MIGRATION_APPROVED': 'true', 'BOOTSTRAP_OPERATOR_ADC': '/synthetic/private-adc.json'}
+    manifest = manifest_for()
+    scratch = tmp_path / '.local/release'
+    scratch.mkdir(parents=True)
+    bootstrap = migrate.bootstrap
+    monkeypatch.setattr(migrate, 'ROOT', tmp_path)
+    monkeypatch.setattr(bootstrap, 'discover_endpoints', lambda: ENDPOINTS)
+    monkeypatch.setattr(bootstrap, 'source_check', lambda *a: None)
+    monkeypatch.setattr(bootstrap, 'operator_cloud', lambda *a: lambda *x: '[]')
+    monkeypatch.setattr(migrate, 'read_checks', lambda *a: None)
+    monkeypatch.setattr(migrate.release, 'write_configuration', lambda *a: None)
+    real_command = migrate.release.command
+
+    def command(args, **kwargs):
+        if args[:2] == ['git', 'rev-parse']:
+            return real_command(args, **kwargs)
+        if args[-1] == 'backend':
+            raise KeyboardInterrupt()
+        return ''
+    monkeypatch.setattr(migrate.release, 'command', command)
+    with pytest.raises(KeyboardInterrupt):
+        migrate.apply(manifest, env)
+    assert json.loads((scratch / 'migration-production-result.json').read_text())['status'] == 'incomplete-owner-investigation-required'
+
+
+def test_update_only_mode_creates_nothing_and_expects_every_function_to_exist():
+    endpoints = ENDPOINTS
+    env = {key: value for key, value in environment().items() if not key.startswith('GITHUB_')}
+    manifest = migrate.prepare(env, endpoints, create=[])
+    assert manifest['bootstrap']['create'] == []
+    everything = [e['id'] for e in endpoints]
+    migrate.validate_existing_inventory(manifest, live(manifest, python=everything), HOSTING)
+    # The first-run inventory (new functions missing) is not valid for update-only, and vice versa.
+    with pytest.raises(ValueError):
+        migrate.validate_existing_inventory(manifest, live(manifest), HOSTING)
+    first = manifest_for()
+    with pytest.raises(ValueError):
+        migrate.validate_existing_inventory(first, live(first, python=everything), HOSTING)
+    # `create` can never name a function outside the approved new ones, and cannot repeat.
+    for bad in [['get_event'], ['deployment_health', 'deployment_health'], ['on_member']]:
+        with pytest.raises(ValueError):
+            migrate.prepare(env, endpoints, create=bad)
+    assert migrate.prepare(env, endpoints, create=['deployment_health'])['bootstrap']['create'] == ['deployment_health']

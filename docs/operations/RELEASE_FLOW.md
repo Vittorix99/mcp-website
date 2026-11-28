@@ -175,6 +175,19 @@ problemi che nessun controllo precedente poteva vedere (i controlli pubblici non
 0,30 EUR con un solo posto (finestra massima 20 minuti, titolo "TEST - do not buy"); si paga con un conto personale; si
 controllano log, ordine, acquisto, partecipante, email e trigger; `cleanup_test_event.py` (dry run di default) salva un backup e
 cancella solo i documenti elencati (`--apply --confirm-id`); infine rimborso a mano dal pannello PayPal.
+## Ri-baseline controllato (file di topologia)
+
+`verify_topology` rifiuta ogni rilascio automatico se, tra il commit del sito live e il nuovo commit, cambiano
+`firebase.json`, `mcp-backend/functions/triggers`, `mcp-backend/functions/api/decorators` o
+`mcp-backend/functions/config/function_secrets.py` (opzioni globali: account, limiti di istanza, memoria). Il controllo e nello
+snapshot, quindi **blocca ogni rilascio** finche il commit live non include la modifica. Esempio: la PR #57 (512 MiB) ha fatto
+fallire il rilascio staging `46191545324` allo snapshot, prima di qualsiasi modifica (errore "trigger/deployment topology changed").
+
+Procedura: un aggiornamento sul posto con le credenziali dell'operatore, che ristampa l'identita di ogni funzione al nuovo commit.
+- Staging: `scripts/deployment/migrate_staging.py prepare|apply` (130 funzioni HTTP + sito, `MIGRATION_APPROVED=true`).
+- Produzione: `scripts/deployment/migrate_production.py check|apply --update-only` (tutte le funzioni esistono: nessuna creazione),
+  stessi controlli e consensi della migrazione, `PRODUCTION_MIGRATION_APPROVED=true`. Prima `check` (sola lettura).
+- Regola: raggruppare le modifiche di topologia in un solo ri-baseline per ambiente.
 
 ## Rollback
 
