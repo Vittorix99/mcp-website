@@ -48,10 +48,11 @@ def test_release_requires_project_specific_runtime_identity(monkeypatch):
     setter = Mock()
     monkeypatch.setattr(options, 'set_global_options', setter)
     configure_runtime_identity(settings)
-    setter.assert_called_once_with(service_account=account, min_instances=0, max_instances=5)
+    setter.assert_called_once_with(service_account=account, memory=options.MemoryOption.MB_512,
+                                   min_instances=0, max_instances=5)
 
 
-def test_production_keeps_platform_instance_defaults(monkeypatch):
+def test_production_keeps_platform_instance_defaults_but_gets_512_mib(monkeypatch):
     from config.function_secrets import configure_runtime_identity
     from firebase_functions import options
     account = 'app-runtime@mcp-website-2a1ad.iam.gserviceaccount.com'
@@ -62,7 +63,7 @@ def test_production_keeps_platform_instance_defaults(monkeypatch):
     setter = Mock()
     monkeypatch.setattr(options, 'set_global_options', setter)
     configure_runtime_identity(settings)
-    setter.assert_called_once_with(service_account=account)
+    setter.assert_called_once_with(service_account=account, memory=options.MemoryOption.MB_512)
 
 
 def test_disabled_provider_does_not_require_another_providers_secrets(monkeypatch):
