@@ -148,6 +148,34 @@ dell'operatore, poi il flusso ordinario via OIDC. Stato letto il 28/11/2026: 139
 - **Eccezione accettata dall'owner il 28/11/2026:** per lanciare in giornata la revisione indipendente del codice di
   guardia e gli strumenti di ripristino dedicati sono rimandati a dopo la migrazione.
 
+## Prova live di produzione (28/11/2026): cosa e emerso
+
+Un acquisto reale da 0,30 EUR su un evento temporaneo ha provato la catena completa dopo la migrazione. Ha trovato quattro
+problemi che nessun controllo precedente poteva vedere (i controlli pubblici non pagano e non vedono i trigger):
+
+| Problema | Causa | Correzione e regola |
+|---|---|---|
+| Ordine PayPal con 500 | `PAYPAL_CLIENT_SECRET` in Secret Manager era il segreto **sandbox** con un a-capo finale | Nuova versione con il segreto live. Dopo aver creato un segreto, verificarlo con una chiamata di sola lettura al provider (PayPal: token OAuth, MailerSend: `GET /domains`) prima del primo rilascio; mai a-capo finali; confrontare con il valore legacy per hash senza stamparlo |
+| Email non spedibili | `MAILERSEND_API_KEY` conteneva un valore sbagliato (987 caratteri) | Nuova versione con la chiave valida |
+| Pass2U | `PASS2U_API_KEY` con a-capo finale (l'header HTTP viene rifiutato) | Nuova versione senza a-capo |
+| Nessun ticket, 403 sui trigger | I servizi dei trigger evento non avevano `roles/run.invoker` per `app-runtime` (account dei trigger Eventarc) | Binding sui servizi evento. La migrazione verifica ora gli invoker HTTP e schedulati: aggiungere anche gli eventi |
+
+- I segreti sono fissati a una versione: dopo una nuova versione serve aggiornare i soli servizi collegati (oggi a mano con
+  `gcloud run services replace` cambiando il numero di versione; la pipeline invece ridistribuirebbe tutto il backend).
+- Memoria: a 256 MiB il runtime superava il limite su `get-event-by-id`, `get-published-radio-episodes`,
+  `on-participant-created` e `process-analytics-rebuild-job` (resta `running` a 0%: probabile causa delle statistiche ferme
+  da luglio). Ora 512 MiB globale (massimo compatibile con CPU frazionaria).
+- Un conto PayPal business non puo pagare se stesso: provare con un conto personale diverso.
+- Chiudere la finestra PayPal non rilascia il posto: la prenotazione dura 10 minuti e blocca un nuovo checkout della stessa
+  persona (409 "Partecipante gia incluso in un checkout in corso"). Il frontend non ha `onCancel`/`onError`.
+- Cancellare un evento dall'admin elimina solo il documento evento; con acquisti collegati lascerebbe orfani partecipanti,
+  acquisti, ordini e prenotazioni. La pulizia del test usa `scripts/operations/live_checkout_test/`.
+
+**Procedura di prova live** (da ripetere prima di ogni lancio importante): `create_test_event.py` crea un evento pubblico da
+0,30 EUR con un solo posto (finestra massima 20 minuti, titolo "TEST - do not buy"); si paga con un conto personale; si
+controllano log, ordine, acquisto, partecipante, email e trigger; `cleanup_test_event.py` (dry run di default) salva un backup e
+cancella solo i documenti elencati (`--apply --confirm-id`); infine rimborso a mano dal pannello PayPal.
+
 ## Rollback
 
 **Snapshot (prima di ogni deploy, passo d).** Salva, per ogni servizio Cloud Run, le revisioni attive e le
