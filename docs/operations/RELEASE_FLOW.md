@@ -158,7 +158,7 @@ problemi che nessun controllo precedente poteva vedere (i controlli pubblici non
 | Ordine PayPal con 500 | `PAYPAL_CLIENT_SECRET` in Secret Manager era il segreto **sandbox** con un a-capo finale | Nuova versione con il segreto live. Dopo aver creato un segreto, verificarlo con una chiamata di sola lettura al provider (PayPal: token OAuth, MailerSend: `GET /domains`) prima del primo rilascio; mai a-capo finali; confrontare con il valore legacy per hash senza stamparlo |
 | Email non spedibili | `MAILERSEND_API_KEY` conteneva un valore sbagliato (987 caratteri) | Nuova versione con la chiave valida |
 | Pass2U | `PASS2U_API_KEY` con a-capo finale (l'header HTTP viene rifiutato) | Nuova versione senza a-capo |
-| Nessun ticket, 403 sui trigger | I servizi dei trigger evento non avevano `roles/run.invoker` per `app-runtime` (account dei trigger Eventarc) | Binding sui servizi evento. La migrazione verifica ora gli invoker HTTP e schedulati: aggiungere anche gli eventi |
+| Nessun ticket, 403 sui trigger | I servizi dei trigger evento non avevano `roles/run.invoker` per `app-runtime` (account dei trigger Eventarc) | Binding sui servizi evento. Controllo automatico `verify_trigger_invokers` (release.py): ogni funzione a evento deve poter essere invocata dall'account del suo trigger. Gira dopo ogni deploy, nell'operazione `verify` e nello strumento di migrazione (prima e dopo) |
 
 - I segreti sono fissati a una versione: dopo una nuova versione serve aggiornare i soli servizi collegati (oggi a mano con
   `gcloud run services replace` cambiando il numero di versione; la pipeline invece ridistribuirebbe tutto il backend).

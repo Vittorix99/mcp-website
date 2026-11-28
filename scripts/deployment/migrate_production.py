@@ -122,6 +122,7 @@ def verify_deployed(manifest, cloud, *, hosting=False, stamps=True):
             'deployed runtime identity')
     if stamps:
         release.verify_function_releases(manifest, cloud=cloud)
+        release.verify_trigger_invokers(manifest, cloud=cloud)
     if hosting:
         release.smoke(manifest, site_sha=manifest['sha'])
 
@@ -148,6 +149,7 @@ def read_checks(manifest, cloud, scratch):
         '--location', release.REGION, '--format=json(name,labels,cleanupPolicies,cleanupPolicyDryRun)'))
     retention_allowed(repository,
         'projects/' + manifest['project'] + '/locations/' + release.REGION + '/repositories/gcf-artifacts')
+    release.verify_trigger_invokers(manifest, cloud=cloud)
     bad = invoker_mismatches(manifest, cloud)
     require(not bad, 'service invokers match the approved configuration; owner provisioning needed for: ' + ', '.join(bad))
     # Public record of what serves traffic now (service and revision names only), the starting point for a manual restore.

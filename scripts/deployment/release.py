@@ -731,6 +731,31 @@ def verify_function_releases(manifest, *, cloud=None):
                 stamps.get('MCP_CONFIG_DIGEST') == backend['digest'], 'all active backend revisions must match release')
 
 
+def verify_trigger_invokers(manifest, *, cloud=None):
+    """Every event-triggered function must let its trigger's own account invoke its Cloud Run service.
+
+    Without that binding Eventarc deliveries are refused with 403: no ticket email, membership card, statistics or
+    location mail, silently (live production test of 28/11/2026, after the migration changed the trigger account).
+    Read-only. Returns the number of event-triggered functions checked."""
+    cloud = cloud or gcloud
+    records = json.loads(cloud(manifest, 'functions', 'list', '--v2', '--regions', REGION,
+        '--format=json(name,labels,eventTrigger.serviceAccountEmail,serviceConfig.service)'))
+    triggered = [item for item in records if item.get('eventTrigger') and
+        item.get('labels', {}).get('firebase-functions-codebase') == 'python_codebase']
+    for item in triggered:
+        service = item.get('serviceConfig', {}).get('service', '').rsplit('/', 1)[-1]
+        account = item['eventTrigger'].get('serviceAccountEmail', '')
+        require(re.fullmatch(NAME, service) and
+            re.fullmatch(r'[a-z][a-z0-9-]{4,28}[a-z0-9]@' + re.escape(manifest['project']) + r'\.iam\.gserviceaccount\.com', account),
+            'event trigger service and account')
+        policy = json.loads(cloud(manifest, 'run', 'services', 'get-iam-policy', service, '--region', REGION,
+            '--format=json(bindings)') or '{}')
+        require(any(binding.get('role') == 'roles/run.invoker' and not binding.get('condition') and
+            'serviceAccount:' + account in binding.get('members', []) for binding in policy.get('bindings', [])),
+            'event trigger account may invoke its service')
+    return len(triggered)
+
+
 def serve_latest_revisions(manifest, targets, *, cloud=None):
     """Point the deployed components' services at their newest revision.
 
@@ -767,6 +792,7 @@ def execute_release(manifest, env, changed):
     if targets:
         serve_latest_revisions(manifest, targets)
     verify_function_releases(manifest)
+    verify_trigger_invokers(manifest)
     smoke(manifest, site_sha=manifest['sha'] if changed['site'] else None)
     return targets
 
@@ -870,6 +896,7 @@ def main():
         # The CLI's own validation phase for the backend (permissions, APIs, secrets, IAM guards), without deploying.
         command(['node', str(ROOT / 'scripts/deployment/firebase.cjs'), 'backend-check'], env=env)
         print('Backend deploy validation (dry run) passed.', flush=True)
+        print(f'Event triggers verified: {verify_trigger_invokers(manifest)} functions may be invoked by their trigger account.', flush=True)
         print('Federated access verified: project, bucket, APIs, service identities and provider secret versions readable; '
               f'{len(cloud_functions(manifest))} functions listed; nothing deployed or changed.')
         return
