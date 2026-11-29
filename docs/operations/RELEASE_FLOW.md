@@ -422,6 +422,12 @@ A quella data erano spenti `ENABLE_PRODUCTION_DEPLOY`, `ROLLBACK_BASELINE_VERIFI
   `ROLLBACK_BASELINE_VERIFIED=true` qui registra l'accettazione del rischio, non una prova.
 - **Non ancora provato:** nessun deploy di produzione e passato dalla pipeline OIDC. Il primo va approvato e seguito di persona.
 - Un job di produzione in attesa di approvazione tiene la coda `release-main`: anche lo staging successivo aspetta.
+- **Approvazione solo se serve** (`production-gate`, `scripts/deployment/production_gate.py`): dopo staging un job senza
+  Environment confronta gli alberi di backend e sito con quelli dichiarati dalla produzione. La produzione viene saltata
+  solo se sono identici, l'ultimo job di produzione eseguito e riuscito e da allora `release.py` e
+  `deploy-environment.yml` non sono cambiati. In ogni altro caso, anche se il controllo fallisce, chiede il click.
+  **Non vede variabili di produzione ne versioni dei segreti:** dopo averli cambiati, avviare a mano il workflow con
+  `operation=deploy`, che chiede sempre la produzione.
 - Spegnere la produzione automatica: `gh variable set ENABLE_PRODUCTION_DEPLOY --body false`.
 - Funzione legacy `app` (js_codebase): primo server del sito (Express + Next.js, codice rimosso il 04/05/2026). In
   produzione restava la voce senza servizio Cloud Run (indirizzo 404), non usata da Hosting, senza richieste nei log degli
