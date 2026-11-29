@@ -88,10 +88,35 @@ jobs:
       environment: staging
       operation: deploy
 
-  production:
+  # Asks for the production approval only when there may be something to release. Runs outside the protected
+  # environment (public health, git, run history); if it fails or is unsure, production is requested as before.
+  production-gate:
     needs: staging
     if: >-
       !cancelled() && vars.ENABLE_PRODUCTION_DEPLOY == 'true' && needs.staging.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      needed: ${{ steps.gate.outputs.needed }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/deployment/production_gate.py
+
+  production:
+    needs: [staging, production-gate]
+    if: >-
+      !cancelled() && vars.ENABLE_PRODUCTION_DEPLOY == 'true' && needs.staging.result == 'success' &&
+      needs.production-gate.outputs.needed != 'false'
     uses: ./.github/workflows/deploy-environment.yml
     permissions:
       contents: read

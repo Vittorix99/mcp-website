@@ -502,7 +502,7 @@ def test_pipeline_does_not_grant_cloud_identity_to_verification_or_prs():
     pipeline = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())
     jobs = pipeline['jobs']
     assert jobs['verify']['permissions'] == {'contents':'read'}
-    assert jobs['production']['needs'] == 'staging'
+    assert jobs['production']['needs'] == ['staging', 'production-gate']
     assert "needs.staging.result == 'success'" in jobs['production']['if']
     assert pipeline['concurrency']['cancel-in-progress'] is False
     pr = yaml.safe_load((ROOT / '.github/workflows/pr.yml').read_text())
@@ -1089,7 +1089,7 @@ def test_every_deployment_job_depends_on_the_ci_gate_and_cloud_identity_stays_ou
     jobs = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())['jobs']
     for name in ['staging', 'verify-access', 'rollback']:
         assert jobs[name]['needs'] == 'gate'
-    assert jobs['production']['needs'] == 'staging'
+    assert jobs['production']['needs'] == ['staging', 'production-gate']
     # The suite is skipped only with proof, and the gate passes only when it ran or was provably reused.
     assert jobs['verify']['if'] == "needs.evidence.outputs.reuse != 'true'"
     assert jobs['gate']['needs'] == ['evidence', 'verify']
