@@ -26,6 +26,7 @@ PRODUCTION_PROJECT_NUMBER = '407185703168'
 # live release identity; the others of this list are created once, here, because the OIDC release cannot create
 # public services.
 NEW_FUNCTIONS = ['deployment_health', 'recover_order_event']
+# Tolerated but not required: `app` was the first site server, with no Cloud Run service behind it.
 LEGACY_FUNCTIONS = {'app'}
 GITHUB_VARIABLES = ['DEPLOY_SERVICE_ACCOUNT', 'BUILD_SERVICE_ACCOUNT', 'RUNTIME_SERVICE_ACCOUNT',
     'WEB_RUNTIME_SERVICE_ACCOUNT', 'WIF_PROVIDER', 'PAYPAL_CLIENT_ID', 'MAILERSEND_FROM_EMAIL',
@@ -66,7 +67,7 @@ def prepare(env, endpoints, *, create=None):
 
 
 def validate_existing_inventory(manifest, functions, hosting):
-    """Production must be exactly: every approved function except the new ones, the SSR site, and the legacy `app`."""
+    """Production must be exactly: every approved function except the new ones and the SSR site; `app` may be there."""
     endpoints = manifest['bootstrap']['endpoints']
     create = set(manifest['bootstrap']['create'])
     expected = {row['id'] for row in endpoints} - create
@@ -74,7 +75,7 @@ def validate_existing_inventory(manifest, functions, hosting):
     site = [row for row in functions if codebase(row) == 'firebase-frameworks-' + manifest['project']]
     legacy = {short_name(row) for row in functions if codebase(row) == 'js_codebase'}
     require(python == expected, 'existing production inventory matches the approved update set')
-    require(len(site) == 1 and legacy == LEGACY_FUNCTIONS and
+    require(len(site) == 1 and legacy <= LEGACY_FUNCTIONS and
         len(functions) == len(python) + len(site) + len(legacy), 'only the SSR site and the known legacy function besides the backend')
     require(isinstance(hosting, dict) and bool(hosting.get('releases')), 'existing Hosting release')
 
@@ -110,7 +111,7 @@ def verify_deployed(manifest, cloud, *, hosting=False, stamps=True):
     legacy = [row for row in rows if codebase(row) == 'js_codebase']
     require({short_name(row) for row in python} == {row['id'] for row in manifest['bootstrap']['endpoints']},
         'exact backend inventory after migration')
-    require(len(site) == 1 and {short_name(row) for row in legacy} == LEGACY_FUNCTIONS and
+    require(len(site) == 1 and {short_name(row) for row in legacy} <= LEGACY_FUNCTIONS and
         len(rows) == len(python) + len(site) + len(legacy), 'SSR and legacy inventory')
     build = 'projects/' + manifest['project'] + '/serviceAccounts/' + manifest['identities']['BUILD_SERVICE_ACCOUNT']
     for row in python + (site if hosting else []):

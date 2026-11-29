@@ -63,15 +63,15 @@ def test_prepare_is_public_only_and_names_the_functions_to_create():
             manifest_for(endpoints=endpoints)
 
 
-def test_existing_inventory_is_exactly_the_update_set_the_site_and_the_legacy_function():
+def test_existing_inventory_is_the_update_set_the_site_and_at_most_the_legacy_function():
     manifest = manifest_for()
     migrate.validate_existing_inventory(manifest, live(manifest), HOSTING)
+    migrate.validate_existing_inventory(manifest, live(manifest, legacy=()), HOSTING)    # legacy function deleted
     base = [e['id'] for e in ENDPOINTS if e['id'] not in NEW]
     for rows, hosting in [(live(manifest, python=base[:-1]), HOSTING),               # a function is missing
                           (live(manifest, python=base + ['extra']), HOSTING),        # unknown function
                           (live(manifest, python=base + ['deployment_health']), HOSTING),  # a new function already exists
                           (live(manifest, site=0), HOSTING), (live(manifest, site=2), HOSTING),
-                          (live(manifest, legacy=()), HOSTING),                      # legacy function gone
                           (live(manifest, legacy=('app', 'other')), HOSTING),        # unknown legacy function
                           (live(manifest), {}), (live(manifest), {'releases': []})]:
         with pytest.raises(ValueError):
@@ -110,11 +110,12 @@ def test_after_the_backend_phase_the_site_keeps_its_legacy_identity_until_hostin
         migrate.verify_deployed(manifest, lambda *a: json.dumps(legacy_site), hosting=True)   # hosting phase
     monkeypatch.setattr(migrate.release, 'smoke', lambda *a, **k: None)
     migrate.verify_deployed(manifest, lambda *a: json.dumps(rows), hosting=True)
+    migrate.verify_deployed(manifest, lambda *a: json.dumps(live(manifest, python=everything, legacy=())), hosting=True)
     for bad in [live(manifest, python=everything[:-1]), live(manifest, python=everything + ['extra']),
                 [dict(r, buildConfig={}) if r is rows[0] else r for r in rows],
                 [dict(r, serviceConfig={}) if r is rows[0] else r for r in rows],
                 [dict(r, name=r['name'].replace('us-central1', 'europe-west1')) if r is rows[0] else r for r in rows],
-                live(manifest, python=everything, legacy=())]:
+                live(manifest, python=everything, legacy=('app', 'other'))]:
         with pytest.raises(ValueError):
             migrate.verify_deployed(manifest, lambda *a, b=bad: json.dumps(b))
 

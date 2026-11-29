@@ -423,8 +423,10 @@ A quella data erano spenti `ENABLE_PRODUCTION_DEPLOY`, `ROLLBACK_BASELINE_VERIFI
 - **Non ancora provato:** nessun deploy di produzione e passato dalla pipeline OIDC. Il primo va approvato e seguito di persona.
 - Un job di produzione in attesa di approvazione tiene la coda `release-main`: anche lo staging successivo aspetta.
 - Spegnere la produzione automatica: `gh variable set ENABLE_PRODUCTION_DEPLOY --body false`.
-- La funzione legacy `app` (js_codebase) risulta rotta dal 19/03/2026: il suo servizio Cloud Run non esiste. Non toccata;
-  rimuoverla o ripristinarla e una decisione dell'owner.
+- Funzione legacy `app` (js_codebase): primo server del sito (Express + Next.js, codice rimosso il 04/05/2026). In
+  produzione restava la voce senza servizio Cloud Run (indirizzo 404), non usata da Hosting, senza richieste nei log degli
+  ultimi 30 giorni. 19/03/2026 e la data dell'ultimo aggiornamento della voce, non quella in cui il servizio e sparito.
+  Eliminazione approvata dall'owner il 29/11/2026, da eseguire dopo che `migrate_production.py` ne accetta l'assenza.
 
 **Cosa serve oltre ai permessi di progetto (scoperto con i fallimenti del verify, utile per ogni nuovo progetto).**
 - Sul bucket Storage dell'app: `github-deploy` con un ruolo custom che contiene solo `storage.buckets.get`; `app-runtime` con `storage.objectAdmin`.
