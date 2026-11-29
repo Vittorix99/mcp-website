@@ -1134,6 +1134,37 @@ def test_check_runs_the_backend_dry_run_only_when_the_backend_will_deploy(monkey
     assert 'dry run) passed' in capsys.readouterr().out
 
 
+@pytest.mark.parametrize('backend,expected', [(True, ['validate', 'probe', 'backend-check']), (False, ['validate'])])
+def test_production_check_tests_permissions_before_a_backend_deploy(monkeypatch, tmp_path, backend, expected):
+    manifest = release.prepare('production', inputs('production'))
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    monkeypatch.setattr('sys.argv', ['release.py', 'check', '--environment', 'production'])
+    monkeypatch.setattr(release, 'prepare', lambda *a: manifest)
+    monkeypatch.setattr(release, 'preflight', lambda *a, **kw: None)
+    monkeypatch.setattr(release, 'release_environment', lambda _: {'GOOGLE_APPLICATION_CREDENTIALS': 'synthetic'})
+    monkeypatch.setattr(release, 'cloud_preflight', lambda _: None)
+    monkeypatch.setattr(release, 'read_live', lambda _: {})
+    monkeypatch.setattr(release, 'plan_release', lambda *a: {'backend': backend, 'site': True})
+    monkeypatch.setattr(release, 'stale_secret_versions', lambda _: [])
+    calls = []
+    monkeypatch.setattr(release, 'command', lambda args, **kw: calls.append(args[2]) or '')
+    release.main()
+    assert calls == expected
+
+    def denied(args, **kw):
+        calls.append(args[2])
+        if args[2] == 'probe':
+            raise release.ValidationFailure('permission')
+        return ''
+
+    calls.clear()
+    monkeypatch.setattr(release, 'command', denied)
+    if backend:
+        with pytest.raises(release.ValidationFailure):
+            release.main()
+        assert calls == ['validate', 'probe']
+
+
 def test_deployment_jobs_run_after_a_reused_suite_and_never_after_a_failed_or_cancelled_gate():
     import yaml
     jobs = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())['jobs']

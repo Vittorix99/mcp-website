@@ -881,6 +881,9 @@ def main():
         (scratch / 'scope.json').write_text(json.dumps(dict(environment=manifest['environment'],
             sha=manifest['sha'], scope=changed), sort_keys=True) + '\n')
         if changed['backend']:
+            if manifest['environment'] == 'production':
+                # The CLI dry run does not test every permission a real deploy needs (scheduled jobs, 29/11/2026).
+                command(['node', str(ROOT / 'scripts/deployment/firebase.cjs'), 'probe'], env=env)
             command(['node', str(ROOT / 'scripts/deployment/firebase.cjs'), 'backend-check'], env=env)
             print('Backend deploy validation (dry run) passed.', flush=True)
         else:
