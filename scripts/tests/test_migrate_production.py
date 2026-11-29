@@ -267,3 +267,21 @@ def test_update_only_mode_creates_nothing_and_expects_every_function_to_exist():
         with pytest.raises(ValueError):
             migrate.prepare(env, endpoints, create=bad)
     assert migrate.prepare(env, endpoints, create=['deployment_health'])['bootstrap']['create'] == ['deployment_health']
+
+
+def test_the_migration_refuses_event_functions_whose_trigger_account_cannot_invoke_them(monkeypatch):
+    manifest = manifest_for()
+    everything = [e['id'] for e in ENDPOINTS]
+    rows = live(manifest, python=everything)
+    account = manifest['identities']['RUNTIME_SERVICE_ACCOUNT']
+    event_row = dict(rows[1], eventTrigger={'serviceAccountEmail': account},
+                     serviceConfig={**rows[1].get('serviceConfig', {}), 'service': 'on-member'})
+    rows = [rows[0], event_row] + rows[2:]
+    monkeypatch.setattr(migrate.release, 'verify_function_releases', lambda *a, **k: None)
+    bindings = {'bindings': [{'role': 'roles/run.invoker', 'members': ['serviceAccount:' + account]}]}
+
+    def cloud(m, *args, policy=bindings):
+        return json.dumps(policy) if args[:3] == ('run', 'services', 'get-iam-policy') else json.dumps(rows)
+    migrate.verify_deployed(manifest, cloud)
+    with pytest.raises(ValueError, match='event trigger account may invoke its service'):
+        migrate.verify_deployed(manifest, lambda m, *a: cloud(m, *a, policy={}))

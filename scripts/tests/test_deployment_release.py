@@ -141,6 +141,7 @@ def test_verify_routes_only_to_read_only_probe_and_filters_child_stdout(monkeypa
     monkeypatch.setattr(release, 'release_environment', lambda _: {'GOOGLE_APPLICATION_CREDENTIALS':'synthetic'})
     monkeypatch.setattr(release, 'cloud_preflight', lambda _: None)
     monkeypatch.setattr(release, 'cloud_functions', lambda _: [])
+    monkeypatch.setattr(release, 'verify_trigger_invokers', lambda _: 0)
     calls = []
     def command(args, **kw):
         assert args[:2] == ['node',str(ROOT / 'scripts/deployment/firebase.cjs')]
@@ -981,13 +982,14 @@ def test_release_deploys_only_changed_components_and_always_verifies_all(monkeyp
     monkeypatch.setattr(release, 'command', lambda args, **kwargs: calls.append(args[-1]))
     monkeypatch.setattr(release, 'serve_latest_revisions', lambda m, targets: calls.append(('traffic', list(targets))))
     monkeypatch.setattr(release, 'verify_function_releases', lambda m: calls.append('verify-functions'))
+    monkeypatch.setattr(release, 'verify_trigger_invokers', lambda m: calls.append('verify-triggers'))
     monkeypatch.setattr(release, 'smoke', lambda m, **kwargs: calls.append(('smoke', kwargs.get('site_sha'))))
     assert release.execute_release(manifest, {}, changed) == deployed
     # Each target is routed to its latest revision BEFORE it is deployed (Hosting tags that revision when it releases),
     # and again afterwards; nothing is touched when nothing was deployed.
     before = [item for target in deployed for item in (('traffic', [target]), target)]
     after = [('traffic', deployed)] if deployed else []
-    assert calls == before + after + ['verify-functions', ('smoke', manifest['sha'] if changed['site'] else None)]
+    assert calls == before + after + ['verify-functions', 'verify-triggers', ('smoke', manifest['sha'] if changed['site'] else None)]
 
 
 @pytest.mark.parametrize('targets,expected', [(['hosting'], ['ssr-site']), (['backend'], ['public-api']),
@@ -1292,3 +1294,53 @@ def test_schema_two_snapshot_still_restores_both_components(monkeypatch):
     monkeypatch.setattr(release, 'smoke', lambda m, **kw: seen.append((kw['site_sha'], set(kw['components']))))
     release.rollback(previous, manifest)
     assert seen == [(previous['sha'], {'backend', 'site'})]
+
+
+def _trigger_cloud(manifest, functions, policies):
+    """Fake gcloud: `functions list` returns the given records, `run services get-iam-policy <service>` the given policy."""
+    calls = []
+
+    def cloud(_, *args):
+        calls.append(args)
+        if args[:2] == ('functions', 'list'):
+            return json.dumps(functions)
+        if args[:3] == ('run', 'services', 'get-iam-policy'):
+            return json.dumps({'bindings': policies.get(args[3], [])})
+        raise AssertionError(args)
+    return cloud, calls
+
+
+def test_every_event_function_must_let_its_trigger_account_invoke_it():
+    manifest = release.prepare('staging', inputs())
+    account = manifest['identities']['RUNTIME_SERVICE_ACCOUNT']
+    python = {'firebase-functions-codebase': 'python_codebase'}
+    functions = [dict(name='on_purchase_written', labels=python, eventTrigger={'serviceAccountEmail': account},
+                      serviceConfig={'service': 'on-purchase-written'}),
+                 dict(name='get_event', labels=python, serviceConfig={'service': 'get-event'}),            # HTTP: not checked
+                 dict(name='ssr', labels={'firebase-functions-codebase': 'firebase-frameworks-' + manifest['project']},
+                      eventTrigger={'serviceAccountEmail': account}, serviceConfig={'service': 'ssr'})]   # not the backend
+    good = {'on-purchase-written': [{'role': 'roles/run.invoker', 'members': ['serviceAccount:' + account]}]}
+    cloud, calls = _trigger_cloud(manifest, functions, good)
+    assert release.verify_trigger_invokers(manifest, cloud=cloud) == 1
+    assert [c for c in calls if c[:3] == ('run', 'services', 'get-iam-policy')] == [
+        ('run', 'services', 'get-iam-policy', 'on-purchase-written', '--region', release.REGION, '--format=json(bindings)')]
+    for bad in [{},                                                                                          # no invoker at all (the 403 incident)
+                {'on-purchase-written': [{'role': 'roles/run.invoker', 'members': ['allUsers']}]},            # wrong member
+                {'on-purchase-written': [{'role': 'roles/run.invoker', 'members': ['serviceAccount:' + account],
+                                          'condition': {'title': 'x'}}]},                                      # conditional
+                {'on-purchase-written': [{'role': 'roles/run.viewer', 'members': ['serviceAccount:' + account]}]}]:  # wrong role
+        cloud, _ = _trigger_cloud(manifest, functions, bad)
+        with pytest.raises(ValueError, match='event trigger account may invoke its service'):
+            release.verify_trigger_invokers(manifest, cloud=cloud)
+
+
+def test_trigger_account_must_belong_to_the_project_and_nothing_to_check_is_fine():
+    manifest = release.prepare('staging', inputs())
+    python = {'firebase-functions-codebase': 'python_codebase'}
+    cloud, calls = _trigger_cloud(manifest, [dict(name='get_event', labels=python, serviceConfig={'service': 'get-event'})], {})
+    assert release.verify_trigger_invokers(manifest, cloud=cloud) == 0 and len(calls) == 1
+    for account in ['', 'someone@other-project.iam.gserviceaccount.com', 'not-an-account']:
+        cloud, _ = _trigger_cloud(manifest, [dict(name='w', labels=python, eventTrigger={'serviceAccountEmail': account},
+                                                 serviceConfig={'service': 'w'})], {})
+        with pytest.raises(ValueError, match='event trigger service and account'):
+            release.verify_trigger_invokers(manifest, cloud=cloud)
