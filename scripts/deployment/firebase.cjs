@@ -15,6 +15,9 @@ async function probeReleaseAccess(cli, manifest) {
   console.error('RELEASE_PROBE_PHASE=project-permissions')
   const permissions = ['run.services.get','run.services.update','firebasehosting.sites.get','firebasehosting.sites.update',
     'cloudfunctions.functions.get','cloudfunctions.functions.update','apikeys.keys.getKeyString']
+  // Production also redeploys the scheduled jobs, after every function: a denial there undoes the whole release.
+  // Staging deploys no scheduled jobs.
+  if (manifest.environment === 'production') permissions.push('cloudscheduler.jobs.get','cloudscheduler.jobs.update')
   const result = await iam.testIamPermissions(manifest.project,permissions)
   if (!result.passed) {
     console.error('RELEASE_PERMISSION_DENIED')

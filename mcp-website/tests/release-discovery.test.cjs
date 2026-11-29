@@ -34,6 +34,7 @@ test('WIF probe uses only Firebase reads and permission tests under the pinned C
   const {probeReleaseAccess} = require('../../scripts/deployment/firebase.cjs')
   const accounts = {BUILD_SERVICE_ACCOUNT:'build',RUNTIME_SERVICE_ACCOUNT:'backend',WEB_RUNTIME_SERVICE_ACCOUNT:'web'}
   const calls = []
+  let requested
   const probeManifest = {...manifest,identities:accounts}
   const cli = name => {
     if (name === './lib/requireAuth.js') return {requireAuth:async options => {
@@ -56,6 +57,7 @@ test('WIF probe uses only Firebase reads and permission tests under the pinned C
         assert.ok(permissions.includes('run.services.update'))
         assert.ok(permissions.includes('firebasehosting.sites.update'))
         assert.ok(permissions.includes('apikeys.keys.getKeyString'))
+        requested = [...permissions]
         return {passed:true}
       },
       testResourceIamPermissions:async (origin,version,resource,permissions) => {
@@ -72,6 +74,11 @@ test('WIF probe uses only Firebase reads and permission tests under the pinned C
     hosting_read:true,web_config_read:true,admin_config_read:true,project_permissions:true,account_actas:true})
   assert.deepEqual(calls,['auth','hosting-read','project-permissions','web-config','admin-config',...Object.values(accounts).map(
     a => `projects/${manifest.project}/serviceAccounts/${a}`)])
+  // Only production redeploys scheduled jobs, so only production needs their permissions.
+  const scheduler = ['cloudscheduler.jobs.get','cloudscheduler.jobs.update']
+  assert.deepEqual(scheduler.filter(permission => requested.includes(permission)), [])
+  await probeReleaseAccess(cli,{...probeManifest,environment:'production'})
+  assert.deepEqual(scheduler.filter(permission => requested.includes(permission)), scheduler)
   const denied = name => name === './lib/gcp/iam.js'
     ? {testIamPermissions:async () => ({passed:false,missing:['run.services.update','PRIVATE_SENTINEL']})} : cli(name)
   const saved = console.error

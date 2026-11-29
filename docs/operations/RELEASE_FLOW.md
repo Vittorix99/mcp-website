@@ -356,6 +356,11 @@ Obiettivo: dal merge su `main` a staging in automatico, senza ripetere lavoro gi
 - **Dry run prima dello snapshot.** Il deploy esegue `release.py check`: se il backend sarà rilasciato, lancia la fase di
   validazione del CLI (`--dry-run`) prima di catturare lo snapshot; un errore di permessi emerge in pochi minuti senza
   snapshot, scritture né ripristino. `operation=verify` esegue lo stesso controllo in sola lettura.
+- **Permessi di produzione.** Il dry run del CLI non verifica tutti i permessi del deploy reale: in produzione `check`
+  esegue prima la probe dei permessi, inclusi `cloudscheduler.jobs.get` e `cloudscheduler.jobs.update`. Il 29/11/2026
+  il primo deploy backend via pipeline (run 46264225146) ha aggiornato le 141 funzioni ed è stato rifiutato sui 3 job
+  Scheduler; il ripristino automatico ha riportato la produzione alla versione precedente. Da allora `github-deploy`
+  ha in produzione il ruolo `productionReleaseScheduler` (solo quei due permessi).
 - **Staging automatico.** Con la baseline `ROLLBACK_BASELINE_VERIFIED=true` sull'Environment staging non serve più il consenso
   `STAGING_RELEASE_PROOF_APPROVED`. L'interruttore è `ENABLE_STAGING_DEPLOY`: acceso, ogni push su `main` rilascia solo i
   componenti cambiati; spento, i rilasci si fermano (interruttore di emergenza).
