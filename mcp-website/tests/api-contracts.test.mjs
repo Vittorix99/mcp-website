@@ -67,7 +67,7 @@ function backendFixture(run) {
   const fixture = mkdtempSync(path.join(tmpdir(),'ws2-api-'))
   const functions = path.join(fixture,'mcp-backend/functions')
   mkdirSync(path.join(functions,'api'),{recursive:true})
-  writeFileSync(path.join(functions,'main.py'),'from api.example import original as exposed, callable_only, trigger_only\n')
+  writeFileSync(path.join(functions,'main.py'),'EXPORTS = {"api.example": ("original", "callable_only", "trigger_only")}\n')
   writeFileSync(path.join(functions,'api/example.py'),[
     'from api.decorators import public_endpoint as public',
     'from firebase_functions import https_fn as http, firestore_fn',
@@ -79,18 +79,27 @@ function backendFixture(run) {
   try { return run(functions,fixture) } finally { rmSync(fixture,{recursive:true,force:true}) }
 }
 
-test('Python extraction resolves export/decorator aliases and excludes unexported, callable and trigger functions',() => {
+test('Python extraction reads the export table and excludes unexported, callable and trigger functions',() => {
   backendFixture((_functions,fixture) => {
     const result = execFileSync(path.join(root,'.venv/bin/python'),[
       path.join(root,'scripts/contracts/export_http_endpoints.py'),'--root',fixture,
     ],{encoding:'utf8'})
-    assert.deepEqual(JSON.parse(result),['exposed'])
+    assert.deepEqual(JSON.parse(result),['original'])
   })
 })
 
-test('Python extraction refuses malformed modules and unsupported wildcard exports',() => {
+test('Python extraction refuses malformed modules and unsupported export tables',() => {
   backendFixture((functions,fixture) => {
-    for (const content of ['from api.example import *','from api.example import (']) {
+    for (const content of ['EXPORTS = {"api.example": ("*",)}','EXPORTS = {','EXPORTS = build()',
+      'from api.example import original',
+      'EXPORTS = {"api.example": ("original", "original")}',
+      'EXPORTS = {"api.example": ("original",)}\nEXPORTS = {}',
+      'EXPORTS = {"api.example": ()}\nfrom api.example import original',
+      'EXPORTS = {"api.example": ()}\nif True:\n    import api.example',
+      'EXPORTS = {"api.example": ()}\nEXPORTS["api.example"] += ("original",)',
+      'EXPORTS = {"api.example": ()}\nEXPORTS["api.other"] = ("original",)',
+      'EXPORTS = {"api.example": ()}\nEXPORTS.update({"api.example": ("original",)})',
+      'EXPORTS = {"api.example": ()}\nalias = EXPORTS\nalias.clear()']) {
       writeFileSync(path.join(functions,'main.py'),content)
       const result = spawnSync(path.join(root,'.venv/bin/python'),[
         path.join(root,'scripts/contracts/export_http_endpoints.py'),'--root',fixture,
@@ -107,7 +116,7 @@ test('Python extraction rejects rebound export names and overwritten decorated d
     backendFixture((functions,fixture) => {
       const destination = path.join(functions,target)
       const original = readFileSync(destination,'utf8')
-      writeFileSync(destination,`${original}\n${target === 'main.py' ? 'exposed = None' : 'def original(req): pass'}\n`)
+      writeFileSync(destination,`${original}\n${target === 'main.py' ? 'original = None' : 'def original(req): pass'}\n`)
       const result = spawnSync(path.join(root,'.venv/bin/python'),[
         path.join(root,'scripts/contracts/export_http_endpoints.py'),'--root',fixture,
       ],{encoding:'utf8'})

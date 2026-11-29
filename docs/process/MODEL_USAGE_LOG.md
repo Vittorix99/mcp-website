@@ -704,3 +704,10 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
   verifica incrociata; un controllo del coordinatore sul campo dei codici sconto era errato ed è stato corretto. Conteggio: 4
   task delegati; nessun dato di token o costo disponibile dalla telemetria dell'host.
 - Nessuna scrittura su produzione. Produzione non configurata per il rilascio OIDC: prerequisiti in `RELEASE_FLOW.md`.
+
+## 29/11/2026 — WS5, avvio per singola funzione
+
+- Coordinatore (modello dell'host): implementazione.
+- Sonnet, effort high: 1 review indipendente in sola lettura. Esito accettato: nessun difetto sui percorsi di pagamento,
+  trigger e job; corretti l'inventario dei contratti (endpoint omessi se esportati fuori dalla tabella) e aggiunti i due
+  test mancanti (funzioni distribuibili, generazione reale dei PDF). Task delegati: 1; token e costi non disponibili.

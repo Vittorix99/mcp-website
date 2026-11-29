@@ -1,17 +1,9 @@
 import os
 from pathlib import Path
 
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4
-from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.lib.units import inch    
-from reportlab.platypus import Spacer
-from reportlab.platypus import Image
 import tempfile
 from config.firebase_config import bucket
 from io import BytesIO
-from weasyprint import HTML
 from models import EventPurchaseAccessType
 from utils.events_utils import map_purchase_mode
 from dto.templates import MembershipCardPdfPayload, TicketPdfPayload
@@ -35,6 +27,13 @@ def _resolve_local_asset(image_path):
 
 
 
+def _html_to_pdf(html, buffer):
+    # Imported on first use: the PDF libraries are slow to load and most functions never render a document.
+    from weasyprint import HTML
+
+    HTML(string=html, base_url=".").write_pdf(buffer)
+
+
 def generate_ticket_pdf(ticket_data, event_data, logo_path):
     purchase_mode = map_purchase_mode(event_data.get("purchaseMode") or event_data.get("type"))
 
@@ -45,7 +44,7 @@ def generate_ticket_pdf(ticket_data, event_data, logo_path):
         local_logo_path = download_image_from_firebase(logo_path)
         html = generate_member_ticket_pdf_html(ticket_data, event_data, local_logo_path)
         buffer = BytesIO()
-        HTML(string=html, base_url=".").write_pdf(buffer)
+        _html_to_pdf(html, buffer)
         buffer.seek(0)
         return buffer
 
@@ -67,7 +66,7 @@ def generate_membership_pdf(membership_data, logo_path, pattern_path):
 
     # Genera PDF
     buffer = BytesIO()
-    HTML(string=html, base_url=".").write_pdf(buffer)
+    _html_to_pdf(html, buffer)
     buffer.seek(0)
     return buffer
 
@@ -125,6 +124,12 @@ def download_image_from_firebase(image_path):
 
 
 def generate_ticket_pdf_reportlab(ticket_data, event_data, logo_path):
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.units import inch
+    from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=A4, 
                             rightMargin=72, leftMargin=72, 
