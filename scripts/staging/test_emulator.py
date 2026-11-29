@@ -28,7 +28,7 @@ def build_run(*, api=False, auth=False, benchmark=False, environ=None):
     if benchmark:
         env['SKIP_STORAGE_ASSET_BOOTSTRAP'] = '1'
         command = [python, '-m', 'pytest', '-c', str(ROOT / 'mcp-backend/functions/pytest.ini'),
-                   str(ROOT / 'mcp-backend/functions/tests/benchmark'), '-q', '--tb=short']
+                   str(ROOT / 'scripts/staging/benchmark'), '-q', '--tb=short']
     elif api or auth:
         env['SYNTHETIC_API_TESTS'] = '1'
         env['SKIP_STORAGE_ASSET_BOOTSTRAP'] = '1'

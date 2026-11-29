@@ -19,8 +19,9 @@ from config.firebase_config import db
 from tests.synthetic_api.conftest import _loader as loader
 from tests.synthetic_api.test_seed_resume import generator
 
-FUNCTIONS = Path(__file__).resolve().parents[2]
-REPORT = FUNCTIONS.parents[1] / ".local/staging/admin-benchmark.json"
+ROOT = Path(__file__).resolve().parents[3]
+FUNCTIONS = ROOT / "mcp-backend/functions"
+REPORT = ROOT / ".local/staging/admin-benchmark.json"
 
 
 def admin_get_endpoints():

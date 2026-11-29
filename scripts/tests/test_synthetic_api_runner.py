@@ -65,7 +65,7 @@ def test_benchmark_mode_runs_only_the_benchmark_on_the_dedicated_emulator():
     command, env = runner.build_run(benchmark=True, environ={'PATH': '/usr/bin'})
     assert command[command.index('--only') + 1] == 'firestore'
     assert command[command.index('--project') + 1] == 'demo-mcp-test'
-    assert 'tests/benchmark' in command[-1] and 'load_emulator.py' not in command[-1]
+    assert 'staging/benchmark' in command[-1] and 'load_emulator.py' not in command[-1]
     assert env['PAYPAL_MODE'] == 'fake' and env['SENDER_MODE'] == 'disabled'
     assert 'GOOGLE_APPLICATION_CREDENTIALS' not in env
     with pytest.raises(ValueError):
