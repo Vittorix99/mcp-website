@@ -1,9 +1,9 @@
 # Flusso di rilascio: staging → produzione
 
-Stato: 25/11/2026. La Fase 1 del
-[rilascio incrementale](../superpowers/specs/2026-11-22-incremental-release-design.md) è implementata nel codice
-(identità per componente, passo `plan`, deploy solo dei componenti cambiati, manifest di release), ma **mai eseguita
-su un ambiente reale**. Oggi i flag `ENABLE_STAGING_DEPLOY` e `ENABLE_PRODUCTION_DEPLOY` sono spenti: nessun deploy parte da solo.
+Stato: 29/11/2026. Il [rilascio incrementale](../superpowers/specs/2026-11-22-incremental-release-design.md)
+(identità per componente, passo `plan`, deploy solo dei componenti cambiati) è attivo: staging parte a ogni merge su `main`,
+produzione segue dopo staging e richiede l'approvazione di una persona. Dettagli e rischi aperti in
+[Pipeline di produzione attiva](#pipeline-di-produzione-attiva-29112026).
 
 ## Schema
 
@@ -188,6 +188,13 @@ Procedura: un aggiornamento sul posto con le credenziali dell'operatore, che ris
 - Produzione: `scripts/deployment/migrate_production.py check|apply --update-only` (tutte le funzioni esistono: nessuna creazione),
   stessi controlli e consensi della migrazione, `PRODUCTION_MIGRATION_APPROVED=true`. Prima `check` (sola lettura).
 - Regola: raggruppare le modifiche di topologia in un solo ri-baseline per ambiente.
+- Credenziali: gli strumenti accettano un ADC senza `quota_project_id` o con quello dell'ambiente di destinazione. Con l'ADC
+  puntato su produzione, per staging serve una copia privata temporanea senza quel campo (cancellata subito dopo).
+- Il checkout non deve avere file `.env*` generati da un run precedente (backend e sito): rimuoverli prima di rilanciare.
+- Eseguire `apply` **scollegato dal terminale** (nuova sessione di processo, `caffeinate -i`): dura circa 40 minuti.
+  Il 28/11/2026 il primo ri-baseline di produzione e stato ucciso dalla chiusura della sessione dopo il backend, prima del
+  sito; il file di esito e rimasto `started` perche la terminazione non e un'eccezione Python (SIGTERM/SIGHUP non gestiti).
+  Rilanciato con lo stesso comando il 29/11 (00:50-01:28 UTC): esito `migrated-not-a-rollback-baseline`.
 
 ## Rollback
 
@@ -400,7 +407,24 @@ account, CPU) di tutti gli endpoint, incluso il pagamento PayPal live, e richied
 **Avanzamento (28/11/2026, sera).** Passi 1-3 fatti: segreti in Secret Manager, identita e WIF, Environment GitHub `production`
 (revisore owner, nessun bypass admin, solo `main`, 11 variabili pubbliche). Il passo 4 `operation=verify` con
 `verify_environment=production` e verde (run 46163021593): accesso federato, probe in sola lettura e dry run del backend.
-Ancora spenti: `ENABLE_PRODUCTION_DEPLOY`, `ROLLBACK_BASELINE_VERIFIED`, `PAYMENT_ROLLOUT_APPROVED`. Nessun deploy fatto.
+A quella data erano spenti `ENABLE_PRODUCTION_DEPLOY`, `ROLLBACK_BASELINE_VERIFIED`, `PAYMENT_ROLLOUT_APPROVED`
+(stato superato: vedi sotto).
+
+### Pipeline di produzione attiva (29/11/2026)
+
+- Dopo il ri-baseline: 141 funzioni Python `ACTIVE` a 512 MiB, sito sul commit `7641c96`, 8 trigger invocabili,
+  13 controlli pubblici verdi, nessun log `ERROR` dalle 00:50 UTC, `plan` senza modifiche, controllo di topologia ok.
+- `operation=verify` su produzione verde (run `46211979296`, commit `60cdf97`). L'approvazione del job e stata data da
+  Claude Code con le credenziali dell'owner, su istruzione esplicita, solo per questa verifica in sola lettura.
+- Attivati su conferma dell'owner: `PAYMENT_ROLLOUT_APPROVED` e `ROLLBACK_BASELINE_VERIFIED` (Environment `production`),
+  `ENABLE_PRODUCTION_DEPLOY` (repository). Reviewer obbligatorio, solo `main` e nessun bypass admin restano invariati.
+- **Rischio accettato dall'owner:** in produzione il rollback non e mai stato eseguito, ne manuale ne automatico.
+  `ROLLBACK_BASELINE_VERIFIED=true` qui registra l'accettazione del rischio, non una prova.
+- **Non ancora provato:** nessun deploy di produzione e passato dalla pipeline OIDC. Il primo va approvato e seguito di persona.
+- Un job di produzione in attesa di approvazione tiene la coda `release-main`: anche lo staging successivo aspetta.
+- Spegnere la produzione automatica: `gh variable set ENABLE_PRODUCTION_DEPLOY --body false`.
+- La funzione legacy `app` (js_codebase) risulta rotta dal 19/03/2026: il suo servizio Cloud Run non esiste. Non toccata;
+  rimuoverla o ripristinarla e una decisione dell'owner.
 
 **Cosa serve oltre ai permessi di progetto (scoperto con i fallimenti del verify, utile per ogni nuovo progetto).**
 - Sul bucket Storage dell'app: `github-deploy` con un ruolo custom che contiene solo `storage.buckets.get`; `app-runtime` con `storage.objectAdmin`.
