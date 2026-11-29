@@ -187,3 +187,47 @@ percorso o dato: solo numeri.
   522 passati. Revisione indipendente (Opus 5.5 medium): nessun P1; due P2 (guardia sull'SDK reale e segnalazione
   di installazione fallita) e test P3 corretti.
 - `summarize_requests.py` legge i nuovi campi (blocco 2, punto 1): per funzione aggiunge `firestore_samples` e, per reads/writes/deletes/aggregations, total, p50, p95 e max per richiesta. I record senza contatori non contano come zero; contatori parziali o non validi fanno fallire il comando. Benchmark harness e `dependency_completed` restano rinviati.
+
+## Blocco 5 — valori di partenza e colli di bottiglia dell'admin (2026-11-29)
+
+Stato: approvato dal proprietario in chat il 2026-11-29 ("chiudi WS3"), prima di WS5.
+
+**Strumenti ripetibili**
+- `scripts/observability/summarize_requests.py`: p50/p95 e letture dai record `http_request_completed`.
+- `scripts/observability/probe_cold_start.py --environment production`: prima e seconda risposta delle funzioni admin,
+  senza credenziali (401, nessuna lettura).
+- `scripts/staging/test_emulator.py --benchmark`: letture, tempo e dimensione di ogni GET admin sul corpus sintetico
+  completo (4000 soci, 50 eventi, 53749 documenti) su emulatore; esito in `.local/staging/admin-benchmark.json`.
+
+**Avvio a freddo (produzione, 29/11/2026, 12 funzioni chiamate insieme, 0,333 vCPU, concorrenza 1, min 0).** Prima
+risposta 10,3-12,7 s, seconda 0,18-0,26 s. E il costo dominante di oggi.
+
+**Letture per richiesta sul corpus sintetico** (tempo = emulatore locale, solo per ordinare)
+
+| Endpoint | Letture | Tempo | Risposta | Usato da |
+|---|---:|---:|---:|---|
+| `admin_get_dashboard_kpis` | 92197 | 10,1 s | 0,2 KB | nessun chiamante nel frontend |
+| `admin_get_general_stats` | 33115 | 2,9 s | 2,4 KB | nessun chiamante nel frontend |
+| `admin_get_all_events` | 21801 | 2,2 s | 22 KB | eventi, analytics, campagne, optin, album |
+| `get_memberships_report` | 9134 | 23,9 s | 638 KB | soci (report) |
+| `admin_get_event_funnel` | 8609 | 0,7 s | 0,3 KB | analytics, dettaglio evento |
+| `get_all_purchases` | 7061 | 0,6 s | 4070 KB | acquisti, dettaglio evento, codici sconto |
+| `admin_get_entrance_flow` | 6909 | 0,7 s | 2,4 KB | analytics |
+| `admin_get_revenue_breakdown` | 5701 | 0,5 s | 0,3 KB | analytics |
+| altre analisi (retention, eta, genere, trend) | circa 4000 | 0,4 s | <1 KB | analytics |
+| `admin_get_event_by_id` | 4001 | 0,3 s | 0,4 KB | dettaglio acquisto e sconti |
+| `get_memberships` | 3200 | 0,4 s | 2693 KB | soci, dettaglio evento |
+
+Produzione (conteggi del 29/11): 1308 soci, 12 eventi, 1366 acquisti, 241 ordini, 1906 partecipanti, 635 scansioni.
+
+**Letto dal codice, non misurato nel browser**
+- Analytics carica prima gli eventi e poi nove chiamate in parallelo su funzioni diverse: da fredde sono due attese in
+  serie.
+- Il dettaglio evento scarica tutti i soci e tutti gli acquisti e filtra nel browser.
+
+**Non misurato:** tempo degli handler admin con dati di produzione (nessun traffico admin autenticato dopo la
+migrazione: si legge con `summarize_requests.py` quando l'owner usa l'admin); chiamate a Sender e altri provider.
+
+**Ancora aperti per chiudere WS3:** cruscotto e allarmi (scritture cloud, richiedono ok dell'owner), esportazione dei
+costi dalla console di fatturazione (owner). Deviazione dal piano: la misura delle letture e su emulatore, non su
+staging (letture esatte, nessuna scrittura cloud).
