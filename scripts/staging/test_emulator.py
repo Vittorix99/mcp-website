@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Owner-operated bulk readback or isolated API/statistics scenarios."""
+"""Owner-operated bulk readback, isolated API/statistics scenarios or the admin read benchmark."""
 import argparse
 import importlib.util
 import os
@@ -11,9 +11,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def build_run(*, api=False, auth=False, environ=None):
-    if api and auth:
-        raise ValueError("Select API or Auth scenarios, not both")
+def build_run(*, api=False, auth=False, benchmark=False, environ=None):
+    if sum((api, auth, benchmark)) > 1:
+        raise ValueError("Select one of API, Auth or benchmark")
     spec = importlib.util.spec_from_file_location('synthetic_runtime_guard', ROOT / 'scripts/lib/runtime_guard.py')
     guard = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(guard)
@@ -25,7 +25,11 @@ def build_run(*, api=False, auth=False, environ=None):
         raise ValueError('Synthetic proof requires the dedicated demo project')
     env['FIREBASE_EMULATOR_HUB'] = '127.0.0.1:4480'
     python = str(ROOT / '.venv/bin/python')
-    if api or auth:
+    if benchmark:
+        env['SKIP_STORAGE_ASSET_BOOTSTRAP'] = '1'
+        command = [python, '-m', 'pytest', '-c', str(ROOT / 'mcp-backend/functions/pytest.ini'),
+                   str(ROOT / 'mcp-backend/functions/tests/benchmark'), '-q', '--tb=short']
+    elif api or auth:
         env['SYNTHETIC_API_TESTS'] = '1'
         env['SKIP_STORAGE_ASSET_BOOTSTRAP'] = '1'
         if auth:
@@ -50,8 +54,9 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--auth', action='store_true', help='Real Auth tokens and isolated Firestore ownership scenarios')
     modes.add_argument('--api', action='store_true', help='Small HTTP-handler/Firestore scenarios, not bulk import')
+    modes.add_argument('--benchmark', action='store_true', help='Reads and time of every admin GET on the full synthetic corpus')
     args = parser.parse_args()
-    command, env = build_run(api=args.api, auth=args.auth)
+    command, env = build_run(api=args.api, auth=args.auth, benchmark=args.benchmark)
     (ROOT / '.local/staging').mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(ROOT / '.local/staging', 0o700)
     return subprocess.run(command, cwd=ROOT, env=env).returncode
