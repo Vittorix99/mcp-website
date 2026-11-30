@@ -3,42 +3,36 @@
 <head>
   <meta charset="UTF-8">
   <style>
-    /* MCP identity (WS9): ink, warm paper and an orange field, matching the ticket email. One A4 page. */
-    @page { size: A4 portrait; margin: 0; background: #f2ecdf; }
-    body { color:#11100e; font-family:Helvetica, Arial, sans-serif; margin:0; padding:0; }
-    .bar { background:#11100e; padding:1.2cm 1.6cm; }
-    .logo { display:block; width:170px; }
-    .hero { background:#ff5a14; padding:1.5cm 1.6cm 1.6cm; border-bottom:4px solid #11100e; }
-    .eyebrow { margin:0 0 14px; font-size:13px; font-weight:bold; letter-spacing:0.1em; text-transform:uppercase; }
-    .event-title { margin:0; font-size:52px; line-height:1; letter-spacing:-0.03em; font-weight:bold; overflow-wrap:break-word; }
-    .content { padding:1.2cm 1.6cm; }
-    table { width:100%; border-collapse:collapse; border-top:4px solid #11100e; }
-    td { padding:15px 0; border-bottom:1px solid #11100e; vertical-align:top; }
-    .label { width:32%; font-size:14px; }
-    .value { text-align:right; font-size:19px; font-weight:bold; overflow-wrap:anywhere; }
-    .notice { margin-bottom:1cm; background:#11100e; color:#f2ecdf; padding:18px 22px; font-size:15px; line-height:1.5; }
-    .membership { margin-top:0.8cm; font-size:13px; }
+    @page { size: A4 portrait; margin: 0; }
+    body { background:#000; color:#fff; font-family:Arial, sans-serif; margin:0; padding:2cm; }
+    .ticket { border:3px solid #ff0000; border-radius:12px; padding:2cm; height:100%; }
+    .logo { display:block; margin:0 auto 30px auto; width:160px; }
+    .event-title { font-size:36px; color:#ff0000; font-weight:bold; text-align:center; margin-bottom:10px; }
+    .notice { font-size:14px; background-color:#111; border:1px dashed #ff0000; padding:10px 20px; margin-bottom:30px; text-align:center; }
+    .info-block { margin-top:20px; font-size:16px; line-height:1.6; }
+    .label { font-weight:bold; color:#999; }
+    .value { color:#fff; }
+    .membership { margin-top:30px; font-style:italic; font-size:13px; color:#ccc; text-align:center; }
   </style>
 </head>
 <body>
-  <div class="bar"><img src="{{ logo_url }}" class="logo" alt="Music Connecting People"></div>
-  <div class="hero">
-    <p class="eyebrow">Invito nominale</p>
+  <div class="ticket">
+    <img src="{{ logo_url }}" class="logo" alt="MCP Logo">
     <h1 class="event-title">{{ title }}</h1>
-  </div>
-  <div class="content">
     <div class="notice">
       Questo è un <strong>invito nominale</strong> valido solo per la persona registrata.<br>
       L'ingresso sarà consentito solo al nominativo indicato qui sotto.
     </div>
-    <table>
-      <tr><td class="label">Nominativo</td><td class="value">{{ full_name }}</td></tr>
-      {% if membership_id %}<tr><td class="label">Membership ID</td><td class="value">{{ membership_id }}</td></tr>{% endif %}
-      <tr><td class="label">Data</td><td class="value">{{ date }}</td></tr>
-      <tr><td class="label">Orario</td><td class="value">{{ time }}</td></tr>
-      <tr><td class="label">Location</td><td class="value">{{ location }}</td></tr>
-    </table>
-    <p class="membership">Evento riservato ai soci dell’Associazione Music Connecting People ETS.</p>
+    <div class="info-block">
+      <p><span class="label">Nominativo:</span> <span class="value">{{ full_name }}</span></p>
+      {% if membership_id %}<p><span class="label">Membership ID:</span> <span class="value">{{ membership_id }}</span></p>{% endif %}
+    </div>
+    <div class="info-block">
+      <p><span class="label">Data:</span> <span class="value">{{ date }}</span></p>
+      <p><span class="label">Orario:</span> <span class="value">{{ time }}</span></p>
+      <p><span class="label">Location:</span> <span class="value">{{ location }}</span></p>
+    </div>
+    <div class="membership">Evento riservato ai soci dell’Associazione Music Connecting People ETS.</div>
   </div>
 </body>
 </html>
