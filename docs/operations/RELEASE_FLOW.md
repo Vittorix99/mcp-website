@@ -183,6 +183,9 @@ cancella solo i documenti elencati (`--apply --confirm-id`); infine rimborso a m
 snapshot, quindi **blocca ogni rilascio** finche il commit live non include la modifica. Esempio: la PR #57 (512 MiB) ha fatto
 fallire il rilascio staging `46191545324` allo snapshot, prima di qualsiasi modifica (errore "trigger/deployment topology changed").
 
+Secondo caso, il 30/11/2026: la memoria del sito a 512 MiB (`firebase.json`) ha fermato il rilascio `46402366467` allo
+snapshot, senza modifiche. La riga e stata ritirata: rientra nel prossimo ri-baseline, insieme alle altre di topologia.
+
 Procedura: un aggiornamento sul posto con le credenziali dell'operatore, che ristampa l'identita di ogni funzione al nuovo commit.
 - Staging: `scripts/deployment/migrate_staging.py prepare|apply` (130 funzioni HTTP + sito, `MIGRATION_APPROVED=true`).
 - Produzione: `scripts/deployment/migrate_production.py check|apply --update-only` (tutte le funzioni esistono: nessuna creazione),
