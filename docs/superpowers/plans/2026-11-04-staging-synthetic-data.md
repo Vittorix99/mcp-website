@@ -2188,3 +2188,15 @@ Evidenze applicative riusate, non rieseguite per questa riconciliazione.
 L'owner ha poi mergiato #11 e #12 su main, ma #12 conteneva ancora lo SHA
 `9374efb`: il lavoro locale successivo richiede una nuova PR di completamento.
 Stato corrente e gate di integrazione in NEXT_SESSION.md.
+
+## Staging data refresh, 2026-11-30
+
+Owner-approved refresh of the staging Firestore data. Parameters: seed 42, as-of 2026-11-30, 400 members, 12 events,
+`--upcoming-step-days 7` (upcoming events from 2026-12-01 to 2026-12-29; memberships end 2026-12-31).
+
+- Same 4016 document paths as the previous load; 1938 overwritten, none deleted, all read back equal. The
+  server-managed `capacityRevision` counter was preserved.
+- Staging had no Firestore triggers or scheduler jobs at write time.
+- Documents created later by testing (outside the export) were left in place, so `load_cloud.py` still refuses this
+  database. The refresh used a one-off script; a supported refresh and cleanup command is still missing (WS7).
+- The previous state of the 4016 documents is saved locally under the git-ignored `.local/staging/`.
