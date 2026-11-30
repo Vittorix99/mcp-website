@@ -84,3 +84,113 @@ identity pool globale. Questo non inventaria i valori Doppler o Secret Manager,
 non verifica account provider e non abilita deploy. Nessuna credenziale letta
 o modificata. L'attivazione richiede il piano IAM e le prove del documento di
 transizione; il catalogo runtime non sostituisce la verifica delle risorse.
+
+## Osservabilità e costi (WS3)
+
+Lettura del 30/11/2026, produzione e staging: nessun cruscotto, allarme, canale di notifica, uptime check, metrica da
+log, sink aggiuntivo o dataset BigQuery. API Monitoring, Logging e BigQuery abilitate, fatturazione attiva. Le
+definizioni sotto sono nel repository, **non ancora applicate**.
+
+### Definizioni e comando
+
+- `scripts/observability/monitoring/dashboard.json`: richieste e 5xx, latenza p95 (checkout e admin), memoria, tempo
+  istanza, letture e scritture Firestore, log di PayPal/MailerSend, richieste admin e un pannello per ogni allarme da log.
+- `scripts/observability/monitoring/alerts/`: un file per allarme. Nessuna metrica da log necessaria.
+- `scripts/observability/apply_monitoring.py`: senza opzioni è una prova a secco (solo file locali). Rieseguirlo
+  aggiorna le stesse risorse (allarmi per etichetta `mcp_key`, cruscotto per nome); non elimina nulla e non riattiva un
+  allarme disattivato. `--notification-channel` sostituisce i canali di tutti gli allarmi.
+
+```sh
+P=mcp-website-2a1ad
+python3 scripts/observability/apply_monitoring.py --project $P                  # prova a secco
+python3 scripts/observability/apply_monitoring.py --project $P --check          # sola lettura: filtri e conteggi
+python3 scripts/observability/apply_monitoring.py --project $P --list-channels  # nome e tipo dei canali
+python3 scripts/observability/apply_monitoring.py --project $P --apply --only dashboard
+python3 scripts/observability/apply_monitoring.py --project $P --apply --notification-channel projects/$P/notificationChannels/ID
+```
+
+Con il Python di python.org su macOS può servire `SSL_CERT_FILE=/etc/ssl/cert.pem`. Serve un login `gcloud` con
+permessi di scrittura su Monitoring e sulla configurazione di Logging (Owner li include).
+
+### Ordine di attivazione (scritture cloud, ognuna con ok dell'owner)
+
+1. Cruscotto in produzione (`--only dashboard`).
+2. Canale email, creato dall'owner in console: Monitoring → Alerting → Edit notification channels → Email → Add new.
+3. Allarmi, **dopo il rilascio della memoria del sito a 512 MiB** (PR #69): prima, ogni memoria esaurita notifica.
+4. Staging solo se serve: richiede un proprio canale.
+
+Per annullare: disattivare o eliminare da console le risorse `MCP - ...`.
+
+### Allarmi e soglie
+
+Dati di produzione 31/10-30/11/2026 (`--check` e Monitoring API). Con traffico quasi nullo le condizioni sono a
+conteggio: basta un evento. Gli incidenti si chiudono 30 minuti dopo l'ultimo evento.
+
+| Chiave | Scatta quando | Osservato in 30 giorni | Notifiche al massimo |
+|---|---|---|---|
+| `http-5xx` | almeno una risposta 5xx per servizio in 15 minuti | 128 richieste, tutte prima del 29/11 (56 dai due job rotti) | per incidente |
+| `out-of-memory` | log di sistema "Memory limit of" / "too much memory" | 50; dal 29/11 4, tutte del sito a 256 MiB | 1 all'ora |
+| `scheduled-job-failures` | errore di Cloud Scheduler o ricostruzione analytics fallita | 56, tutti prima del 29/11 | 1 all'ora |
+| `payment-failures` | PayPal senza successo; cattura 4xx (esclusi 404, 405) o 5xx; creazione o recupero ordine 5xx | 4 voci, due tentativi della prova live del 28/11 | 1 ogni 5 minuti |
+| `ticket-email-failures` | invio MailerSend fallito fuori dalle tessere; errori biglietto, invito, location | 0; lo stesso selettore trova l'invio riuscito di `on-participant-created` | 1 ogni 15 minuti |
+| `membership-email-failures` | invio tessera fallito (creazione, rinnovo, reinvio) | 0; nessun invio tessera nei log del periodo | 1 ogni 15 minuti |
+| `trigger-delivery-rejected` | un trigger Firestore risponde 401, 403 o 429 alla consegna | 32 risposte 403 il 28/11 21:00-21:03: eventi persi senza errore applicativo | 1 ogni 15 minuti |
+
+**Logger in produzione** (formato riprodotto in locale con `LOG_EXECUTION_ID=true`, come sui servizi): i messaggi sotto
+WARNING non arrivano; gli altri arrivano in `textPayload` (le righe JSON in `jsonPayload`) senza livello né nome del logger. Per questo gli
+allarmi cercano il testo, e un test fallisce se un messaggio cercato cambia. `log_failed_ticket_email` ora scrive in
+ERROR (prima INFO, invisibile). Il messaggio e l'ERROR valgono dal prossimo rilascio backend.
+
+**Non coperto:** sito irraggiungibile senza traffico (nessun uptime check); job pianificato che non parte affatto;
+email accettate da MailerSend e poi respinte; tempi di Pass2U, SoundCloud e Storage. Una cattura con corpo non valido
+inviata da terzi fa scattare l'allarme pagamenti.
+
+Limiti noti (revisione del 30/11): un acquisto bloccato con 409 (capienza non configurata) o 400 (quota annuale
+mancante, possibile al 1° gennaio) non fa scattare allarmi; l'invio massivo della location ha un tempo massimo di 60 s e
+con molti destinatari può interrompersi senza errore dedicato. Anche una carta rifiutata genera l'allarme pagamenti, e
+un errore email dei moduli pubblici quello dei biglietti.
+
+### Tempi admin con traffico reale
+
+Al 30/11 una sola richiesta admin autenticata nei log (`admin_get_dashboard_snapshot`, 141 ms, 1 lettura): da
+rimisurare dopo l'uso dell'admin.
+
+```sh
+gcloud logging read 'jsonPayload.event="http_request_completed"' --project=mcp-website-2a1ad --freshness=7d \
+  --limit=20000 --format=json \
+  | python3 -c 'import json,sys; [print(json.dumps(e["jsonPayload"])) for e in json.load(sys.stdin)]' \
+  | python3 scripts/observability/summarize_requests.py -
+```
+
+### Esportazione dei costi (owner, console)
+
+Serve Billing Account Costs Manager (o Administrator) e BigQuery User sul progetto del dataset.
+
+1. BigQuery nel progetto `mcp-website-2a1ad` → Create dataset: ID `billing_export`, multi-regione **EU** (non
+   modificabile; solo una multi-regione recupera mese corrente e precedente), scadenza tabelle disattivata.
+2. Billing → account di fatturazione → Billing export → BigQuery export → **Standard usage cost** → Enable, progetto e
+   dataset sopra → Save. Il dettaglio per risorsa (Detailed) è facoltativo, utile per il costo per funzione; il Pricing
+   export non serve.
+3. Attendere: primi dati in alcune ore, recupero fino a 5 giorni.
+4. In Budgets & alerts controllare che il budget mensile esista ancora (le note del 18/11 riportano 15 EUR con avvisi
+   50/90/100%; non riverificato).
+
+Costo atteso: dentro le quote gratuite di BigQuery (10 GiB di storage, 1 TiB di query al mese). L'export copre tutti i
+progetti dell'account. Costi mensili netti per progetto e servizio, nell'editor BigQuery:
+
+```sql
+SELECT invoice.month AS mese, project.id AS progetto, service.description AS servizio, currency,
+  ROUND(SUM(cost) + SUM(IFNULL((SELECT SUM(c.amount) FROM UNNEST(credits) c), 0)), 2) AS netto
+FROM `mcp-website-2a1ad.billing_export.gcp_billing_export_v1_*`
+GROUP BY mese, progetto, servizio, currency
+ORDER BY mese DESC, netto DESC;
+```
+
+Per le voci di dettaglio aggiungere `sku.description` a selezione e raggruppamento.
+
+**Costo di Monitoring** ([listino](https://cloud.google.com/products/observability/pricing), letto il 30/11/2026):
+cruscotto gratuito; allarmi gratuiti fino almeno al 01/09/2027, poi 0,35 USD al mese per condizione (7 allarmi: circa
+2,45 USD) più 0,50 USD per milione di punti letti dalla sola condizione 5xx.
+
+**Non misurato:** costo reale per servizio (nessuna esportazione), recapito delle notifiche, accettazione dei JSON da
+parte dell'API in scrittura (verificati solo contro lo schema pubblico).

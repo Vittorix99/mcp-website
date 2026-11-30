@@ -725,3 +725,23 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
 - Sul branch `fix/card-access-and-cleanup`: `scripts/test-unit.sh` 1455 PASS, `scripts/tests` 262 PASS, configurazione
   Firebase valida. Test di integrazione non eseguiti; CI della PR in attesa.
 - Review indipendente non eseguita. Task delegati: 1; token e costi non disponibili.
+
+## 30/11/2026 — WS3, cruscotto e allarmi
+
+- Delega a Claude Sonnet 5.5, effort high (Claude Code): stato di WS3, definizioni versionate di cruscotto e allarmi,
+  script con prova a secco predefinita, istruzioni per l'esportazione dei costi. Solo commit locale.
+- Cloud: sole letture (Monitoring, Logging, Cloud Run, Scheduler, BigQuery); nessuna scrittura, `--apply` mai eseguito.
+- Modifica applicativa minima: `log_failed_ticket_email` scrive in ERROR, con test.
+- Verifica sul branch `feat/ws3-dashboards-alerts`: `scripts/tests` 286 PASS (Node 22), `scripts/test-unit.sh` 1455
+  PASS, scanner segreti 0 rilievi. CI non eseguita.
+- Review indipendente non eseguita. Task delegati: 1; token e costi non disponibili.
+
+## 30/11/2026 — analisi WS4/WS7 e revisione WS3
+
+- Opus, effort high: 1 analisi in sola lettura di WS4. Accettata come analisi; nessun lavoro WS4 avviato.
+- Sonnet 5.5, effort medium: 1 verifica in sola lettura di WS7 (esito: non concluso). Coordinatore ha ricontrollato la
+  scadenza degli eventi di staging; accettata.
+- Sonnet 5.5, effort high: 1 review indipendente in sola lettura del commit WS3. Esito: PR apribile; corretti prima
+  degli allarmi il Wallet non creato, le istruzioni dell'allarme pagamenti, il formato dei log e il test sui due campi;
+  i blocchi checkout 409/400 e il tempo massimo dell'invio location sono documentati come non coperti.
+- Aggiornamento dati di staging eseguito dal coordinatore. Task delegati: 3; token e costi non disponibili.

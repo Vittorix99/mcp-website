@@ -50,7 +50,7 @@ def _counter():
     return Counter({key: 0 for key in (*MONEY_KEYS, 'participants', 'entered', 'manual_entries', 'omaggi')})
 
 
-def generate(*, seed, as_of, email_base, member_count=4000, event_count=50):
+def generate(*, seed, as_of, email_base, member_count=4000, event_count=50, upcoming_step_days=1):
     """Generate ordinary history plus isolated replacements; no service is invoked."""
     if not isinstance(as_of, date) or isinstance(as_of, datetime) or as_of.year < 2000:
         raise ValueError('as_of must be a date from year 2000 onward')
@@ -67,6 +67,8 @@ def generate(*, seed, as_of, email_base, member_count=4000, event_count=50):
     expected_events, cohorts = {}, Counter()
     expected = _counter()
     assignments = defaultdict(list)
+    if not isinstance(upcoming_step_days, int) or not 1 <= upcoming_step_days <= 31:
+        raise ValueError('upcoming_step_days must be between 1 and 31')
     year = as_of.year
     past_count = event_count * 3 // 5
     modes = list(EventPurchaseAccessType)
@@ -81,7 +83,7 @@ def generate(*, seed, as_of, email_base, member_count=4000, event_count=50):
             event_date = date(year - 1, 11, 1) + timedelta(days=i) if i < 2 else as_of - timedelta(days=(i - 1) * 3)
             status = EventStatus.ENDED
         else:
-            event_date = as_of + timedelta(days=i - past_count + 1)
+            event_date = as_of + timedelta(days=1 + (i - past_count) * upcoming_step_days)
             status = (EventStatus.ACTIVE, EventStatus.SOLD_OUT, EventStatus.COMING_SOON)[(i - past_count) % 3]
             if i == event_count - 1:
                 status = EventStatus.COMING_SOON
@@ -270,7 +272,7 @@ def generate(*, seed, as_of, email_base, member_count=4000, event_count=50):
     scenarios = re.findall(r'^\| ((?:MEM|EVT|PAR|PAY|DIS|QR|STA|OPS)-\d+) \|', scenario_text, re.M)
     represented = sorted({case for row in records for case in row['scenario_ids']})
     manifest = {
-        'format_version': 1, 'seed': seed, 'as_of': as_of.isoformat(),
+        'format_version': 1, 'seed': seed, 'as_of': as_of.isoformat(), 'upcoming_step_days': upcoming_step_days,
         'members': member_count, 'events': event_count, 'cohorts': dict(cohorts),
         'expected': {'global': dict(expected), 'events': {key: dict(value) for key, value in expected_events.items()},
                      'active_members': cohorts['active'], 'unique_members': member_count},
@@ -323,13 +325,16 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT / '.local/staging/dataset')
     parser.add_argument('--members', type=int, default=4000)
     parser.add_argument('--events', type=int, default=50)
+    parser.add_argument('--upcoming-step-days', type=int, default=1,
+                        help='Days between upcoming events; 7 keeps a weekly test calendar usable for longer')
     args = parser.parse_args()
     try:
         config = json.loads(args.recipients_config.read_text())
         # Use the explicitly approved base; do not print recipient values or add aliases to allowlist.
         base = config['allowed_recipients'][0]
         dataset = generate(seed=args.seed, as_of=args.as_of, email_base=base,
-                           member_count=args.members, event_count=args.events)
+                           member_count=args.members, event_count=args.events,
+                           upcoming_step_days=args.upcoming_step_days)
         write_export(dataset, args.output)
     except (ValueError, KeyError, OSError) as error:
         parser.exit(2, f'Generation failed ({type(error).__name__}); check local configuration.\n')

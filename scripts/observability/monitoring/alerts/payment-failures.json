@@ -1,0 +1,27 @@
+{
+  "displayName": "MCP - Pagamenti e ordini falliti",
+  "userLabels": {
+    "managed_by": "mcp-monitoring",
+    "mcp_key": "payment-failures"
+  },
+  "severity": "CRITICAL",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Pagamenti e ordini falliti",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_revision\" AND (\n(jsonPayload.event=\"dependency_completed\" AND jsonPayload.provider=\"paypal\" AND jsonPayload.outcome!=\"success\")\nOR (jsonPayload.event=\"http_request_completed\" AND jsonPayload.function=\"capture_order_event\" AND jsonPayload.status_code>=400 AND jsonPayload.status_code!=404 AND jsonPayload.status_code!=405)\nOR (jsonPayload.event=\"http_request_completed\" AND jsonPayload.function=(\"create_order_event\" OR \"recover_order_event\") AND jsonPayload.status_code>=500)\n)"
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "300s"
+    },
+    "autoClose": "1800s"
+  },
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "Una chiamata PayPal e fallita, la cattura ha risposto 4xx/5xx oppure la creazione o il recupero di un ordine ha risposto 5xx.\n\n1. Apri il log e annota `request_id`, funzione e `status_code`.\n2. Controlla su PayPal se l'importo e stato incassato.\n3. Se incassato senza biglietto (409 `ORDER_PROVISIONING_INCOMPLETE`): in admin **non c'e un pulsante**. Serve una POST autenticata da admin a `recover_order_event` con `{\"order_id\": ...}`; gli ordini che devono creare o rinnovare tessere vanno completati a mano. Non ripetere il pagamento.\n\nAnche una carta rifiutata da PayPal puo far scattare questo allarme (502): verifica prima di intervenire."
+  }
+}

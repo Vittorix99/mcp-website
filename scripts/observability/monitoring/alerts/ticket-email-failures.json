@@ -1,0 +1,27 @@
+{
+  "displayName": "MCP - Email biglietti, location e altre fallite",
+  "userLabels": {
+    "managed_by": "mcp-monitoring",
+    "mcp_key": "ticket-email-failures"
+  },
+  "severity": "CRITICAL",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Email biglietti, location e altre fallite",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_revision\" AND (\n(jsonPayload.event=\"dependency_completed\" AND jsonPayload.provider=\"mailersend\" AND jsonPayload.outcome!=\"success\" AND NOT resource.labels.service_name=(\"on-membership-created\" OR \"send-membership-card\" OR \"renew-membership\" OR \"create-membership\" OR \"capture-order-event\" OR \"recover-order-event\"))\nOR (resource.labels.service_name=(\"on-participant-created\" OR \"send-ticket\" OR \"send-omaggio-emails\" OR \"send-location\" OR \"send-location-to-all\" OR \"process-send-location-job\") AND (jsonPayload.message=~\"Error processing ticket|Ticket email failure logged|Failed to log ticket email failure|on_participant_created: unhandled error|PDF generation failed for omaggio|Errore in worker per job\" OR textPayload=~\"Error processing ticket|Ticket email failure logged|Failed to log ticket email failure|on_participant_created: unhandled error|PDF generation failed for omaggio|Errore in worker per job\"))\nOR (jsonPayload.event=\"http_request_completed\" AND jsonPayload.function=(\"send_ticket\" OR \"send_omaggio_emails\" OR \"send_location\" OR \"send_location_to_all\") AND jsonPayload.status_code>=500)\n)"
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "900s"
+    },
+    "autoClose": "1800s"
+  },
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "Un biglietto, una location, un invito o un'altra email non tessera non e partita.\n\n1. Apri il log: funzione, `status_code` MailerSend o messaggio.\n2. Controlla in admin i messaggi `Ticket email failed` e il pannello MailerSend (quota, dominio, soppressioni).\n3. Reinvia dalla scheda partecipante dopo aver risolto."
+  }
+}

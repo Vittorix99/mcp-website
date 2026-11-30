@@ -193,3 +193,14 @@ def test_historical_tokens_exist_only_for_past_events_and_last_twelve_hours():
         assert rows['events/' + token['event_id']]['status'] == 'ended'
         assert token['created_at'] < datetime(2026, 11, 7, tzinfo=timezone.utc)
         assert token['expires_at'] - token['created_at'] == timedelta(hours=12)
+
+
+def test_upcoming_events_can_be_spaced_without_future_activity():
+    result = generator.generate(seed=42, as_of=date(2026, 11, 30), email_base='owner@example.com',
+                                member_count=30, event_count=12, upcoming_step_days=7)
+    events = [row['data'] for row in result['records'] if row['path'].startswith('events/') and row['path'].count('/') == 1]
+    upcoming = [event['date'] for event in events if event['status'] != 'ended']
+    assert upcoming == ['01-12-2026', '08-12-2026', '15-12-2026', '22-12-2026', '29-12-2026']
+    stamps = [row['data']['timestamp'] for row in result['records'] if row['path'].startswith('purchases/')]
+    assert stamps and max(stamps) < '2026-12-01'
+

@@ -155,8 +155,12 @@ def test_process_new_ticket_no_send(monkeypatch):
     assert service.participant_repository.updated
 
 
-def test_log_failed_ticket_email():
-    """Logs failed ticket email to contact_message."""
+def test_log_failed_ticket_email(caplog):
+    """Logs failed ticket email to contact_message and to an error log the alert can match."""
     service = _make_service()
-    service.log_failed_ticket_email("part-1", _participant(), "boom")
+    with caplog.at_level("INFO", logger="TicketService"):
+        service.log_failed_ticket_email("part-1", _participant(), "boom")
     assert len(service.message_repository.created) == 1
+    # Production drops records below WARNING; this one feeds the ticket email alert.
+    assert [(record.levelname, record.getMessage()) for record in caplog.records] == [
+        ("ERROR", "Ticket email failure logged for part-1")]

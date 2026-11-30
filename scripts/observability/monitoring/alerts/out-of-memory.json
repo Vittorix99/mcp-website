@@ -1,0 +1,27 @@
+{
+  "displayName": "MCP - Memoria esaurita",
+  "userLabels": {
+    "managed_by": "mcp-monitoring",
+    "mcp_key": "out-of-memory"
+  },
+  "severity": "ERROR",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Memoria esaurita",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_revision\" AND logName:\"run.googleapis.com%2Fvarlog%2Fsystem\"\nAND (textPayload:\"Memory limit of\" OR textPayload:\"too much memory\")"
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "3600s"
+    },
+    "autoClose": "1800s"
+  },
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "Un servizio Cloud Run ha superato il limite di memoria: la richiesta o il trigger puo essere perso.\n\n1. Identifica il servizio.\n2. Controlla il grafico memoria sul cruscotto.\n3. Alza la memoria nel codice e rilascia con la pipeline; non modificare il servizio a mano."
+  }
+}
