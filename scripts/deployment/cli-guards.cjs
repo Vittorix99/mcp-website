@@ -127,12 +127,33 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
   const artifacts = cli('./lib/functions/artifacts.js')
   const secrets = cli('./lib/gcp/secretManager.js')
   const scheduler = cli('./lib/gcp/cloudscheduler.js')
+  const api = cli('./lib/ensureApiEnabled.js')
+  const usage = cli('./lib/gcp/serviceusage.js')
   const originals = {deleteFunction:functions.deleteFunction,updateFunction:functions.updateFunction,
     createFunction:functions.createFunction,
     cleanupCheck:artifacts.checkCleanupPolicy,cleanupSet:artifacts.setCleanupPolicies,convert:functions.functionFromEndpoint, projectSet:resource.setIamPolicy,
     secretSet:secrets.setIamPolicy,
     agentCheck:checks.ensureServiceAgentRoles, accountCheck:checks.checkServiceAccountIam, runSet:run.setIamPolicy,
-    invokerCreate:run.setInvokerCreate, invokerUpdate:run.setInvokerUpdate, jobWrite:scheduler.createOrReplaceJob}
+    invokerCreate:run.setInvokerCreate, invokerUpdate:run.setInvokerUpdate, jobWrite:scheduler.createOrReplaceJob,
+    apiEnsure:api.ensure, identityGenerate:usage.generateServiceIdentity}
+  if (reportMissingBindings) {
+    // The pinned CLI prepares service identities even with --dry-run; replace provisioning with reads.
+    const identity = new (cli('./lib/apiv2.js').Client)({urlPrefix:'https://iam.googleapis.com',apiVersion:'v1'})
+    const projectNumber = manifest.wif_provider.split('/')[1]
+    api.ensure = async (project, service, prefix) => {
+      requireCondition([manifest.project,projectNumber].includes(String(project)), 'Unexpected API project identity')
+      requireCondition(await api.check(project,service,prefix,true), 'Pre-enabled API required for trigger dry run')
+    }
+    usage.generateServiceIdentity = async (number, service) => {
+      const agent = service === 'pubsub.googleapis.com' ? 'gcp-sa-pubsub' :
+        service === 'eventarc.googleapis.com' ? 'gcp-sa-eventarc' : null
+      requireCondition(String(number) === projectNumber && agent, 'Unexpected service identity')
+      const email = `service-${projectNumber}@${agent}.iam.gserviceaccount.com`
+      const {body} = await identity.get(`/projects/${manifest.project}/serviceAccounts/${email}`)
+      requireCondition(body?.email === email && !body.disabled, 'Existing enabled service identity required for trigger dry run')
+      return {done:true}
+    }
+  }
   if (bootstrap) {
     functions.deleteFunction = async () => { throw new Error('Bootstrap forbids function deletion and destructive recovery') }
     functions.updateFunction = async () => { throw new Error('Bootstrap requires new functions; updates need owner investigation') }
@@ -322,6 +343,8 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
     run.setInvokerCreate = originals.invokerCreate
     run.setInvokerUpdate = originals.invokerUpdate
     scheduler.createOrReplaceJob = originals.jobWrite
+    api.ensure = originals.apiEnsure
+    usage.generateServiceIdentity = originals.identityGenerate
   }
 }
 

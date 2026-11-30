@@ -383,3 +383,58 @@ test('trigger creation dry run reports exactly the missing bindings; the real ru
     resource.getIamPolicy = saved.get; resource.setIamPolicy = saved.set; artifacts.getRepo = saved.repo
   }
 })
+
+test('trigger dry run uses real CLI prepare with API and identity reads only', async () => {
+  const {Client} = cli('./lib/apiv2.js')
+  const config = cli('./lib/configstore.js').configstore
+  const prepare = cli('./lib/deploy/functions/prepare.js')
+  const api = cli('./lib/ensureApiEnabled.js')
+  const usage = cli('./lib/gcp/serviceusage.js')
+  const saved = {request:Client.prototype.request,get:config.get,set:config.set,
+    ensure:api.ensure,generate:usage.generateServiceIdentity}
+  let cache = {}, state = 'enabled'
+  const requests = []
+  config.get = key => { assert.equal(key,'apiEnablementCache'); return cache }
+  config.set = (key,value) => { assert.equal(key,'apiEnablementCache'); cache = value }
+  Client.prototype.request = async function(options) {
+    requests.push({method:options.method,path:options.path})
+    if (options.method !== 'GET') {
+      if (state === 'missing-api') throw new Error('Unexpected API write')
+      return {body:{done:true}}
+    }
+    if (options.path.includes('/services/')) return {body:{state:state === 'missing-api' ? 'DISABLED' : 'ENABLED'}}
+    assert.equal(this.opts.urlPrefix,'https://iam.googleapis.com')
+    const email = options.path.split('/').at(-1)
+    if (state === 'missing-identity') throw new Error('Identity not found')
+    return {body:{email:state === 'wrong-identity' ? 'other@example.com' : email,disabled:state === 'disabled-identity'}}
+  }
+  const want = {requiredAPIs:{},endpoints:{'us-central1':{on_member_created:endpoint}}}
+  const restore = installCliGuards(cli,manifest,{...triggerOptions,reportMissingBindings:true})
+  try {
+    await prepare.ensureAllRequiredAPIsEnabled(number,want)
+    assert.deepEqual(requests.filter(row => row.method !== 'GET'),[])
+    assert.deepEqual(requests.filter(row => row.path.includes('/serviceAccounts/')).map(row => row.path).sort(),[
+      `/projects/${project}/serviceAccounts/service-${number}@gcp-sa-eventarc.iam.gserviceaccount.com`,
+      `/projects/${project}/serviceAccounts/service-${number}@gcp-sa-pubsub.iam.gserviceaccount.com`,
+    ])
+    for (const invalid of ['missing-api','missing-identity','wrong-identity','disabled-identity']) {
+      state = invalid; cache = {}; requests.length = 0
+      await assert.rejects(prepare.ensureAllRequiredAPIsEnabled(number,want))
+      assert.deepEqual(requests.filter(row => row.method !== 'GET'),[],invalid)
+    }
+    await assert.rejects(usage.generateServiceIdentity('999','pubsub.googleapis.com'))
+    await assert.rejects(usage.generateServiceIdentity(number,'other.googleapis.com'))
+  } finally {
+    restore()
+    Client.prototype.request = saved.request; config.get = saved.get; config.set = saved.set
+  }
+  assert.equal(api.ensure,saved.ensure)
+  assert.equal(usage.generateServiceIdentity,saved.generate)
+  for (const options of [triggerOptions,{}]) {
+    const reset = installCliGuards(cli,options === triggerOptions ? manifest : production,options)
+    try {
+      assert.equal(api.ensure,saved.ensure)
+      assert.equal(usage.generateServiceIdentity,saved.generate)
+    } finally { reset() }
+  }
+})
