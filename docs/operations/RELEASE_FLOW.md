@@ -5,6 +5,25 @@ Stato: 29/11/2026. Il [rilascio incrementale](../superpowers/specs/2026-11-22-in
 produzione segue dopo staging e richiede l'approvazione di una persona. Dettagli e rischi aperti in
 [Pipeline di produzione attiva](#pipeline-di-produzione-attiva-29112026).
 
+## Policy approvata per le modalità di rilascio (30/11/2026)
+
+Regole approvate dall'owner; classificatore e percorsi rapido/emergenza ancora da implementare in una PR separata.
+La pipeline attiva e la PR #79 mantengono staging → approvazione → produzione.
+
+| Condizione | Percorso |
+|---|---|
+| Solo documentazione o test, senza cambiamenti effettivamente distribuibili | Nessun deploy |
+| Tutte le modifiche riguardano immagini, font, CSS o contenuti statici inclusi in una allowlist versionata | Rapido |
+| Backend, logica frontend, dipendenze, configurazione, workflow, cancellazioni/rinomine, modifiche miste o casi non riconosciuti | Normale |
+| Richiesta esplicita dell'owner riferita a uno specifico rilascio | Emergenza |
+
+- Il confronto comprende tutte le modifiche rispetto alla produzione attuale, incluse quelle non ancora pubblicate; non solo il diff dell'ultima PR.
+- Rapido ammesso solo se ogni modifica supera l'allowlist e nessuna condizione del percorso normale si applica. Una modifica di una riga ai pagamenti resta normale.
+- Ogni caso dubbio o classificazione non verificabile segue il percorso normale, mantenendo tutti i blocchi dei controlli esistenti. Nessuna scelta rapida in assenza di prove.
+- Normale: CI/emulatori → staging → approvazione produzione → produzione.
+- Rapido ed emergenza saltano staging, conservando CI sul codice da pubblicare, review, approvazione produzione, snapshot, rollback e controlli dopo il deploy.
+- Emergenza attivata solo dall'owner per quel rilascio; mai dedotta da titoli, etichette, urgenza percepita o dimensione del diff.
+
 ## Schema
 
 ```
