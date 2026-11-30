@@ -1,3 +1,10 @@
+from dataclasses import replace
+import importlib
+from types import SimpleNamespace
+
+import pytest
+import requests
+
 from models import Event, EventLocation, EventParticipant, LocationJob
 from dto.participant_api import SendLocationToAllRequestDTO
 from repositories.job_repository import LOCATION_JOBS_COLLECTION
@@ -190,3 +197,153 @@ def test_worker_send_location_processes_location_job(monkeypatch):
     assert any(update[0] == "location-job-1" and update[1].get("status") == "completed" for update in job_repo.updates)
     assert any(update[1].get("total") == 2 for update in job_repo.updates)
     assert any(update[1].get("sent") == 1 and update[1].get("failed") == 1 for update in job_repo.updates)
+
+
+def test_long_location_job_continues_in_batches_until_everyone_is_attempted(monkeypatch):
+    """One send per run here: each run re-queues, nobody is mailed twice and a failure is not retried forever."""
+    participants = [EventParticipant(id=f"p{n}", event_id="event-1", name=f"N{n}", email=f"n{n}@example.com")
+                    for n in range(4)]
+    state = {"job": LocationJob(event_id="event-1", address="Via Roma", total=4, status="queued")}
+    attempts = []
+
+    class Participants(_ParticipantRepo):
+        def update_from_model(self, event_id, participant_id, participant):
+            self.participants = [participant if row.id == participant_id else row for row in self.participants]
+
+    class Jobs(_LocationJobRepo):
+        def claim_queued(self, job_id):
+            if state["job"].status != "queued":
+                return False
+            state["job"] = replace(state["job"], status="running")
+            return True
+
+        def get_model(self, job_id):
+            return state["job"]
+
+        def update(self, job_id, payload):
+            state["job"] = replace(state["job"], **{k: v for k, v in payload.items() if hasattr(state["job"], k)})
+
+    def send(email, *args, **kwargs):
+        attempts.append(email)
+        return email != "n1@example.com"
+
+    monkeypatch.setattr(location_module, "LOCATION_BATCH_SECONDS", 0)
+    monkeypatch.setattr(location_module, "LOCATION_MIN_INTERVAL", 0)
+    monkeypatch.setattr(location_module, "build_location_email_payload", lambda *a, **k: ("s", "t", "h"))
+    monkeypatch.setattr(location_module, "_send_with_retry", send)
+    service = LocationService(event_repository=_EventRepo(), participant_repository=Participants(participants),
+                              job_repository=Jobs(), mail_service_instance=_MailService(),
+                              location_event_repository=_EventLocationRepo())
+
+    statuses = []
+    for _ in range(10):
+        service._worker_send_location("location-job-1")
+        statuses.append(state["job"].status)
+        if state["job"].status != "queued":
+            break
+
+    assert statuses == ["queued", "queued", "queued", "completed"]
+    assert attempts == [f"n{n}@example.com" for n in range(4)]
+    job = state["job"]
+    assert (job.sent, job.failed, job.total, job.percent, job.failed_ids) == (3, 1, 4, 100, ["p1"])
+
+
+class _FunctionDeadline(BaseException):
+    """A runtime kill cannot be caught by the worker's normal exception handler."""
+
+
+class _Clock:
+    def __init__(self):
+        self.now = 1000.0
+        self.started = self.now
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+        if self.now - self.started >= 60:
+            raise _FunctionDeadline()
+
+
+class _PersistentJobs(_LocationJobRepo):
+    def claim_queued(self, job_id):
+        if self.job.status != "queued":
+            return False
+        self.job = replace(self.job, status="running")
+        return True
+
+    def update(self, job_id, payload):
+        self.job = replace(self.job, **{k: v for k, v in payload.items() if hasattr(self.job, k)})
+
+
+class _PersistentParticipants(_ParticipantRepo):
+    def update_from_model(self, event_id, participant_id, participant):
+        self.participants = [participant if row.id == participant_id else row for row in self.participants]
+
+
+@pytest.mark.parametrize("outcome", ["timeout", "refused"])
+def test_slow_provider_leaves_time_to_save_and_resume_without_retrying_unknown_delivery(monkeypatch, outcome):
+    from clients import mailersend_client
+    mail_module = importlib.import_module("services.communications.mail_service")
+
+    clock = _Clock()
+    monkeypatch.setattr(location_module, "time", clock)
+    monkeypatch.setattr(location_module.random, "random", lambda: 0.5)
+    monkeypatch.setattr(mailersend_client, "time", clock, raising=False)
+    monkeypatch.setattr(location_module, "build_location_email_payload", lambda *a, **k: ("s", "t", "h"))
+    # Both existing error-log writers otherwise use Firestore, which this offline test must not access.
+    monkeypatch.setattr(mailersend_client, "log_external_error", lambda **kwargs: None)
+    monkeypatch.setattr(mail_module, "log_external_error", lambda **kwargs: None)
+    calls = []
+
+    class SlowClient:
+        def __init__(self, api_key, **options):
+            self.options = options
+            self.emails = self
+
+        def send(self, request):
+            calls.append((request, self.options))
+            if outcome == "timeout":
+                # A slow SDK operation uses its configured HTTP timeout and hidden retry count.
+                clock.sleep(self.options.get("timeout", 30) * (1 + self.options.get("max_retries", 3)))
+                raise requests.Timeout("Synthetic unknown delivery")
+            clock.sleep(5)
+            return SimpleNamespace(success=False, status_code=429, data={"message": "Synthetic refusal"})
+
+    class SlowLoad(_EventRepo):
+        def get_model(self, event_id):
+            clock.sleep(30)
+            return super().get_model(event_id)
+
+    monkeypatch.setattr(mail_module, "MailerSendClient", SlowClient)
+    people = _PersistentParticipants([
+        EventParticipant(id=f"p{n}", event_id="event-1", email=f"n{n}@example.com") for n in range(2)
+    ])
+    jobs = _PersistentJobs(LocationJob(event_id="event-1", total=2))
+    service = LocationService(event_repository=SlowLoad(), participant_repository=people, job_repository=jobs,
+                              mail_service_instance=mail_module.MailerSendMailService(
+                                  mail_module.MailConfig("synthetic-key", "sender@example.com")),
+                              location_event_repository=_EventLocationRepo())
+    try:
+        service._worker_send_location("j")
+    except _FunctionDeadline:
+        pass
+
+    assert jobs.job.status == "queued", "The 60 s runtime must not kill the job while it is running"
+    assert clock.now - clock.started <= 50
+    assert jobs.job.failed_ids == ["p0"]
+    assert jobs.job.failed == 1
+    if outcome == "timeout":
+        assert len(calls) == 1, "An unknown provider result must not be retried automatically"
+    assert all(options.get("max_retries") == 0 for _, options in calls)
+
+    # The next invocation must resume with the other participant, not repeat a possibly delivered email.
+    clock.started = clock.now
+    monkeypatch.setattr(SlowClient, "send", lambda self, request:
+                        calls.append((request, self.options)) or SimpleNamespace(success=True, status_code=202, data={}))
+    service._worker_send_location("j")
+    assert jobs.job.status == "completed"
+    assert (jobs.job.sent, jobs.job.failed, jobs.job.total, jobs.job.percent) == (1, 1, 2, 100)
+    assert calls[-1][0].to[0].email == "n1@example.com"
+
