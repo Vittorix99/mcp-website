@@ -29,8 +29,7 @@
       "**/node_modules/**"
     ],
     "frameworksBackend": {
-      "region": "us-central1",
-      "memory": "512MiB"
+      "region": "us-central1"
     },
     "rewrites": [],
     
