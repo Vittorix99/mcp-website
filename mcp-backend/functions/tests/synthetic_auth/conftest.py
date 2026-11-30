@@ -87,7 +87,7 @@ def seed_member():
         member = Membership(id='private-member', name='Private profile marker', surname='Synthetic',
             email=account.email, uid=uid, subscription_valid=False, membership_years=[],
             newsletter_consent=True, attended_events=[event.id], purchases=[purchase.id],
-            wallet_url='https://example.invalid/private-wallet', card_url='https://example.invalid/private-card')
+            wallet_url='https://example.invalid/private-wallet')
         ref = db.document('memberships/' + member.id)
         ref.set(member.to_firestore(include_none=True))
         person = EventParticipant(id='private-person', event_id=event.id, membership_id=member.id,

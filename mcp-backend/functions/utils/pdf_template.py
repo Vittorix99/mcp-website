@@ -6,7 +6,7 @@ from config.firebase_config import bucket
 from io import BytesIO
 from models import EventPurchaseAccessType
 from utils.events_utils import map_purchase_mode
-from dto.templates import MembershipCardPdfPayload, TicketPdfPayload
+from dto.templates import TicketPdfPayload
 from services.templates import render_template
 
 _ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets"
@@ -52,26 +52,6 @@ def generate_ticket_pdf(ticket_data, event_data, logo_path):
     return buffer 
 
 
-def generate_membership_pdf(membership_data, logo_path, pattern_path):
-    if not membership_data.get("subscription_valid"):
-        return None
-
-
-
-    # Scarica solo il logo: il pattern non viene usato nel template HTML corrente.
-    local_logo_path = download_image_from_firebase(logo_path)
-
-    # Genera HTML
-    html = generate_membership_card_html(membership_data, local_logo_path)
-
-    # Genera PDF
-    buffer = BytesIO()
-    _html_to_pdf(html, buffer)
-    buffer.seek(0)
-    return buffer
-
-
-
 def generate_member_ticket_pdf_html(ticket_data, event_data, logo_url):
     first_name = ticket_data.get("name", "")
     last_name = ticket_data.get("surname", "")
@@ -92,23 +72,6 @@ def generate_member_ticket_pdf_html(ticket_data, event_data, logo_url):
     )
     return render_template("pdf/member_ticket.html", payload)
 
-def generate_membership_card_html(member_data, logo_url):
-    full_name = f"{member_data.get('name', '')} {member_data.get('surname', '')}".strip()
-    membership_id = member_data.get("membership_id", "N/A")
-    raw_expiry_date = member_data.get("end_date")
-    expiry_date = raw_expiry_date or "N/A"
-    expiry_year = ""
-    if isinstance(raw_expiry_date, str) and "-" in raw_expiry_date:
-        expiry_year = raw_expiry_date.split("-")[-1]
-
-    payload = MembershipCardPdfPayload(
-        logo_url=logo_url,
-        full_name=full_name,
-        membership_id=membership_id,
-        expiry_date=expiry_date,
-        expiry_year=expiry_year,
-    )
-    return render_template("pdf/membership_card.html", payload)
 def download_image_from_firebase(image_path):
     local_asset = _resolve_local_asset(image_path)
     if local_asset:

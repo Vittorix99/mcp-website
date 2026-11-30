@@ -467,7 +467,7 @@ Tutte queste integrazioni sono best-effort: loggano e non bloccano il flusso pri
 
 | Metodo | Path | Descrizione |
 |---|---|---|
-| `GET` | `/member_get_me` | Profilo socio: `name`, `subscription_valid`, `end_date`, `renewals`, `card_url`, `wallet_url`, `newsletter_consent`. |
+| `GET` | `/member_get_me` | Profilo socio: `name`, `subscription_valid`, `end_date`, `renewals`, `wallet_url`, `newsletter_consent`. |
 | `GET` | `/member_get_events` | Lista eventi a cui il socio ha partecipato (da `attended_events[]`). |
 | `GET` | `/member_get_purchases` | Lista acquisti del socio (da `purchases[]`), con `event_title` per acquisti evento. |
 | `GET` | `/member_get_ticket` | Ticket del socio per un evento. Query: `event_id`. Ritorna `ticket_pdf_url` e `wallet_url`. |
@@ -687,7 +687,7 @@ name, surname, slug, email, phone, birthdate
 start_date, end_date, subscription_valid
 membership_type, purchase_id, purchases[]
 attended_events[], renewals[], membership_years[]
-membership_sent, card_url, card_storage_path
+membership_sent, card_storage_path
 send_card_on_create, membership_fee
 wallet_pass_id, wallet_url
 ```

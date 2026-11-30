@@ -62,7 +62,6 @@ def membership_to_response(membership: Membership) -> MembershipResponseDTO:
         attended_events=membership.attended_events or [],
         renewals=membership.renewals or [],
         membership_years=membership.membership_years or [],
-        card_url=membership.card_url,
         card_storage_path=membership.card_storage_path,
         send_card_on_create=membership.send_card_on_create,
         membership_fee=membership.membership_fee,
