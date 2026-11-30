@@ -745,3 +745,13 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
   degli allarmi il Wallet non creato, le istruzioni dell'allarme pagamenti, il formato dei log e il test sui due campi;
   i blocchi checkout 409/400 e il tempo massimo dell'invio location sono documentati come non coperti.
 - Aggiornamento dati di staging eseguito dal coordinatore. Task delegati: 3; token e costi non disponibili.
+
+
+## 30/11/2026 — instradamento deterministico dei rilasci
+
+- Owner ha approvato normale/rapido/emergenza, selezione automatica deterministica e sola richiesta esplicita per l'emergenza, quindi ha autorizzato implementazione in PR separata dalla #79. Piano conciso nella sezione policy di RELEASE_FLOW.md; nessun nuovo documento duplicato.
+- Dispatch `release_routing_classifier`: `gpt-6.1-sol`, reasoning high, contesto nuovo, ownership dei soli nuovi classificatore/allowlist/test. Il tool ha risposto con limite d'uso dell'host prima di produrre file. Worktree verificato pulito; nessun risultato accettato e nessun modello alternativo selezionato.
+- Implementazione proseguita dal coordinatore nel modello attivo dell'host, senza dichiarare cambi di modello. Classificatore basato su ultima produzione verificata e intero diff; no-deploy fuori pacchetti, allowlist statica, no rename/delete/symlink/mode changes, mode emergency solo owner/manual/deploy con motivo. Guard rapido sui digest prima dell'autenticazione e scope senza backend/rotazioni, riconfermato in check/snapshot/deploy.
+- RED/GREEN: 10 blocchi rapidi mancanti riprodotti prima del fix; matrice workflow prima 23 FAIL/14 PASS poi 37 PASS; 3 ulteriori casi di provenienza/versioni boolean false-positive riprodotti e corretti. Nuovo modulo inizialmente assente (52 errori di setup), poi regressioni passate. Verifica finale: tooling 405 PASS, configurazione Node22 87 PASS, unit backend del ramo main base 1484 PASS (1 warning HarfBuzz preesistente). Nessun provider reale richiamato.
+- Review indipendente ancora da eseguire: Sol 6.1 non disponibile per quota. Nessuna auto-approvazione, merge, deploy, attivazione emergenza o modifica IAM. PR da mantenere draft finché review e CI non sono completate.
+- Conteggio: 1 tentativo Sol di implementazione fallito, 0 incarichi delegati completati, 0 Luna. Token/costi non disponibili dalla telemetria dell'host.

@@ -190,6 +190,76 @@ def test_public_configuration_is_explicit_and_stamped(environment):
     assert release.prepare(environment, dict(reversed(list(inputs(environment).items())))) == manifest
 
 
+def fast_inputs():
+    env = inputs('production')
+    baseline = release.prepare('production', env)['components']
+    return dict(env, RELEASE_ROUTE_MODE='fast',
+        FAST_RELEASE_BACKEND_TREE=baseline['backend']['tree'],
+        FAST_RELEASE_BACKEND_DIGEST=baseline['backend']['digest'],
+        FAST_RELEASE_SITE_DIGEST=baseline['site']['digest'])
+
+
+def test_fast_preparation_accepts_the_verified_production_configuration():
+    assert release.prepare('production', fast_inputs())['environment'] == 'production'
+
+
+@pytest.mark.parametrize('key,value', [
+    ('MAILERSEND_FROM_NAME', 'Changed sender'),
+    ('FIREBASE_APP_ID', 'Changed public app'),
+    ('FAST_RELEASE_BACKEND_TREE', 'b' * 40),
+    ('FAST_RELEASE_BACKEND_DIGEST', 'b' * 64),
+    ('FAST_RELEASE_SITE_DIGEST', ''),
+    ('RELEASE_ROUTE_MODE', 'unknown'),
+    ('RELEASE_ROUTE_MODE', 'none'),
+])
+def test_fast_preparation_refuses_configuration_drift_or_invalid_proof(key, value):
+    env = fast_inputs()
+    env[key] = value
+    with pytest.raises(release.ValidationFailure):
+        release.prepare('production', env)
+
+
+def test_fast_preparation_refuses_a_backend_source_change(synthetic_component_trees):
+    env = fast_inputs()
+    synthetic_component_trees['mcp-backend/functions'] = 'changed backend'
+    with pytest.raises(release.ValidationFailure):
+        release.prepare('production', env)
+
+
+def test_fast_preparation_is_not_a_staging_mode():
+    env = dict(inputs(), **{key: value for key, value in fast_inputs().items()
+        if key.startswith('FAST_RELEASE_') or key == 'RELEASE_ROUTE_MODE'})
+    with pytest.raises(release.ValidationFailure):
+        release.prepare('staging', env)
+
+
+def test_fast_check_refuses_a_secret_rotation_before_recording_or_validating_backend_scope(monkeypatch, tmp_path):
+    import sys
+    env = fast_inputs()
+    manifest = release.prepare('production', env)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(sys, 'argv', ['release.py', 'check', '--environment', 'production'])
+    monkeypatch.setattr(release, 'ROOT', tmp_path)
+    monkeypatch.setattr(release, 'prepare', lambda *a: manifest)
+    monkeypatch.setattr(release, 'preflight', lambda *a, **kw: None)
+    monkeypatch.setattr(release, 'release_environment', lambda _: {'GOOGLE_APPLICATION_CREDENTIALS': 'synthetic'})
+    monkeypatch.setattr(release, 'cloud_preflight', lambda _: None)
+    monkeypatch.setattr(release, 'read_live', lambda _: {})
+    monkeypatch.setattr(release, 'plan_release', lambda *a: {'backend': False, 'site': True})
+    monkeypatch.setattr(release, 'stale_secret_versions', lambda _: ['SYNTHETIC_SECRET'])
+    calls = []
+    def command(args, **kwargs):
+        calls.append(args[-1])
+        assert args[-1] == 'validate', 'Fast release attempted a backend operation'
+        return ''
+    monkeypatch.setattr(release, 'command', command)
+    with pytest.raises(release.ValidationFailure):
+        release.main()
+    assert calls == ['validate']
+    assert not (tmp_path / '.local/release/scope.json').exists()
+
+
 def test_real_sdk_inventory_matches_staging_http_release_profile():
     manifest = release.prepare('staging', inputs())
     names = release.expected_functions(manifest, {})
@@ -502,7 +572,7 @@ def test_pipeline_does_not_grant_cloud_identity_to_verification_or_prs():
     pipeline = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())
     jobs = pipeline['jobs']
     assert jobs['verify']['permissions'] == {'contents':'read'}
-    assert jobs['production']['needs'] == ['staging', 'production-gate']
+    assert jobs['production']['needs'] == ['gate', 'route', 'staging', 'production-gate']
     assert "needs.staging.result == 'success'" in jobs['production']['if']
     assert pipeline['concurrency']['cancel-in-progress'] is False
     pr = yaml.safe_load((ROOT / '.github/workflows/pr.yml').read_text())
@@ -905,8 +975,8 @@ def test_verify_access_job_is_manual_read_only_and_needs_no_deploy_flag():
     import yaml
     jobs = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())['jobs']
     job = jobs['verify-access']
-    assert job['needs'] == 'gate'
-    assert job['if'].split() == ("!cancelled() && needs.gate.result == 'success' && "
+    assert job['needs'] == ['gate', 'route']
+    assert job['if'].split() == ("!cancelled() && needs.gate.result == 'success' && needs.route.result == 'success' && "
         "github.event_name == 'workflow_dispatch' && inputs.operation == 'verify'").split()
     assert job['with'] == {'environment': '${{ inputs.verify_environment }}', 'operation': 'verify'}
     release = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())
@@ -1088,8 +1158,8 @@ def test_every_deployment_job_depends_on_the_ci_gate_and_cloud_identity_stays_ou
     import yaml
     jobs = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())['jobs']
     for name in ['staging', 'verify-access', 'rollback']:
-        assert jobs[name]['needs'] == 'gate'
-    assert jobs['production']['needs'] == ['staging', 'production-gate']
+        assert jobs[name]['needs'] == ['gate', 'route']
+    assert jobs['production']['needs'] == ['gate', 'route', 'staging', 'production-gate']
     # The suite is skipped only with proof, and the gate passes only when it ran or was provably reused.
     assert jobs['verify']['if'] == "needs.evidence.outputs.reuse != 'true'"
     assert jobs['gate']['needs'] == ['evidence', 'verify']

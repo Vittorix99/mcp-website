@@ -1,4 +1,4 @@
-# Flusso di rilascio: staging → produzione
+# Flusso di rilascio
 
 Stato: 29/11/2026. Il [rilascio incrementale](../superpowers/specs/2026-11-22-incremental-release-design.md)
 (identità per componente, passo `plan`, deploy solo dei componenti cambiati) è attivo: staging parte a ogni merge su `main`,
@@ -7,7 +7,7 @@ produzione segue dopo staging e richiede l'approvazione di una persona. Dettagli
 
 ## Policy approvata per le modalità di rilascio (30/11/2026)
 
-Regole approvate dall'owner; classificatore e percorsi rapido/emergenza ancora da implementare in una PR separata.
+Regole approvate dall'owner; implementazione sul ramo `feat/deterministic-release-routing`, ancora da revisionare e unire. Nessun percorso nuovo è attivo finché questa PR separata non viene unita.
 La pipeline attiva e la PR #79 mantengono staging → approvazione → produzione.
 
 | Condizione | Percorso |
@@ -32,7 +32,25 @@ La pipeline attiva e la PR #79 mantengono staging → approvazione → produzion
 - Riutilizza `deploy-environment.yml`; la produzione richiede sempre il suo environment protetto. Il percorso rapido verifica i digest della configurazione contro il manifest di riferimento prima dell'autenticazione cloud e rifiuta un piano che includa backend o rotazione segreti. Nessun nuovo grant o ambiente cloud.
 - Test RED/GREEN del classificatore, dei guard rapidi e della matrice di esecuzione del workflow: gate fallito/annullato, staging saltato intenzionalmente o fallito, modifiche pregresse nascoste, configurazione cambiata, owner/emergenza e input non validi. Una review Sol high finale del blocco, poi PR separata dalla #79; nessun merge/deploy incluso nell'implementazione.
 
-## Schema
+### Uso dei percorsi
+
+- Su push di `main`, `route` sceglie automaticamente `none`, `normal` o `fast` dopo il gate CI. Non ci sono input, titoli o etichette che possano forzare `fast`.
+- La baseline è il manifest `release-manifest-production` dell'ultima run con job produzione non saltato. Devono coincidere repository, workflow, SHA, tentativo unico riuscito, identità git, digest e stato live di entrambi i componenti. Artefatto mancante/scaduto, ultima produzione fallita, drift o letture incomplete portano a `normal`.
+- L'allowlist in `scripts/deployment/release_routing_policy.json` copre `app/globals.css`, CSS sotto `app/style/`, raster/font sotto `public/` e testo `.txt`/`.md` sotto `public/content/`. Documentazione mescolata a modifiche distribuibili segue `normal`.
+- I test sotto `mcp-backend/functions/tests/` e `mcp-website/tests/` restano `normal`: partecipano alle identità/pacchetti attuali. I soli test non distribuiti sotto `scripts/tests/` possono produrre `none`.
+- I dispatch ordinari (`release_mode=auto`) restano `normal`, per consentire cambi di configurazione o segreti fuori git. Verify e rollback conservano i controlli precedenti.
+- Il percorso rapido verifica i digest pubblici e il backend rispetto alla baseline prima dell'autenticazione cloud. Se il piano include backend o rotazione segreti si ferma prima di snapshot/deploy; ripartire con un dispatch normale. Anche snapshot e deploy riconfermano lo scope rapido.
+- Primo rilascio dell'implementazione: `normal`, perché modifica workflow e codice di deployment. Non usare questa PR per cambiare il percorso della #79.
+
+Emergenza solo su richiesta esplicita dell'owner per quel rilascio: `workflow_dispatch`, `operation=deploy`, `release_mode=emergency` e motivazione su una riga (1–300 caratteri). Actor e triggering actor devono essere l'owner; la run fissa e registra lo SHA. Richieste non valide fermano il workflow; non diventano automaticamente rapide o normali. CI e approvazione dell'environment produzione restano obbligatorie.
+
+```bash
+gh workflow run release.yml --ref main -f operation=deploy -f release_mode=emergency -f emergency_reason='Motivazione della correzione urgente'
+```
+
+L'instradamento non attribuisce nuovi ruoli cloud e non modifica branch protection, snapshot, rollback o controlli finali. La verifica di rollout rimane separata dall'implementazione: al prossimo deploy sito va controllata anche la conservazione dei 512 MiB SSR già configurati fuori git.
+
+## Schema del percorso normale
 
 ```
 SVILUPPO

@@ -9,6 +9,21 @@ on:
       operation:
         type: string
         required: true
+      release_mode:
+        type: string
+        default: normal
+      emergency_reason:
+        type: string
+        default: ''
+      fast_backend_tree:
+        type: string
+        default: ''
+      fast_backend_digest:
+        type: string
+        default: ''
+      fast_site_digest:
+        type: string
+        default: ''
       snapshot_run_id:
         type: string
         default: ''
@@ -50,6 +65,11 @@ jobs:
       STAGING_RELEASE_PROOF_APPROVED: ${{ vars.STAGING_RELEASE_PROOF_APPROVED }}
       RELEASE_ENVIRONMENT: ${{ inputs.environment }}
       RELEASE_OPERATION: ${{ inputs.operation }}
+      RELEASE_ROUTE_MODE: ${{ inputs.release_mode }}
+      RELEASE_EMERGENCY_REASON: ${{ inputs.emergency_reason }}
+      FAST_RELEASE_BACKEND_TREE: ${{ inputs.fast_backend_tree }}
+      FAST_RELEASE_BACKEND_DIGEST: ${{ inputs.fast_backend_digest }}
+      FAST_RELEASE_SITE_DIGEST: ${{ inputs.fast_site_digest }}
       SNAPSHOT_RUN_ID: ${{ inputs.snapshot_run_id }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
