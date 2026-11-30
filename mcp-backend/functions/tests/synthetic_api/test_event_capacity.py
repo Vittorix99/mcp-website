@@ -25,8 +25,25 @@ def reservation(order_id):
     return db.document(f"event_capacity/{order['eventId']}/reservations/{order['capacityReservationId']}")
 
 
-@pytest.mark.parametrize('capacity', [None, 0, -1, 1])
-def test_unconfigured_or_insufficient_capacity_rejects_whole_group(http, sample, gateway, capacity):
+@pytest.mark.parametrize('capacity', [None, 0])
+def test_event_without_capacity_sells_without_a_limit(http, sample, gateway, capacity):
+    db.document('events/' + sample.event.id).update({'maxParticipants': capacity})
+    first = create_order(http, sample)
+    assert reservation(first).get().to_dict()['state'] == 'reserved'
+    assert http.post('/orders', json=order_payload(another_group(sample, '7'))).status_code == 201
+    assert http.post('/capture', json={'order_id': first}).status_code == 200
+
+
+def test_same_buyer_retrying_an_unpaid_checkout_is_told_to_wait(http, sample, gateway):
+    db.document('events/' + sample.event.id).update({'maxParticipants': 10})
+    create_order(http, sample)
+    second = http.post('/orders', json=order_payload(sample))
+    assert second.status_code == 409 and 'riprova tra 10 minuti' in second.get_json()['error']
+    assert gateway.create_calls == 1
+
+
+@pytest.mark.parametrize('capacity', [-1, 1, 'dieci'])
+def test_invalid_or_insufficient_capacity_rejects_whole_group(http, sample, gateway, capacity):
     db.document('events/' + sample.event.id).update({'maxParticipants': capacity})
     response = http.post('/orders', json=order_payload(sample))
     assert response.status_code == 409, response.get_json()
