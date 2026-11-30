@@ -245,6 +245,7 @@ class EventPaymentService:
         if membership_targets:
             membership_fee = self._get_membership_fee()
             if membership_fee is None:
+                logger.error("Checkout blocked: missing membership fee for the current year")
                 raise ValidationError("Missing membership fee in settings")
 
         discount_validation = None

@@ -34,8 +34,11 @@ class EventCapacityRepository:
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
         maximum = data.get('maxParticipants')
-        if type(maximum) is not int or maximum <= 0:
-            raise ConflictError('Vendite non disponibili: capienza non configurata')
+        # No capacity set (empty or 0) means unlimited sales: the seat limit applies only when one exists.
+        if maximum is None or maximum == '' or (type(maximum) is int and maximum == 0):
+            return None
+        if type(maximum) is not int or maximum < 0:
+            raise ConflictError('Vendite non disponibili: capienza non valida')
         return maximum
 
     @staticmethod
@@ -98,7 +101,7 @@ class EventCapacityRepository:
                 if materialized > hold['count']:
                     raise ConflictError('Partecipazioni incoerenti: verifica manuale richiesta')
                 occupied += hold['count'] - materialized
-            if occupied + count > maximum:
+            if maximum is not None and occupied + count > maximum:
                 raise ConflictError('Posti insufficienti per tutti i partecipanti')
             self._commit(event, self._reservations(event_id).document(token), {
                 'count': count, 'state': 'reserved', 'createdAt': now, 'identityKeys': sorted(identity_keys),

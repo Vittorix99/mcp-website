@@ -38,4 +38,6 @@ def assert_registration_available(keys, people, holds, now, *, own_token=None):
         if not isinstance(reserved, list) or not reserved or any(not isinstance(key, str) for key in reserved):
             raise ConflictError('Identità della prenotazione non verificabile: gestione manuale richiesta')
         if keys & set(reserved):
-            raise ConflictError('Partecipante già incluso in un checkout in corso')
+            # An unpaid hold expires by itself after ten minutes; a payment being captured does not.
+            retry = ': riprova tra 10 minuti' if hold.get('state') == 'reserved' else ''
+            raise ConflictError('Partecipante già incluso in un checkout in corso' + retry)

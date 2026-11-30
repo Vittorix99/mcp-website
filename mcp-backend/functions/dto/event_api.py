@@ -119,6 +119,7 @@ class CreateEventRequestDTO(EventApiBaseDTO):
         "image",
         "photo_path",
         "external_link",
+        "max_participants",  # The admin form sends "" when no capacity is set.
         mode="before",
     )
     @classmethod
@@ -160,6 +161,7 @@ class UpdateEventRequestDTO(EventApiBaseDTO):
         "note",
         "photo_path",
         "external_link",
+        "max_participants",
         mode="before",
     )
     @classmethod
