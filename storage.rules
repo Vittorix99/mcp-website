@@ -15,7 +15,7 @@ service firebase.storage {
     }
     // Regole per cartella memberships/cards/
     match /memberships/cards/{filePath=**} {
-      allow read: if request.auth != null; // 🔒 accesso solo autenticato
+      allow read: if request.auth != null && request.auth.token.admin == true; // solo admin: i soci non leggono Storage
       allow write: if request.auth != null && request.auth.token.admin == true;
     }
 
@@ -36,6 +36,11 @@ service firebase.storage {
     }
 
     match /foto/showcase/{file} {
+      allow read: if true;
+      allow write: if request.auth != null && request.auth.token.admin == true;
+    }
+
+    match /public/{filePath=**} {
       allow read: if true;
       allow write: if request.auth != null && request.auth.token.admin == true;
     }
