@@ -49,6 +49,12 @@ class EmailMessage:
     from_name: Optional[str] = None
     reply_to: Optional[str] = None
     category: Optional[str] = None  # memberships, location, events, communication...
+    # Internal monotonic deadline, used only by the bounded location worker.
+    deadline: Optional[float] = None
+
+
+class MailDeliveryUnknownError(RuntimeError):
+    """The provider may have accepted the email; do not retry it automatically."""
 
 
 def _get_env_any(*keys: str) -> Optional[str]:
@@ -182,6 +188,7 @@ class MailerSendMailService(MailService):
                 html_content=email.html_content,
                 reply_to=reply_to,
                 attachment_paths=attachment_paths,
+                deadline=email.deadline,
             )
             result = MailerSendRoutes.send_email(
                 request=route_request,
@@ -201,6 +208,11 @@ class MailerSendMailService(MailService):
                 mask_email(email.to_email),
                 payload_preview,
             )
+            if email.deadline is not None:
+                # Avoid blocking Firestore error-log writes inside the send budget.
+                if not result.status_code:
+                    raise MailDeliveryUnknownError("Provider delivery status unknown")
+                return False
             log_external_error(
                 service="MailerSend",
                 operation="send_email",
@@ -211,7 +223,11 @@ class MailerSendMailService(MailService):
                 context={"to_email": email.to_email, "subject": email.subject},
             )
             return False
+        except MailDeliveryUnknownError:
+            raise
         except Exception as exc:
+            if email.deadline is not None:
+                raise MailDeliveryUnknownError("Provider delivery status unknown") from exc
             logger.error("Error sending email to %s: %s", mask_email(email.to_email), redact_sensitive(str(exc)))
             log_external_error(
                 service="MailerSend",
