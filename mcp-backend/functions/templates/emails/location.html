@@ -1,42 +1,35 @@
-{% extends "emails/base_dark.html" %}
+{% extends "emails/base.html" %}
 {% import "emails/_partials.html" as ui %}
 
 {% block title %}Location svelata – {{ event_title }}{% endblock %}
+{% block hero_color %}#0a6a74{% endblock %}
+{% block hero_text %}#f2ecdf{% endblock %}
 {% block eyebrow %}Location Svelata{% endblock %}
 {% block headline %}{{ event_title }}{% endblock %}
 
 {% block body %}
-<p style="margin:0 0 28px;color:#9a9a9a;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.7;">
-  Ciao {{ participant_name }}, ecco i dettagli della location per l'evento.
-</p>
+{% call ui.text() %}Ciao {{ participant_name }}, ecco i dettagli della location per l'evento.{% endcall %}
 
-<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="background:#1a1a1a;border:1px solid #2e2e2e;border-radius:10px;">
-  <tr>
-    <td style="padding:20px 24px;">
-      <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
-        <tr><td style="padding:6px 0;"><span style="color:#555555;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:12px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;">Data&nbsp;&nbsp;</span><span style="color:#e8e8e8;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:14px;font-weight:600;">{{ event_date }}</span></td></tr>
-        {{ ui.details_row("Orario", (start_time or "") ~ " – " ~ (end_time or "")) }}
-        {% if label %}{{ ui.details_row("Venue", label) }}{% endif %}
-        {% if address %}{{ ui.details_row("Indirizzo", address) }}{% endif %}
-      </table>
-    </td>
-  </tr>
-</table>
+{% call ui.details() %}
+  {{ ui.details_row("Data", event_date) }}
+  {% set hours = [start_time, end_time] | select | join(" – ") %}
+  {% if hours %}{{ ui.details_row("Orario", hours) }}{% endif %}
+  {% if label %}{{ ui.details_row("Venue", label) }}{% endif %}
+  {% if address %}{{ ui.details_row("Indirizzo", address) }}{% endif %}
+{% endcall %}
 
 {% if link %}
 {{ ui.cta_button(link, "Apri su Maps") }}
 {% endif %}
 
 {% if organizer_message %}
-<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:28px 0 0;">
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="margin:30px 0 0;">
   <tr>
-    <td style="border-top:1px solid #1e1e1e;padding-top:24px;">
-      <p style="margin:0 0 8px;color:#f97316;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;">Messaggio dagli organizzatori</p>
-      <p style="margin:0;color:#9a9a9a;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.7;white-space:pre-wrap;">{{ organizer_message }}</p>
+    <td style="border-top:3px solid #11100e;padding-top:18px;">
+      <p style="margin:0 0 8px;color:#11100e;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">Messaggio dagli organizzatori</p>
+      <p style="margin:0;color:#11100e;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.6;white-space:pre-wrap;">{{ organizer_message }}</p>
     </td>
   </tr>
 </table>
 {% endif %}
-
-{{ ui.instagram_footer(instagram_url) }}
 {% endblock %}

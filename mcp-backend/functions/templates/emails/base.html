@@ -1,0 +1,72 @@
+{#- MCP "Manifesto" identity (WS9): ink, warm paper and one colour field per email type. Tables and inline styles only. -#}
+<!DOCTYPE html>
+<html lang="it" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+  <meta name="color-scheme" content="light only" />
+  <meta name="supported-color-schemes" content="light only" />
+  <title>{% block title %}Music Connecting People{% endblock %}</title>
+  <style>
+    * { box-sizing:border-box; }
+    body { margin:0; padding:0; background-color:#f2ecdf; -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }
+    img { border:0; outline:none; display:block; }
+    a { text-decoration:none; }
+    @media screen and (max-width:600px) {
+      .outer-pad  { padding:0 !important; }
+      .headline   { font-size:36px !important; }
+      .pad        { padding-left:20px !important; padding-right:20px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#f2ecdf;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f2ecdf" style="background-color:#f2ecdf;">
+  <tr>
+    <td class="outer-pad" align="center" style="padding:24px 12px 32px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;border:3px solid #11100e;">
+        <tr>
+          <td class="pad" bgcolor="#11100e" style="background-color:#11100e;padding:24px 32px;">
+            <a href="{{ prod_url }}">
+              <img src="{{ logo_url }}" alt="Music Connecting People" width="140" style="max-width:140px;height:auto;" />
+            </a>
+          </td>
+        </tr>
+        <tr>
+          <td class="pad" bgcolor="{% block hero_color %}#ff5a14{% endblock %}" style="background-color:{{ self.hero_color() }};padding:34px 32px 38px;color:{% block hero_text %}#11100e{% endblock %};">
+            <p style="margin:0 0 14px;color:{{ self.hero_text() }};font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:13px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;">{% block eyebrow %}{% endblock %}</p>
+            <h1 class="headline" style="margin:0;color:{{ self.hero_text() }};font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:48px;font-weight:800;line-height:0.98;letter-spacing:-0.035em;word-break:break-word;">{% block headline %}{% endblock %}</h1>
+          </td>
+        </tr>
+        <tr>
+          <td class="pad" bgcolor="#f2ecdf" style="background-color:#f2ecdf;border-top:3px solid #11100e;padding:30px 32px 36px;color:#11100e;">
+            {% block body %}{% endblock %}
+          </td>
+        </tr>
+        <tr>
+          <td class="pad" bgcolor="#11100e" style="background-color:#11100e;padding:26px 32px;">
+            {% block social %}
+            {% if instagram_url %}
+            <p style="margin:0 0 16px;color:#f2ecdf;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:15px;font-weight:700;line-height:1.5;">
+              Seguici su <a href="{{ instagram_url }}" style="color:#ff5a14;text-decoration:underline;">Instagram</a> per aggiornamenti in tempo reale.
+            </p>
+            {% endif %}
+            {% endblock %}
+            <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+              <tr>
+                <td style="vertical-align:bottom;">
+                  <p style="margin:0;color:#f2ecdf;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;">{% block footer_note %}© {{ year }} Music Connecting People. All rights reserved.{% endblock %}</p>
+                </td>
+                <td align="right" width="72" style="vertical-align:bottom;padding-left:16px;">
+                  <img src="{{ footer_logo }}" alt="MCP" width="56" style="max-width:56px;height:auto;" />
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

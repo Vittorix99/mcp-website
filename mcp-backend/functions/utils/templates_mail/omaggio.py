@@ -47,8 +47,9 @@ def get_omaggio_email_text(
 sei stato invitato come nostro ospite speciale all'evento "{event_title}".
 
 Data: {event_date}
-Luogo: {venue}
 """
+    if venue:
+        text += f"Luogo: {venue}\n"
     if location_address:
         text += f"Indirizzo: {location_address}\n"
     if entry_time:

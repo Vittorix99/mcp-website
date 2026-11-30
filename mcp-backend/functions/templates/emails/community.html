@@ -1,25 +1,18 @@
-{% extends "emails/base_dark.html" %}
+{% extends "emails/base.html" %}
 {% import "emails/_partials.html" as ui %}
 
 {% block title %}{{ eyebrow }} – Music Connecting People{% endblock %}
+{% block hero_color %}#0a6a74{% endblock %}
+{% block hero_text %}#f2ecdf{% endblock %}
 {% block eyebrow %}{{ eyebrow }}{% endblock %}
 {% block headline %}{{ headline }}{% endblock %}
 
 {% block body %}
 {% if variant == "signup_request" %}
-<p style="margin:0 0 20px;color:#9a9a9a;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.7;">
-  Grazie per il tuo interesse nella community di Music Connecting People.
-</p>
-<p style="margin:0;color:#9a9a9a;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.7;">
-  Abbiamo ricevuto la tua richiesta — il nostro team la sta valutando. Riceverai una risposta via email non appena la tua candidatura sarà processata.
-</p>
+{% call ui.text() %}Grazie per il tuo interesse nella community di Music Connecting People.{% endcall %}
+{% call ui.text() %}Abbiamo ricevuto la tua richiesta — il nostro team la sta valutando. Riceverai una risposta via email non appena la tua candidatura sarà processata.{% endcall %}
 {% else %}
-<p style="margin:0 0 20px;color:#9a9a9a;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.7;">
-  Sei ufficialmente parte della community MCP. Da adesso hai accesso agli eventi esclusivi, alle opportunità di networking e a tutto ciò che ruota intorno alla nostra associazione.
-</p>
-<p style="margin:0;color:#9a9a9a;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:16px;line-height:1.7;">
-  Tieni d'occhio la tua inbox — gli aggiornamenti sugli eventi arrivano presto.
-</p>
+{% call ui.text() %}Sei ufficialmente parte della community MCP. Da adesso hai accesso agli eventi esclusivi, alle opportunità di networking e a tutto ciò che ruota intorno alla nostra associazione.{% endcall %}
+{% call ui.text() %}Tieni d'occhio la tua inbox — gli aggiornamenti sugli eventi arrivano presto.{% endcall %}
 {% endif %}
-{{ ui.instagram_footer(instagram_url) }}
 {% endblock %}

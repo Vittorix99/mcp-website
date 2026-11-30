@@ -30,8 +30,8 @@ def get_ticket_email_text(ticket_data, event_data):
     surname = ticket_data.get("surname", "")
     event_title = event_data.get("title")
     date = event_data.get("date")
-    time = f"{event_data.get('startTime')} - {event_data.get('endTime')}"
-    location = event_data.get("location")
+    time = " - ".join(filter(None, (event_data.get("startTime"), event_data.get("endTime"))))
+    location = event_data.get("location") or ""
     membership_id = ticket_data.get("membershipId")
 
     membership_line = f"Membership ID: {membership_id}\n" if membership_id else ""

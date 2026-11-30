@@ -34,6 +34,10 @@ def _html_to_pdf(html, buffer):
     HTML(string=html, base_url=".").write_pdf(buffer)
 
 
+def _time_range(event_data):
+    return " - ".join(filter(None, (event_data.get("startTime"), event_data.get("endTime"))))
+
+
 def generate_ticket_pdf(ticket_data, event_data, logo_path):
     purchase_mode = map_purchase_mode(event_data.get("purchaseMode") or event_data.get("type"))
 
@@ -58,7 +62,7 @@ def generate_member_ticket_pdf_html(ticket_data, event_data, logo_url):
     full_name = f"{first_name} {last_name}".strip()
     membership_id = ticket_data.get("membershipId") or None
     date = event_data.get("date")
-    time = f"{event_data.get('startTime')} - {event_data.get('endTime')}"
+    time = _time_range(event_data)
     location = event_data.get("location")
     title = event_data.get("title", "Event Title")
     payload = TicketPdfPayload(
@@ -113,17 +117,16 @@ def generate_ticket_pdf_reportlab(ticket_data, event_data, logo_path):
     elements.append(Paragraph(f"Ticket for {event_data.get('title')}", title_style))
 
     # Ticket data
+    price = ticket_data.get("price")
     data = [
         ["Event Details", ""],
-        ["Date", event_data.get("date")],
-        ["Time", f"{event_data.get('startTime')} - {event_data.get('endTime')}"],
-        ["Location", event_data.get("location")],
-        ["Lineup", ", ".join(event_data.get("lineup", []))],
+        ["Date", event_data.get("date") or ""],
+        ["Time", _time_range(event_data)],
+        ["Location", event_data.get("location") or ""],
         ["", ""],
         ["Ticket Details", ""],
-        ["Name", f"{ticket_data.get('first_name')} {ticket_data.get('last_name')}"],
-        ["Ticket ID", ticket_data.get("transaction_id")],
-        ["Price", f"{ticket_data.get('paid_amount_total')} {ticket_data.get('currency')}"]
+        ["Name", " ".join(filter(None, (ticket_data.get("name"), ticket_data.get("surname"))))],
+        *([["Price", f"{price:.2f} EUR"]] if isinstance(price, (int, float)) else []),
     ]
 
     table = Table(data, colWidths=[200, 300])
@@ -134,7 +137,7 @@ def generate_ticket_pdf_reportlab(ticket_data, event_data, logo_path):
         ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
         ('FONTSIZE', (0, 0), (-1, -1), 12),
         ('BOTTOMPADDING', (0, 0), (-1, -1), 12),
-        ('BACKGROUND', (0, 6), (-1, 6), colors.lightgrey),
+        ('BACKGROUND', (0, 5), (-1, 5), colors.lightgrey),
     ]))
 
     elements.append(table)

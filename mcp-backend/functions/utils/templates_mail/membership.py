@@ -10,7 +10,7 @@ def _extract_year(expiry_date: str) -> str:
     return "N/A"
 
 
-def get_membership_email_template(membership_data, pdf_url=None):
+def get_membership_email_template(membership_data):
     full_name = f"{membership_data.get('name', '')} {membership_data.get('surname', '')}".strip()
     expiry_date = membership_data.get("end_date") or "N/A"
     payload = MembershipEmailPayload(
@@ -20,7 +20,6 @@ def get_membership_email_template(membership_data, pdf_url=None):
         expiry_date=expiry_date,
         membership_year=_extract_year(expiry_date),
         wallet_url=membership_data.get("wallet_url") or None,
-        pdf_url=pdf_url,
         apple_wallet_img=resolve_apple_wallet_url() or None,
         google_wallet_img=resolve_google_wallet_url() or None,
     )
