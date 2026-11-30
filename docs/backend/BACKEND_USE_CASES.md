@@ -1182,7 +1182,7 @@ sequenceDiagram
     API->>API: @member_endpoint → verifica idToken
     API->>FS: memberships.where(email == token.email).limit(1)
     FS-->>API: membership doc
-    API-->>FE: {name, subscription_valid, end_date, renewals, card_url, wallet_url, ...}
+    API-->>FE: {name, subscription_valid, end_date, renewals, wallet_url, ...}
 
     FE->>API: GET /member_get_events
     API->>FS: per ogni attended_event_id → get event doc

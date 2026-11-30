@@ -136,9 +136,6 @@ class EventsServiceProtocol(Protocol):
 class DocumentsServiceProtocol(Protocol):
     storage: Any
 
-    def create_membership_card(self, membership_id: str, membership_data: Any) -> Any:
-        ...
-
     def create_ticket_document(self, ticket_data: Any, event_data: Dict[str, Any], storage_path: str) -> Any:
         ...
 

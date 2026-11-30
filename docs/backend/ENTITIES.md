@@ -198,8 +198,7 @@ Model: `mcp-backend/functions/models/membership.py`
 | purchase_id | string | Purchase id. | Firestore `purchase_id`. | Protected (cannot be changed). |
 | purchases | string[] | Purchase ids. | Firestore `purchases`. | Optional. |
 | attended_events | string[] | Event ids. | Firestore `attended_events`. | Optional. |
-| card_url | string | Card URL. | Firestore `card_url`. | Cannot be edited directly. |
-| card_storage_path | string | Storage path. | Firestore `card_storage_path`. | Protected (cannot be changed). |
+| card_storage_path | string | Legacy PDF card path; PDF cards are no longer created. Used only to delete the old file with the member. | Firestore `card_storage_path`. | Protected (cannot be changed). |
 | send_card_on_create | boolean | Send card on create. | Firestore `send_card_on_create`. | Optional. |
 | membership_fee | number | Membership fee recorded for the subscription; included in event checkout price, not added again. | Firestore `membership_fee`. | Optional (set in purchase flows). |
 | wallet_pass_id | string | External wallet pass id. | Firestore `wallet_pass_id`. | Set by wallet-pass services/triggers. |

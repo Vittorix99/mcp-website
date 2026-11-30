@@ -41,7 +41,6 @@ class MemberMeResponseDTO(MemberApiBaseDTO):
     membership_years: List[int] = Field(default_factory=list)
     renewals: List[Dict[str, Any]] = Field(default_factory=list)
     wallet_url: Optional[str] = None
-    card_url: Optional[str] = None
     attended_events: List[str] = Field(default_factory=list)
     newsletter_consent: bool = True
 

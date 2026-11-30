@@ -74,7 +74,6 @@ class MemberService:
             membership_years=membership.membership_years or [],
             renewals=renewals_out,
             wallet_url=membership.wallet_url or None,
-            card_url=membership.card_url or None,
             attended_events=membership.attended_events or [],
             newsletter_consent=bool(membership.newsletter_consent),
         )

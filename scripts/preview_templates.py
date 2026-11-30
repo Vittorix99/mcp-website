@@ -18,7 +18,6 @@ if str(FUNCTIONS_DIR) not in sys.path:
 from dto.templates import (  # noqa: E402
     CommunityEmailPayload,
     LocationEmailPayload,
-    MembershipCardPdfPayload,
     MembershipEmailPayload,
     NewsletterSignupEmailPayload,
     OmaggioEmailPayload,
@@ -85,12 +84,6 @@ PREVIEWS: dict[str, PreviewDefinition] = {
         FIXTURES_DIR / "pdf" / "member_ticket.json",
         TicketPdfPayload,
         "member_ticket_pdf.html",
-    ),
-    "membership_card_pdf": PreviewDefinition(
-        "pdf/membership_card.html",
-        FIXTURES_DIR / "pdf" / "membership_card.json",
-        MembershipCardPdfPayload,
-        "membership_card_pdf.html",
     ),
 }
 

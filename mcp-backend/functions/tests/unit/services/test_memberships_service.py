@@ -1,6 +1,4 @@
 from datetime import datetime, timezone
-from io import BytesIO
-from types import SimpleNamespace
 
 import pytest
 
@@ -137,15 +135,6 @@ class _DummyStorage:
 class _DummyDocumentsService:
     def __init__(self, storage=None):
         self.storage = storage or _DummyStorage()
-        self.calls = []
-
-    def create_membership_card(self, membership_id, membership_data):
-        self.calls.append((membership_id, membership_data))
-        return SimpleNamespace(
-            public_url=f"https://example.com/{membership_id}.pdf",
-            storage_path=f"memberships/cards/{membership_id}.pdf",
-            buffer=BytesIO(b"pdf"),
-        )
 
 
 class _DummyPass2UService:

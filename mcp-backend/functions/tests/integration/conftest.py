@@ -94,9 +94,6 @@ def _ensure_storage_assets():
     if not os.environ.get("LOGO_URL"):
         os.environ["LOGO_URL"] = logo_blob.public_url
 
-    pattern_bytes = _read_asset_bytes("patterns/FINAL MCP PATTERN - ORANGE.png") or _PLACEHOLDER_PNG
-    _ensure_blob("patterns/FINAL MCP PATTERN - ORANGE.png", pattern_bytes)
-
 
 @pytest.fixture
 def unique_email():

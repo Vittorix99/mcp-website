@@ -190,7 +190,6 @@ class MembershipResponseDTO(MembershipApiBaseDTO):
     attended_events: List[str] = Field(default_factory=list)
     renewals: List[Dict[str, Any]] = Field(default_factory=list)
     membership_years: List[int] = Field(default_factory=list)
-    card_url: Optional[str] = None
     card_storage_path: Optional[str] = None
     send_card_on_create: bool = False
     membership_fee: Optional[float] = None

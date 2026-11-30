@@ -221,9 +221,9 @@ export default function DashboardPage() {
         )}
 
         <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
-          {member?.card_url ? (
-            <a href={member.card_url} target="_blank" rel="noreferrer" className="dash-outline-btn">
-              Scarica tessera →
+          {member?.wallet_url ? (
+            <a href={member.wallet_url} target="_blank" rel="noreferrer" className="dash-outline-btn">
+              Aggiungi al Wallet →
             </a>
           ) : (
             <span style={{
@@ -233,11 +233,6 @@ export default function DashboardPage() {
               color: "rgba(255,255,255,0.18)",
               textTransform: "uppercase",
             }}>Tessera non disponibile</span>
-          )}
-          {member?.wallet_url && (
-            <a href={member.wallet_url} target="_blank" rel="noreferrer" className="dash-outline-btn">
-              Aggiungi al Wallet →
-            </a>
           )}
         </div>
       </div>
