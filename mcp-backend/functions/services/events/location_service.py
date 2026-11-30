@@ -9,6 +9,7 @@ from google.cloud import firestore
 
 from config.location_config import (
     LOCATION_BASE_DELAY,
+    LOCATION_BATCH_SECONDS,
     LOCATION_MAX_DELAY,
     LOCATION_MAX_RETRIES,
     LOCATION_MIN_INTERVAL,
@@ -409,22 +410,32 @@ class LocationService:
             stored_location = self._load_location(job.event_id)
             job_label = stored_location.label or ""
 
-            participants = self._pending_participants(job.event_id)
-            total = len(participants)
+            sent, failed, failed_ids = job.sent, job.failed, list(job.failed_ids or [])
+            participants = [participant for participant in self._pending_participants(job.event_id)
+                            if participant.id not in failed_ids]
+            total = sent + failed + len(participants)
             if job.total != total:
                 job = self._update_job(job_id, job, total=total)
 
-            sent = 0
-            failed = 0
             last_send_ts = 0.0
+            batch_started = time.monotonic()
 
-            for idx, participant in enumerate(participants, start=1):
+            for position, participant in enumerate(participants):
+                # At least one participant per run, so the job always advances.
+                if position and time.monotonic() - batch_started >= LOCATION_BATCH_SECONDS:
+                    # Writing "queued" fires the trigger again, which claims the job and continues.
+                    self._update_job(job_id, job, status="queued")
+                    logger.info("[LocationService] Job %s: blocco concluso, %s ancora da inviare",
+                                job_id, len(participants) - position)
+                    return
+
                 email = participant.email
                 name = participant.name or "Partecipante"
-                logger.info("[LocationService] (%s/%s) Invio a %s", idx, total, mask_email(email))
+                logger.info("[LocationService] (%s/%s) Invio a %s", sent + failed + 1, total, mask_email(email))
 
                 if not email:
                     failed += 1
+                    failed_ids.append(participant.id)
                 else:
                     subject, text, html = build_location_email_payload(
                         name,
@@ -448,6 +459,7 @@ class LocationService:
                         sent += 1
                     else:
                         failed += 1
+                        failed_ids.append(participant.id)
 
                 percent = int(((sent + failed) / max(total, 1)) * 100)
                 job = self._update_job(
@@ -455,6 +467,7 @@ class LocationService:
                     job,
                     sent=sent,
                     failed=failed,
+                    failed_ids=failed_ids,
                     percent=percent,
                 )
 
