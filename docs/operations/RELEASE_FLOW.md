@@ -175,6 +175,15 @@ problemi che nessun controllo precedente poteva vedere (i controlli pubblici non
 0,30 EUR con un solo posto (finestra massima 20 minuti, titolo "TEST - do not buy"); si paga con un conto personale; si
 controllano log, ordine, acquisto, partecipante, email e trigger; `cleanup_test_event.py` (dry run di default) salva un backup e
 cancella solo i documenti elencati (`--apply --confirm-id`); infine rimborso a mano dal pannello PayPal.
+### Prova B del 30/11/2026 — checkout soci dopo il rilascio
+
+- Rilascio `46441097157` riuscito; 13/13 controlli pubblici, 142 funzioni ACTIVE, SSR 512 MiB, tre Scheduler abilitati. Nessun errore/5xx o rifiuto 401/403/429 dei trigger nelle finestre log controllate.
+- Evento temporaneo `ONLY_MEMBERS`, un posto, prezzo aggiornato a 0,20 EUR su richiesta owner. Ordine e cattura PayPal COMPLETED, totale reale **0,20 EUR**: la tessera e inclusa nel prezzo, non si sommano 10 EUR al checkout.
+- Verificati acquisto, partecipante, tessera 2026, ID/URL Wallet e UID Auth collegato; due email ricevute nella casella di prova, logo corretto, biglietto PDF allegato (54.258 byte). Lettura diretta Firebase Auth negata dai permessi dell'operatore: esistenza corrente da controllare dall'owner.
+- **Difetto rilevato, non corretto:** consenso promozionale deselezionato e `participants.newsletterConsent=false`, ma nuova tessera con `newsletter_consent=true`. `create_memberships_for_targets` non passa il consenso a `Membership`, che mantiene il default true. Regressione aggiunta su richiesta owner nel commit locale `7e0e50f` (`test/checkout-newsletter-consent`): consenso accettato, rifiutato e omesso. Verifica collegata: 101 PASS, 2 FAIL attesi sui casi rifiutato/omesso. Correzione locale successiva: il nuovo socio riceve il consenso del checkout. Prima del fix: 101 PASS e 2 FAIL; dopo: 103 PASS e suite unit completa 1487 PASS (warning HarfBuzz preesistente). Review e nuovo rilascio ancora da completare.
+- Pulizia: prova a secco e cancellazione dei soli sette documenti dell'evento; attesa dei trigger di cancellazione e rimozione dei due job analytics completati e dello snapshot `exists=false` da essi rigenerato. Backup privato con indirizzi mascherati. PDF di prova eliminato dallo Storage; copia allegata conservata nella casella di prova. Nessuna modifica applicativa, merge o deploy.
+- Residui owner: eliminare il socio fittizio Mario Prova dall'admin (invalidazione Wallet), verificare/eliminare il relativo account Firebase Auth, rimborsare 0,20 EUR da PayPal. Questi tre passi non risultano eseguiti.
+
 ## Ri-baseline controllato (file di topologia)
 
 `verify_topology` rifiuta ogni rilascio automatico se, tra il commit del sito live e il nuovo commit, cambiano

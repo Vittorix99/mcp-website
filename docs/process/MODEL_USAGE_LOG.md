@@ -745,3 +745,23 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
   degli allarmi il Wallet non creato, le istruzioni dell'allarme pagamenti, il formato dei log e il test sui due campi;
   i blocchi checkout 409/400 e il tempo massimo dell'invio location sono documentati come non coperti.
 - Aggiornamento dati di staging eseguito dal coordinatore. Task delegati: 3; token e costi non disponibili.
+
+
+## 30/11/2026 — riattivazione delle review PR #74, #76 e #77 (Codex)
+
+- Autorizzazione owner: «riattivali». Gli agenti precedenti non sono disponibili nella nuova sessione; creati due incarichi con contesto nuovo, entrambi `gpt-6.1-sol`, reasoning high, in sola lettura.
+- Dispatch `review_pr74`: review indipendente PR #74, head `dda4c4af5d19bd556bb7d763bc37df82961adea4`; pipeline e attivazione dei trigger staging, guard IAM e separazione dalla produzione. Stato: concluso; 1 P2 sul dry run che lascia attraversare generateServiceIdentity. Revisore: 160 test Python e 27 Node PASS; diff check pulito. Coordinatore: percorso reale prepare e preflight riletti, finding accettato; nessun fix eseguito.
+- Dispatch `review_pr76_pr77`: review congiunta PR #76 head `2fb55c78177c789162e774d87c04a2a38b5b373b` e PR #77 head `849100df52d69c97d0f723a6469297140041c05e`; invio location a blocchi e PDF biglietto soci. Stato: concluso. PR #76: 1 P2 sul budget che esclude invii/retry e può lasciare il job running al timeout; 12 test PASS e simulazione offline 500 destinatari completata. PR #77: nessun finding, 16 test PASS (1 warning preesistente) e render sintetici WeasyPrint verificati dal revisore. Coordinatore: logica budget/retry riletta e timeout produzione 60 s confermato in sola lettura; accettati finding #76 e verdetto approvabile #77. Nessun fix eseguito.
+- Nessuna modifica applicativa, azione cloud, email, merge, deploy o push autorizzata a questi revisori. Esiti accettati dal coordinatore; PR #74/#76 da correggere prima degli usi descritti e del merge; #77 approvabile, non unita. CI/provider reali non verificati dai revisori.
+- Conteggio: 2 task Sol di review, 0 task Luna. Token/costi non disponibili dalla telemetria dell'host.
+
+- Verifica separata del coordinatore sul rilascio autorizzato `46441097157`: conclusione GitHub success (staging e production), nessun rollback richiesto. Controlli pubblici post-deploy 13/13 PASS; 142/142 funzioni ACTIVE; SSR 512 MiB; tre Scheduler ENABLED (job annuale con codice -1 e senza esecuzione precedente, non provato). Logo pubblico HTTP200 PNG 620×311. Logging da 15:16:55 UTC: nessun record ERROR/5xx e nessun rifiuto 401/403/429 dei trigger on-/process- nelle query eseguite. Prova B end-to-end non eseguita.
+
+
+## 30/11/2026 — preparazione del rilascio successivo e correzione dei rilievi
+
+- Richiesta owner: avviare un nuovo workflow con le modifiche e aprire una PR per i difetti/test. Blocco di rilascio preparato: PR #76 (location), #77 (PDF soci), #78 (script chiavi) e nuovo fix consenso. PR #74 resta separata dai merge finché non sono soddisfatti i prerequisiti dell'attivazione staging; nessuna nuova modifica IAM o attivazione trigger autorizzata in questo blocco.
+- Incarico `review_pr74` riattivato per implementazione del P2 dry-run, `gpt-6.1-sol` high: scritture cloud/IAM rendono il lavoro inadatto a una delega meccanica. Ownership worktree review-pr74-20261130, sola implementazione/test offline e commit locale. Stato: in corso; niente cloud, push, merge o deploy.
+- Incarico `review_pr76_pr77` riattivato per implementazione del P2 deadline location, `gpt-6.1-sol` high: timeout, retry e duplicati richiedono analisi del contratto. Ownership worktree review-pr76-20261130, nessuna modifica alla PR #77. Stato: in corso; niente cloud, push, merge o deploy.
+- Coordinatore: test consenso accettato/rifiutato/omesso (commit `7e0e50f`): osservati 2 FAIL sui casi rifiutato/omesso; fix minimo sul nuovo socio propaga `person.newsletter_consent`. Dopo fix: 103 test collegati PASS e `scripts/test-unit.sh` 1487 PASS (1 warning HarfBuzz preesistente). Prova B precedente: incasso 0,20 EUR, due email e Wallet verificati; pulizia dei dati evento e PDF completata, socio/Auth/rimborso ancora a carico owner.
+- Conteggio di questo blocco finora: 2 incarichi Sol di implementazione (agenti riutilizzati), 0 Luna. Review finale indipendente da avviare. Token/costi non disponibili dalla telemetria dell'host.

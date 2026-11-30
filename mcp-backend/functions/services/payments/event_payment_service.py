@@ -785,6 +785,7 @@ class EventPaymentService:
                 email=normalized_email,
                 phone=person.phone,
                 birthdate=person.birthdate,
+                newsletter_consent=person.newsletter_consent,
                 start_date=capture_time,
                 end_date=end_date,
                 subscription_valid=True,
