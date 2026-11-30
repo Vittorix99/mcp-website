@@ -9,9 +9,11 @@ from google.cloud import firestore
 
 from config.location_config import (
     LOCATION_BASE_DELAY,
+    LOCATION_BATCH_SECONDS,
     LOCATION_MAX_DELAY,
     LOCATION_MAX_RETRIES,
     LOCATION_MIN_INTERVAL,
+    LOCATION_SEND_DEADLINE_SECONDS,
 )
 from dto.location_api import (
     AdminEventLocationResponseDTO,
@@ -39,7 +41,7 @@ from models.event_location import EventLocation
 from repositories import EventRepository, ParticipantRepository
 from repositories.event_location_repository import EventLocationRepository
 from repositories.job_repository import LOCATION_JOBS_COLLECTION, LocationJobRepository
-from services.communications.mail_service import EmailMessage, MailService, mail_service
+from services.communications.mail_service import EmailMessage, MailDeliveryUnknownError, MailService, mail_service
 from utils.templates_mail import build_location_email_payload
 from utils.safe_logging import mask_email, redact_sensitive
 
@@ -49,8 +51,10 @@ LOCATION_JOB_TYPE = "send_location"
 LOCATION_JOB_STALE_AFTER = timedelta(hours=1)
 
 
-def _sleep_with_jitter(seconds: float) -> None:
+def _sleep_with_jitter(seconds: float, deadline: float | None = None) -> None:
     jitter = seconds * (0.8 + 0.4 * random.random())
+    if deadline is not None:
+        jitter = min(jitter, max(0.0, deadline - time.monotonic()))
     time.sleep(jitter)
 
 
@@ -60,9 +64,15 @@ def _send_with_retry(
     text: str,
     html: str,
     mail_service_instance: MailService,
-) -> bool:
+    *,
+    deadline: float | None = None,
+) -> bool | None:
     delay = LOCATION_BASE_DELAY
     for attempt in range(1, LOCATION_MAX_RETRIES + 1):
+        if deadline is not None and time.monotonic() >= deadline:
+            # No provider call yet: defer this participant rather than record a failed delivery.
+            # After definite refusals, stop this participant here instead of restarting retries every batch.
+            return None if attempt == 1 else False
         try:
             ok = mail_service_instance.send(
                 EmailMessage(
@@ -71,11 +81,15 @@ def _send_with_retry(
                     text_content=text,
                     html_content=html,
                     category="location",
+                    deadline=deadline,
                 )
             )
             if ok:
                 return True
             logger.warning("Send returned False for %s (attempt %s)", mask_email(email), attempt)
+        except MailDeliveryUnknownError:
+            logger.warning("Unknown delivery for %s: manual verification required before retry", mask_email(email))
+            return False
         except Exception as exc:
             msg = str(exc).lower()
             transient = any(
@@ -96,7 +110,7 @@ def _send_with_retry(
             logger.warning("Transient error for %s, retry %s: %s", mask_email(email), attempt, redact_sensitive(str(exc)))
 
         if attempt < LOCATION_MAX_RETRIES:
-            _sleep_with_jitter(delay)
+            _sleep_with_jitter(delay, deadline)
             delay = min(delay * 2, LOCATION_MAX_DELAY)
     return False
 
@@ -382,6 +396,8 @@ class LocationService:
         )
 
     def _worker_send_location(self, job_id: str):
+        batch_started = time.monotonic()
+        send_deadline = batch_started + LOCATION_SEND_DEADLINE_SECONDS
         job: Optional[LocationJob] = None
         try:
             logger.info("[LocationService] Avvio worker per job %s", job_id)
@@ -409,22 +425,32 @@ class LocationService:
             stored_location = self._load_location(job.event_id)
             job_label = stored_location.label or ""
 
-            participants = self._pending_participants(job.event_id)
-            total = len(participants)
+            sent, failed, failed_ids = job.sent, job.failed, list(job.failed_ids or [])
+            participants = [participant for participant in self._pending_participants(job.event_id)
+                            if participant.id not in failed_ids]
+            total = sent + failed + len(participants)
             if job.total != total:
                 job = self._update_job(job_id, job, total=total)
 
-            sent = 0
-            failed = 0
             last_send_ts = 0.0
 
-            for idx, participant in enumerate(participants, start=1):
+            for position, participant in enumerate(participants):
+                # Try the first participant past 35 s only while the send deadline still allows it.
+                if (time.monotonic() >= send_deadline or
+                        (position and time.monotonic() - batch_started >= LOCATION_BATCH_SECONDS)):
+                    # Writing "queued" fires the trigger again, which claims the job and continues.
+                    self._update_job(job_id, job, status="queued")
+                    logger.info("[LocationService] Job %s: blocco concluso, %s ancora da inviare",
+                                job_id, len(participants) - position)
+                    return
+
                 email = participant.email
                 name = participant.name or "Partecipante"
-                logger.info("[LocationService] (%s/%s) Invio a %s", idx, total, mask_email(email))
+                logger.info("[LocationService] (%s/%s) Invio a %s", sent + failed + 1, total, mask_email(email))
 
                 if not email:
                     failed += 1
+                    failed_ids.append(participant.id)
                 else:
                     subject, text, html = build_location_email_payload(
                         name,
@@ -440,7 +466,10 @@ class LocationService:
                     if elapsed < LOCATION_MIN_INTERVAL:
                         time.sleep(LOCATION_MIN_INTERVAL - elapsed)
 
-                    ok = _send_with_retry(email, subject, text, html, self.mail_service)
+                    ok = _send_with_retry(email, subject, text, html, self.mail_service, deadline=send_deadline)
+                    if ok is None:
+                        self._update_job(job_id, job, status="queued")
+                        return
                     last_send_ts = time.monotonic()
 
                     if ok:
@@ -448,6 +477,7 @@ class LocationService:
                         sent += 1
                     else:
                         failed += 1
+                        failed_ids.append(participant.id)
 
                 percent = int(((sent + failed) / max(total, 1)) * 100)
                 job = self._update_job(
@@ -455,6 +485,7 @@ class LocationService:
                     job,
                     sent=sent,
                     failed=failed,
+                    failed_ids=failed_ids,
                     percent=percent,
                 )
 

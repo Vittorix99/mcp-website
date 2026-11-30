@@ -1,4 +1,5 @@
 import logging
+import time
 from dataclasses import dataclass, field
 from typing import Any, List, Optional, Type
 
@@ -35,6 +36,7 @@ class MailerSendRequest:
     from_name: Optional[str] = None
     reply_to: Optional[str] = None
     attachment_paths: List[str] = field(default_factory=list)
+    deadline: Optional[float] = None
 
 
 class MailerSendRoutes:
@@ -89,7 +91,22 @@ class MailerSendRoutes:
                 builder = builder.attach_file(path)
 
             raw_request = builder.build()
-            response = client_cls(api_key).emails.send(raw_request)
+            if request.deadline is None:
+                client = client_cls(api_key)
+            else:
+                remaining = request.deadline - time.monotonic()
+                if remaining <= 0:
+                    return MailerSendSendResult(False, 408, error_message="Send budget exhausted before provider call")
+                # requests applies this timeout separately to connect and read.
+                # Split the remaining budget and disable the SDK's hidden retries.
+                client = client_cls(api_key, timeout=remaining / 2, max_retries=0)
+                session = getattr(client, "session", None)
+                if session is not None:
+                    # With total=0, urllib3 otherwise raises before the SDK can
+                    # retain the HTTP response (429/5xx) in its exception.
+                    for adapter in session.adapters.values():
+                        adapter.max_retries.raise_on_status = False
+            response = client.emails.send(raw_request)
             # Il wrapper SDK puo' esporre success/status/data: li comprimiamo in un result stabile.
             status_code = int(getattr(response, "status_code", 0) or 0)
             payload = getattr(response, "data", None)
@@ -98,7 +115,7 @@ class MailerSendRoutes:
 
             if success:
                 logger.info("send_email: sent to %s (status=%d)", mask_email(request.to_email), status_code)
-            else:
+            elif request.deadline is None:
                 log_external_error(
                     service="MailerSend",
                     operation="send_email",
@@ -116,17 +133,29 @@ class MailerSendRoutes:
                 error_message=error_message,
             )
         except Exception as exc:
-            log_external_error(
-                service="MailerSend",
-                operation="send_email",
-                source="clients.mailersend_client.send_email",
-                message=str(exc),
-                status_code=0,
-                context={"to_email": request.to_email, "subject": request.subject},
-            )
+            status_code = 0
+            payload = None
+            if request.deadline is not None:
+                response = getattr(exc, "response", None)
+                # requests.Response is false for 4xx/5xx, but still proves a response arrived.
+                if response is not None:
+                    status_code = int(getattr(response, "status_code", 0) or 0)
+                    try:
+                        payload = response.json()
+                    except Exception:
+                        payload = getattr(response, "text", None)
+            if request.deadline is None:
+                log_external_error(
+                    service="MailerSend",
+                    operation="send_email",
+                    source="clients.mailersend_client.send_email",
+                    message=str(exc),
+                    status_code=0,
+                    context={"to_email": request.to_email, "subject": request.subject},
+                )
             return MailerSendSendResult(
                 success=False,
-                status_code=0,
-                payload=None,
+                status_code=status_code,
+                payload=payload,
                 error_message=str(exc),
             )

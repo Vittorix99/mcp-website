@@ -531,6 +531,30 @@ def test_create_memberships_for_targets_creates_new_when_no_existing():
     assert str(curr_year) in created.end_date
 
 
+@pytest.mark.parametrize(
+    "consent_fields, expected",
+    [({"newsletterConsent": False}, False), ({"newsletterConsent": True}, True), ({}, False)],
+    ids=["declined", "accepted", "omitted"],
+)
+def test_new_checkout_membership_preserves_newsletter_consent(consent_fields, expected):
+    service = _make_service(existing_membership=None)
+    payload = _participant().to_payload()
+    payload.pop("newsletterConsent")
+    payload.update(consent_fields)
+    participant = CheckoutParticipantDTO.model_validate(payload)
+    year = datetime.now(timezone.utc).year
+
+    service.create_memberships_for_targets(
+        targets=[participant],
+        membership_fee=20.0,
+        capture_time=f"{year}-03-19T10:00:00Z",
+        purchase_id="pur-consent",
+    )
+
+    saved = service.membership_repository.created[0].to_firestore()
+    assert saved["newsletter_consent"] is expected
+
+
 # ---------------------------------------------------------------------------
 # 5. Full capture flow: start_date renewed, participant registered for event
 # ---------------------------------------------------------------------------
