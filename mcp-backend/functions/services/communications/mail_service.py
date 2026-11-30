@@ -105,10 +105,30 @@ class MailService(ABC):
         raise NotImplementedError
 
 
+def _claim_staging_mail() -> Optional[str]:
+    # Imported on first use: only staging asks the database whether a mail may leave.
+    from repositories.staging_mail_repository import claim_staging_mail
+    return claim_staging_mail()
+
+
 class MailerSendMailService(MailService):
-    def __init__(self, config: Optional[MailConfig] = None, allowed_recipients=None):
+    def __init__(self, config: Optional[MailConfig] = None, allowed_recipients=None, claim_send=None):
         self.config = config
         self.allowed_recipients = allowed_recipients
+        # Set on staging only: returns why a mail must not leave, or None after counting it.
+        self.claim_send = claim_send
+
+    def _refused_by_window(self) -> bool:
+        if self.claim_send is None:
+            return False
+        try:
+            reason = self.claim_send()
+        except Exception as exc:
+            logger.error("Email not sent: staging mail window unreadable: %s", redact_sensitive(str(exc)))
+            return True
+        if reason:
+            logger.warning("Email not sent on staging: %s", reason)
+        return bool(reason)
 
     def send(self, email: EmailMessage) -> bool:
         if self.allowed_recipients is not None:
@@ -138,6 +158,10 @@ class MailerSendMailService(MailService):
         from_email = email.from_email or cat_from_email or config.from_email
         from_name = email.from_name or cat_from_name or config.from_name
         reply_to = email.reply_to or cat_reply_to or config.reply_to
+
+        # Last check before the provider, so refused recipients and broken configuration use none of the daily mails.
+        if self._refused_by_window():
+            return False
 
         temp_files = []
         temp_dirs = []
@@ -241,8 +265,10 @@ def build_mail_service(settings=None) -> MailService:
         raise RuntimeConfigurationError("Mail requires MAILERSEND_API_KEY and MAILERSEND_FROM_EMAIL")
     config = MailConfig(api_key=provider.mail_api_key.get_secret_value(),
                         from_email=provider.mail_from_email, from_name=provider.mail_from_name)
-    allowlist = provider.mail_allowed_recipients if provider.mail == ProviderMode.STAGING else None
-    return MailerSendMailService(config, allowed_recipients=allowlist)
+    if provider.mail == ProviderMode.STAGING:
+        return MailerSendMailService(config, allowed_recipients=provider.mail_allowed_recipients,
+                                     claim_send=_claim_staging_mail)
+    return MailerSendMailService(config)
 
 _mail_service: Optional[MailService] = None
 _mail_config_logged = False
