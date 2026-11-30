@@ -24,6 +24,14 @@ La pipeline attiva e la PR #79 mantengono staging → approvazione → produzion
 - Rapido ed emergenza saltano staging, conservando CI sul codice da pubblicare, review, approvazione produzione, snapshot, rollback e controlli dopo il deploy.
 - Emergenza attivata solo dall'owner per quel rilascio; mai dedotta da titoli, etichette, urgenza percepita o dimensione del diff.
 
+### Piano di implementazione approvato
+
+- Classificatore `scripts/deployment/release_routing.py` e allowlist JSON versionata: usa il manifest dell'ultima run produzione riuscita, verifica la corrispondenza con entrambe le identità live e confronta l'intero intervallo git. Una provenienza incerta produce `normal`. Rinomine, cancellazioni, symlink e cambi di modalità dei file non sono rapidi.
+- No-deploy limitato ai file non distribuiti: documentazione e `scripts/tests/`. I test sotto le sorgenti backend/sito restano normali finché fanno parte delle identità/pacchetti attuali. L'allowlist rapida iniziale copre CSS espliciti, immagini raster e font pubblici; esclude codice, SVG/HTML e configurazioni.
+- `.github/workflows/release.yml`: dopo il gate CI instrada `none`, `normal`, `fast`; `emergency` è richiedibile solo con dispatch deploy dell'owner, SHA fissato dalla run e motivazione. Gli avvii manuali ordinari restano normali per applicare anche cambi di configurazione fuori git.
+- Riutilizza `deploy-environment.yml`; la produzione richiede sempre il suo environment protetto. Il percorso rapido verifica i digest della configurazione contro il manifest di riferimento prima dell'autenticazione cloud e rifiuta un piano che includa backend o rotazione segreti. Nessun nuovo grant o ambiente cloud.
+- Test RED/GREEN del classificatore, dei guard rapidi e della matrice di esecuzione del workflow: gate fallito/annullato, staging saltato intenzionalmente o fallito, modifiche pregresse nascoste, configurazione cambiata, owner/emergenza e input non validi. Una review Sol high finale del blocco, poi PR separata dalla #79; nessun merge/deploy incluso nell'implementazione.
+
 ## Schema
 
 ```
