@@ -711,3 +711,17 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
 - Sonnet, effort high: 1 review indipendente in sola lettura. Esito accettato: nessun difetto sui percorsi di pagamento,
   trigger e job; corretti l'inventario dei contratti (endpoint omessi se esportati fuori dalla tabella) e aggiunti i due
   test mancanti (funzioni distribuibili, generazione reale dei PDF). Task delegati: 1; token e costi non disponibili.
+
+## 30/11/2026 — accesso ai file delle tessere e rimozione del PDF
+
+- Delega a Claude Sonnet 5.5, effort high: pubblicare le regole Storage in produzione e aprire la PR unica verso `main`
+  (senza merge). Approvazione owner per entrambi i passi.
+- Regole Storage pubblicate a mano in produzione il 30/11/2026 08:50:45 UTC, solo il release Storage: ruleset
+  `a93526e8-6f5a-46e7-a840-d9a2a780e762`; precedente, per il rollback, `1e3d7a1b-8c28-4969-bc8b-d03321694146`.
+  Staging invariato.
+- Verifica: simulatore regole prima 37/39 (get e list tessere permessi a un utente autenticato non admin), nuove regole e
+  poi pubblicate 39/39; sorgente pubblicato uguale al file. Letture anonime da 1 byte: tessere 403; `events/`, `foto/` e
+  `logos/` 206.
+- Sul branch `fix/card-access-and-cleanup`: `scripts/test-unit.sh` 1455 PASS, `scripts/tests` 262 PASS, configurazione
+  Firebase valida. Test di integrazione non eseguiti; CI della PR in attesa.
+- Review indipendente non eseguita. Task delegati: 1; token e costi non disponibili.
