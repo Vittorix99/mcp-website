@@ -231,3 +231,25 @@ migrazione: si legge con `summarize_requests.py` quando l'owner usa l'admin); ch
 **Ancora aperti per chiudere WS3:** cruscotto e allarmi (scritture cloud, richiedono ok dell'owner), esportazione dei
 costi dalla console di fatturazione (owner). Deviazione dal piano: la misura delle letture e su emulatore, non su
 staging (letture esatte, nessuna scrittura cloud).
+
+## Blocco 6 — cruscotto, allarmi e stato di WS3 (2026-11-30)
+
+Stato: preparato in locale su richiesta dell'owner; nessuna scrittura cloud. Uso, soglie, attivazione ed esportazione
+dei costi: [catalogo risorse, Osservabilità e costi](../../operations/ENVIRONMENT_RESOURCE_CATALOG.md#osservabilità-e-costi-ws3).
+
+| Voce WS3 | Stato | Evidenza |
+|---|---|---|
+| Request ID | fatto (HTTP) | `utils/http_observability.py`; 762 record in produzione 28-30/11. Trigger e job senza ID |
+| Log strutturati | parziale | record HTTP e dipendenze in JSON; log applicativi senza livello, INFO scartati in produzione |
+| Tempi endpoint | fatto | `duration_ms`, `summarize_requests.py` provato su export di produzione |
+| Tempi dipendenze | parziale | `dependency_completed` solo PayPal e MailerSend |
+| Operazioni Firestore | fatto | 762/762 record con contatori `firestore_*` |
+| Benchmark | fatto in locale | `test_emulator.py --benchmark`, risultati nel blocco 5; non rieseguito il 30/11 |
+| Cruscotto | pronto, non applicato | `scripts/observability/monitoring/dashboard.json` |
+| Soglie di allarme | pronte, non applicate | 7 file in `monitoring/alerts/` |
+| Esportazione costi | mancante | azione owner in console |
+| Tempi admin con traffico reale | mancante | una sola richiesta admin autenticata al 30/11 |
+
+Evidenze locali del 30/11: `test_monitoring_definitions.py` 24 casi; `scripts/tests` 286 PASS (Node 22);
+`scripts/test-unit.sh` 1455 PASS; scanner segreti 0 rilievi; `--check` sulla produzione: filtri accettati; definizioni
+conformi allo schema pubblico dell'API. Revisione indipendente non eseguita.

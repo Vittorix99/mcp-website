@@ -1,0 +1,27 @@
+{
+  "displayName": "MCP - Job pianificati falliti",
+  "userLabels": {
+    "managed_by": "mcp-monitoring",
+    "mcp_key": "scheduled-job-failures"
+  },
+  "severity": "ERROR",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Job pianificati falliti",
+      "conditionMatchedLog": {
+        "filter": "(resource.type=\"cloud_scheduler_job\" AND severity>=ERROR)\nOR (resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"process-analytics-rebuild-job\" AND (jsonPayload.message=~\"process_rebuild_job: failed\" OR textPayload=~\"process_rebuild_job: failed\"))"
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "3600s"
+    },
+    "autoClose": "1800s"
+  },
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "Un job Cloud Scheduler (pulizia, analytics notturne, scadenza tessere del 1 gennaio) o il worker analytics e fallito.\n\n1. Apri il log del job e della funzione con lo stesso orario.\n2. Correggi la causa.\n3. Rilancia il job dalla console di Cloud Scheduler solo dopo aver verificato che sia sicuro ripeterlo."
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "displayName": "MCP - Trigger Firestore rifiutati",
+  "userLabels": {
+    "managed_by": "mcp-monitoring",
+    "mcp_key": "trigger-delivery-rejected"
+  },
+  "severity": "CRITICAL",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Trigger Firestore rifiutati",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_revision\"\nAND resource.labels.service_name=(\"on-entrance-scan-written\" OR \"on-membership-created\" OR \"on-membership-written\" OR \"on-participant-created\" OR \"on-participant-written\" OR \"on-purchase-written\" OR \"process-analytics-rebuild-job\" OR \"process-send-location-job\")\nAND httpRequest.status=(401 OR 403 OR 429)"
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "900s"
+    },
+    "autoClose": "1800s"
+  },
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "Cloud Run ha rifiutato (401/403/429) la consegna di un evento a un trigger: biglietti, tessere o job possono non partire senza alcun errore applicativo.\n\n1. Controlla il ruolo invoker dell'identita dei trigger sul servizio indicato (vedi RELEASE_FLOW).\n2. Con 429 controlla le istanze disponibili.\n3. Verifica i documenti creati nella finestra dell'errore."
+  }
+}

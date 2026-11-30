@@ -206,6 +206,7 @@ class TicketService:
                 timestamp=firestore.SERVER_TIMESTAMP,
             )
             self.message_repository.create_from_model(message)
-            self.logger.info("Ticket email failure logged for %s", participant_id)
+            # ERROR on purpose: production drops INFO, and the ticket email alert matches this message.
+            self.logger.error("Ticket email failure logged for %s", participant_id)
         except Exception as exc:
             self.logger.error("Failed to log ticket email failure: %s", redact_sensitive(str(exc)))

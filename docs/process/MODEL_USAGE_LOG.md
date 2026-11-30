@@ -725,3 +725,13 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
 - Sul branch `fix/card-access-and-cleanup`: `scripts/test-unit.sh` 1455 PASS, `scripts/tests` 262 PASS, configurazione
   Firebase valida. Test di integrazione non eseguiti; CI della PR in attesa.
 - Review indipendente non eseguita. Task delegati: 1; token e costi non disponibili.
+
+## 30/11/2026 — WS3, cruscotto e allarmi
+
+- Delega a Claude Sonnet 5.5, effort high (Claude Code): stato di WS3, definizioni versionate di cruscotto e allarmi,
+  script con prova a secco predefinita, istruzioni per l'esportazione dei costi. Solo commit locale.
+- Cloud: sole letture (Monitoring, Logging, Cloud Run, Scheduler, BigQuery); nessuna scrittura, `--apply` mai eseguito.
+- Modifica applicativa minima: `log_failed_ticket_email` scrive in ERROR, con test.
+- Verifica sul branch `feat/ws3-dashboards-alerts`: `scripts/tests` 286 PASS (Node 22), `scripts/test-unit.sh` 1455
+  PASS, scanner segreti 0 rilievi. CI non eseguita.
+- Review indipendente non eseguita. Task delegati: 1; token e costi non disponibili.

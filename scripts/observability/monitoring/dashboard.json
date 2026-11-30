@@ -1,0 +1,278 @@
+{
+  "displayName": "MCP - Operazioni",
+  "gridLayout": {
+    "columns": "2",
+    "widgets": [
+      {
+        "title": "Risposte 5xx per servizio",
+        "xyChart": {
+          "dataSets": [
+            {
+              "plotType": "STACKED_BAR",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "filter": "metric.type=\"run.googleapis.com/request_count\" AND resource.type=\"cloud_run_revision\" AND metric.labels.response_code_class=\"5xx\"",
+                  "aggregation": {
+                    "alignmentPeriod": "300s",
+                    "perSeriesAligner": "ALIGN_DELTA",
+                    "crossSeriesReducer": "REDUCE_SUM",
+                    "groupByFields": [
+                      "resource.label.service_name"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "title": "Richieste per classe di risposta",
+        "xyChart": {
+          "dataSets": [
+            {
+              "plotType": "STACKED_BAR",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "filter": "metric.type=\"run.googleapis.com/request_count\" AND resource.type=\"cloud_run_revision\"",
+                  "aggregation": {
+                    "alignmentPeriod": "300s",
+                    "perSeriesAligner": "ALIGN_DELTA",
+                    "crossSeriesReducer": "REDUCE_SUM",
+                    "groupByFields": [
+                      "metric.label.response_code_class"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "title": "Latenza p95 (ms) - checkout, biglietti, tessere",
+        "xyChart": {
+          "dataSets": [
+            {
+              "plotType": "LINE",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "filter": "metric.type=\"run.googleapis.com/request_latencies\" AND resource.type=\"cloud_run_revision\" AND resource.labels.service_name=monitoring.regex.full_match(\"create-order-event|capture-order-event|check-participants|validate-discount-code|on-participant-created|on-membership-created|send-ticket|process-send-location-job\")",
+                  "aggregation": {
+                    "alignmentPeriod": "300s",
+                    "perSeriesAligner": "ALIGN_DELTA",
+                    "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+                    "groupByFields": [
+                      "resource.label.service_name"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "title": "Latenza p95 (ms) - admin",
+        "xyChart": {
+          "dataSets": [
+            {
+              "plotType": "LINE",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "filter": "metric.type=\"run.googleapis.com/request_latencies\" AND resource.type=\"cloud_run_revision\" AND resource.labels.service_name=monitoring.regex.full_match(\"admin-.*|get-all-purchases|get-purchase|get-membership|get-memberships.*|get-participants-by-event\")",
+                  "aggregation": {
+                    "alignmentPeriod": "300s",
+                    "perSeriesAligner": "ALIGN_DELTA",
+                    "crossSeriesReducer": "REDUCE_PERCENTILE_95",
+                    "groupByFields": [
+                      "resource.label.service_name"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "title": "Memoria p99 (frazione del limite)",
+        "xyChart": {
+          "dataSets": [
+            {
+              "plotType": "LINE",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "filter": "metric.type=\"run.googleapis.com/container/memory/utilizations\" AND resource.type=\"cloud_run_revision\"",
+                  "aggregation": {
+                    "alignmentPeriod": "300s",
+                    "perSeriesAligner": "ALIGN_DELTA",
+                    "crossSeriesReducer": "REDUCE_PERCENTILE_99",
+                    "groupByFields": [
+                      "resource.label.service_name"
+                    ]
+                  }
+                }
+              }
+            }
+          ],
+          "thresholds": [
+            {
+              "value": 0.9,
+              "targetAxis": "Y1"
+            }
+          ]
+        }
+      },
+      {
+        "title": "Tempo istanza fatturabile (s/s) - indicatore di costo",
+        "xyChart": {
+          "dataSets": [
+            {
+              "plotType": "STACKED_AREA",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "filter": "metric.type=\"run.googleapis.com/container/billable_instance_time\" AND resource.type=\"cloud_run_revision\"",
+                  "aggregation": {
+                    "alignmentPeriod": "3600s",
+                    "perSeriesAligner": "ALIGN_RATE",
+                    "crossSeriesReducer": "REDUCE_SUM",
+                    "groupByFields": [
+                      "resource.label.service_name"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "title": "Letture Firestore per ora",
+        "xyChart": {
+          "dataSets": [
+            {
+              "plotType": "STACKED_BAR",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "filter": "metric.type=\"firestore.googleapis.com/document/read_ops_count\" AND resource.type=\"firestore.googleapis.com/Database\"",
+                  "aggregation": {
+                    "alignmentPeriod": "3600s",
+                    "perSeriesAligner": "ALIGN_DELTA",
+                    "crossSeriesReducer": "REDUCE_SUM",
+                    "groupByFields": [
+                      "resource.label.database_id"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "title": "Scritture Firestore per ora",
+        "xyChart": {
+          "dataSets": [
+            {
+              "plotType": "STACKED_BAR",
+              "targetAxis": "Y1",
+              "timeSeriesQuery": {
+                "timeSeriesFilter": {
+                  "filter": "metric.type=\"firestore.googleapis.com/document/write_ops_count\" AND resource.type=\"firestore.googleapis.com/Database\"",
+                  "aggregation": {
+                    "alignmentPeriod": "3600s",
+                    "perSeriesAligner": "ALIGN_DELTA",
+                    "crossSeriesReducer": "REDUCE_SUM",
+                    "groupByFields": [
+                      "resource.label.database_id"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "title": "Chiamate PayPal e MailerSend (durata ed esito)",
+        "logsPanel": {
+          "filter": "resource.type=\"cloud_run_revision\" AND jsonPayload.event=\"dependency_completed\"",
+          "resourceNames": [
+            "projects/${PROJECT_ID}"
+          ]
+        }
+      },
+      {
+        "title": "Richieste admin con tempo e operazioni Firestore",
+        "logsPanel": {
+          "filter": "resource.type=\"cloud_run_revision\" AND jsonPayload.event=\"http_request_completed\" AND jsonPayload.status_code<400 AND jsonPayload.function=~\"^(admin_|get_all_purchases$|get_purchase$|get_membership|get_participant)\"",
+          "resourceNames": [
+            "projects/${PROJECT_ID}"
+          ]
+        }
+      },
+      {
+        "title": "Pagamenti e ordini falliti",
+        "logsPanel": {
+          "filter": "resource.type=\"cloud_run_revision\" AND (\n(jsonPayload.event=\"dependency_completed\" AND jsonPayload.provider=\"paypal\" AND jsonPayload.outcome!=\"success\")\nOR (jsonPayload.event=\"http_request_completed\" AND jsonPayload.function=\"capture_order_event\" AND jsonPayload.status_code>=400 AND jsonPayload.status_code!=404 AND jsonPayload.status_code!=405)\nOR (jsonPayload.event=\"http_request_completed\" AND jsonPayload.function=(\"create_order_event\" OR \"recover_order_event\") AND jsonPayload.status_code>=500)\n)",
+          "resourceNames": [
+            "projects/${PROJECT_ID}"
+          ]
+        }
+      },
+      {
+        "title": "Email biglietti, location e altre fallite",
+        "logsPanel": {
+          "filter": "resource.type=\"cloud_run_revision\" AND (\n(jsonPayload.event=\"dependency_completed\" AND jsonPayload.provider=\"mailersend\" AND jsonPayload.outcome!=\"success\" AND NOT resource.labels.service_name=(\"on-membership-created\" OR \"send-membership-card\" OR \"renew-membership\" OR \"create-membership\" OR \"capture-order-event\" OR \"recover-order-event\"))\nOR (resource.labels.service_name=(\"on-participant-created\" OR \"send-ticket\" OR \"send-omaggio-emails\" OR \"send-location\" OR \"send-location-to-all\" OR \"process-send-location-job\") AND (jsonPayload.message=~\"Error processing ticket|Ticket email failure logged|Failed to log ticket email failure|on_participant_created: unhandled error|PDF generation failed for omaggio|Errore in worker per job\" OR textPayload=~\"Error processing ticket|Ticket email failure logged|Failed to log ticket email failure|on_participant_created: unhandled error|PDF generation failed for omaggio|Errore in worker per job\"))\nOR (jsonPayload.event=\"http_request_completed\" AND jsonPayload.function=(\"send_ticket\" OR \"send_omaggio_emails\" OR \"send_location\" OR \"send_location_to_all\") AND jsonPayload.status_code>=500)\n)",
+          "resourceNames": [
+            "projects/${PROJECT_ID}"
+          ]
+        }
+      },
+      {
+        "title": "Email tessera fallite",
+        "logsPanel": {
+          "filter": "resource.type=\"cloud_run_revision\" AND (\n(jsonPayload.event=\"dependency_completed\" AND jsonPayload.provider=\"mailersend\" AND jsonPayload.outcome!=\"success\" AND resource.labels.service_name=(\"on-membership-created\" OR \"send-membership-card\" OR \"renew-membership\" OR \"create-membership\" OR \"capture-order-event\" OR \"recover-order-event\"))\nOR (resource.labels.service_name=(\"on-membership-created\" OR \"send-membership-card\" OR \"renew-membership\" OR \"create-membership\" OR \"capture-order-event\" OR \"recover-order-event\") AND (jsonPayload.message=~\"on_membership_created: card email failed|on_membership_created: unhandled error|on_membership_created: claim contention|Card send failed\" OR textPayload=~\"on_membership_created: card email failed|on_membership_created: unhandled error|on_membership_created: claim contention|Card send failed\"))\nOR (jsonPayload.event=\"http_request_completed\" AND jsonPayload.function=\"send_membership_card\" AND jsonPayload.status_code>=500)\n)",
+          "resourceNames": [
+            "projects/${PROJECT_ID}"
+          ]
+        }
+      },
+      {
+        "title": "Trigger Firestore rifiutati",
+        "logsPanel": {
+          "filter": "resource.type=\"cloud_run_revision\"\nAND resource.labels.service_name=(\"on-entrance-scan-written\" OR \"on-membership-created\" OR \"on-membership-written\" OR \"on-participant-created\" OR \"on-participant-written\" OR \"on-purchase-written\" OR \"process-analytics-rebuild-job\" OR \"process-send-location-job\")\nAND httpRequest.status=(401 OR 403 OR 429)",
+          "resourceNames": [
+            "projects/${PROJECT_ID}"
+          ]
+        }
+      },
+      {
+        "title": "Memoria esaurita",
+        "logsPanel": {
+          "filter": "resource.type=\"cloud_run_revision\" AND logName:\"run.googleapis.com%2Fvarlog%2Fsystem\"\nAND (textPayload:\"Memory limit of\" OR textPayload:\"too much memory\")",
+          "resourceNames": [
+            "projects/${PROJECT_ID}"
+          ]
+        }
+      },
+      {
+        "title": "Job pianificati falliti",
+        "logsPanel": {
+          "filter": "(resource.type=\"cloud_scheduler_job\" AND severity>=ERROR)\nOR (resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"process-analytics-rebuild-job\" AND (jsonPayload.message=~\"process_rebuild_job: failed\" OR textPayload=~\"process_rebuild_job: failed\"))",
+          "resourceNames": [
+            "projects/${PROJECT_ID}"
+          ]
+        }
+      }
+    ]
+  }
+}

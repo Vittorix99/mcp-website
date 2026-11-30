@@ -1,0 +1,27 @@
+{
+  "displayName": "MCP - Email tessera fallite",
+  "userLabels": {
+    "managed_by": "mcp-monitoring",
+    "mcp_key": "membership-email-failures"
+  },
+  "severity": "ERROR",
+  "combiner": "OR",
+  "conditions": [
+    {
+      "displayName": "Email tessera fallite",
+      "conditionMatchedLog": {
+        "filter": "resource.type=\"cloud_run_revision\" AND (\n(jsonPayload.event=\"dependency_completed\" AND jsonPayload.provider=\"mailersend\" AND jsonPayload.outcome!=\"success\" AND resource.labels.service_name=(\"on-membership-created\" OR \"send-membership-card\" OR \"renew-membership\" OR \"create-membership\" OR \"capture-order-event\" OR \"recover-order-event\"))\nOR (resource.labels.service_name=(\"on-membership-created\" OR \"send-membership-card\" OR \"renew-membership\" OR \"create-membership\" OR \"capture-order-event\" OR \"recover-order-event\") AND (jsonPayload.message=~\"on_membership_created: card email failed|on_membership_created: unhandled error|on_membership_created: claim contention|Card send failed\" OR textPayload=~\"on_membership_created: card email failed|on_membership_created: unhandled error|on_membership_created: claim contention|Card send failed\"))\nOR (jsonPayload.event=\"http_request_completed\" AND jsonPayload.function=\"send_membership_card\" AND jsonPayload.status_code>=500)\n)"
+      }
+    }
+  ],
+  "alertStrategy": {
+    "notificationRateLimit": {
+      "period": "900s"
+    },
+    "autoClose": "1800s"
+  },
+  "documentation": {
+    "mimeType": "text/markdown",
+    "content": "La tessera non e stata inviata (creazione, rinnovo o reinvio).\n\n1. Apri il log e identifica la funzione.\n2. Controlla il pannello MailerSend.\n3. Reinvia la tessera dalla scheda socio. Con `claim contention` serve anche un controllo manuale del socio."
+  }
+}
