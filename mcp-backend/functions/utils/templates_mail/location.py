@@ -54,7 +54,7 @@ def build_location_email_payload(
 Ecco i dettagli della location per l'evento "{event_dict.title}":
 
 Data: {event_dict.date}
-Orario: {event_dict.start_time} - {event_dict.end_time}
+Orario: {" - ".join(filter(None, (event_dict.start_time, event_dict.end_time)))}
 {f"Venue: {label}" if label else ""}
 {f"Indirizzo: {address}" if address else ""}
 {f"Link: {link}" if link else ""}"""

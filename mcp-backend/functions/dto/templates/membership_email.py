@@ -9,6 +9,5 @@ class MembershipEmailPayload(EmailTemplateBasePayload):
     expiry_date: str
     membership_year: str
     wallet_url: Optional[str] = None
-    pdf_url: Optional[str] = None
     apple_wallet_img: Optional[str] = None
     google_wallet_img: Optional[str] = None

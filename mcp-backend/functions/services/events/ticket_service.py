@@ -18,6 +18,9 @@ from utils.templates_mail import get_ticket_email_template, get_ticket_email_tex
 from utils.safe_logging import redact_sensitive
 
 
+LOCATION_TO_FOLLOW = "Comunicata via email"
+
+
 @dataclass
 class TicketDocument:
     storage_path: str
@@ -70,9 +73,11 @@ class TicketService:
             "id": event.id,
             "title": event.title,
             "date": event.date,
-            "startTime": event.start_time,
-            "endTime": event.end_time,
+            "startTime": event.start_time or "",
+            "endTime": event.end_time or "",
             "locationHint": event.location_hint,
+            # Ticket email and PDF read "location"; without a hint the address is sent later by email.
+            "location": (event.location_hint or "").strip() or LOCATION_TO_FOLLOW,
             "image": event.image,
             "type": event.purchase_mode.value if event.purchase_mode else None,
         }
