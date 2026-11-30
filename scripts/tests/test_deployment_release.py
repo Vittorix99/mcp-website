@@ -522,6 +522,8 @@ def test_preparation_writes_only_explicit_public_configuration(tmp_path, monkeyp
     release.write_configuration(manifest)
     config = json.loads((tmp_path / 'firebase.release.generated.json').read_text())
     assert config['hosting']['frameworksBackend']['serviceAccount'] == manifest['identities']['WEB_RUNTIME_SERVICE_ACCOUNT']
+    # The site server ran out of memory at the 256 MiB default.
+    assert config['hosting']['frameworksBackend']['memory'] == '512MiB'
     data = (tmp_path / 'mcp-backend/functions' / ('.env.' + manifest['project'])).read_text()
     assert 'MCP_BACKEND_TREE=' in data and 'MCP_RELEASE_SHA' not in data
     assert 'PAYPAL_CLIENT_SECRET=' not in data
