@@ -52,10 +52,10 @@ OPERAZIONI MANUALI (mai automatiche)
 
 | Componente | Identità | Cambia quando |
 |---|---|---|
-| Backend (130 funzioni) | impronta git di `mcp-backend/functions` + digest della configurazione pubblica del backend | cambia il codice o la configurazione del backend |
+| Backend (tutte le funzioni Python: 138 su staging dopo l'attivazione dei trigger, 141 in produzione) | impronta git di `mcp-backend/functions` + digest della configurazione pubblica del backend | cambia il codice o la configurazione del backend |
 | Sito (SSR + Hosting) | impronta di `mcp-website` e `firebase.json` + digest della configurazione pubblica del sito | cambia il sito, la configurazione Hosting o le variabili pubbliche |
 
-- Il commit **non** è scritto nelle funzioni del backend: un commit che non tocca il backend non cambia le sue 130 funzioni.
+- Il commit **non** è scritto nelle funzioni del backend: un commit che non tocca il backend non cambia le sue funzioni.
 - Il sito riporta il commit solo come provenienza (`release_sha`), non come identità.
 - `deployment_health` (backend) riporta `backend_tree` e `configuration_digest`;
   `/api/deployment-health` (sito) riporta `site_tree`, `configuration_digest` e `release_sha`.
@@ -63,18 +63,48 @@ OPERAZIONI MANUALI (mai automatiche)
   la release si ferma (nessun deploy "alla cieca"). Solo documentazione, test o tooling: non si deploya nulla.
 - **Manifest:** `release-<ambiente>.json` (commit, identità, cosa è stato deployato e cosa saltato), artifact per 90 giorni.
 
-### Profilo di staging: HTTP e SSR esistenti
+### Profilo di staging: HTTP, trigger Firestore e SSR
 
-Staging mantiene il perimetro del bootstrap e della migrazione: 130 funzioni HTTP Python e una SSR;
-gli 8 trigger e i 3 scheduler presenti nel sorgente non vengono distribuiti.
-Lo snapshot confronta l'inventario live con la discovery SDK offline filtrata alle HTTP,
+Staging distribuisce 130 funzioni HTTP Python, gli 8 trigger Firestore e una SSR; i 3 scheduler presenti nel sorgente
+non vengono mai distribuiti (agirebbero da soli sui dati di prova).
+Lo snapshot confronta l'inventario live con la discovery SDK offline filtrata a HTTP ed `event` (138),
 prima dei controlli individuali sulle revisioni. Funzioni mancanti o aggiuntive fermano il rilascio.
-Il deploy backend ordinario OIDC usa gli stessi selettori HTTP del bootstrap, verificati con
-firebase-tools 14.26.0 anche contro collisioni di prefisso. Il guard consente solo aggiornamenti
-alle HTTP approvate e alla SSR esistente; rifiuta creazioni, cancellazioni, endpoint non HTTP,
-scritture IAM dei segreti e modifiche alla retention. Non vengono abilitate nuove funzioni.
-Produzione conserva la discovery completa e il selettore dell'intera codebase, con i propri gate.
-Attivare trigger o scheduler su staging richiede una baseline controllata separatamente approvata.
+Il deploy backend ordinario OIDC seleziona le stesse 138, verificate con firebase-tools 14.26.0 anche contro
+collisioni di prefisso. Il guard consente solo aggiornamenti delle funzioni approvate (trigger solo se approvati come
+`event`) e della SSR esistente; rifiuta creazioni, cancellazioni, scheduler, job Scheduler, scritture IAM di progetto,
+servizi e segreti e modifiche alla retention. Dopo ogni deploy e in `verify` `verify_trigger_invokers` controlla che
+ogni trigger possa invocare il suo servizio.
+Produzione conserva la discovery completa e il selettore dell'intera codebase, con i propri gate (invariata).
+I trigger si creano una volta sola con lo strumento dell'owner descritto sotto; gli scheduler restano esclusi.
+
+### Attivazione dei trigger su staging (una tantum, owner)
+
+Pipeline con trigger (PR `feat/staging-triggers-pipeline`) e trigger creati devono arrivare insieme: tra la creazione e
+il merge nessun altro rilascio (la pipeline vecchia si ferma allo snapshot con 138 funzioni live, quella nuova senza
+trigger). Fermarsi e sicuro, ma blocca ogni rilascio. Dettagli, permessi e analisi del rollback in
+`docs/superpowers/plans/2026-11-29-staging-triggers.md`.
+
+Da un checkout pulito del commit approvato (gia su GitHub), con `npm ci` e `.venv` propri, `gcloud` sull'account
+dell'owner e un ADC personale privato senza `quota_project_id` (o con staging):
+
+```bash
+export BOOTSTRAP_OPERATOR_EMAIL=<email owner> BOOTSTRAP_APPROVED_SHA=<commit> BOOTSTRAP_OPERATOR_ADC=<percorso assoluto ADC>
+.venv/bin/python scripts/deployment/activate_staging_triggers.py create --from-github-variables          # prova a secco
+TRIGGERS_APPROVED=true .venv/bin/python scripts/deployment/activate_staging_triggers.py create --apply --from-github-variables
+# subito dopo: merge della PR; il suo rilascio e la prima verifica ordinaria con i trigger
+```
+
+- La prova a secco non scrive nulla: stampa le funzioni da creare, i binding di progetto mancanti (confrontati col dry
+  run del CLI) e gli invoker per servizio; salva il piano. `--apply` rifiuta un piano cambiato.
+- Errore a meta: nessun rollback o retry automatico; esito in `.local/release/staging-triggers-result.json`.
+- Rientro: `activate_staging_triggers.py remove --from-github-variables` (a secco), poi con
+  `TRIGGERS_REMOVAL_APPROVED=true` e `--apply`: cancella i trigger presenti e solo i binding registrati come aggiunti;
+  poi subito il revert della PR. A mano: `gcloud functions delete <id> --region us-central1 --project
+  mcp-website-dev-39539 --quiet` e `gcloud projects remove-iam-policy-binding ... --condition=None`.
+- Il rollback del traffico non ripristina i trigger Eventarc: e accettabile solo perche i filtri vengono dai file di
+  topologia, esclusi dai rilasci automatici. Gli snapshot di prima dell'attivazione non valgono piu per il rollback manuale.
+- Ri-baseline di staging: `migrate_staging.py` non conosce ancora i trigger e con trigger presenti si rifiuta; va esteso
+  prima del prossimo ri-baseline (oppure rimuovere e ricreare i trigger).
 
 Il controllo iniziale `actAs` del CLI fissato viene indirizzato agli account dedicati
 build/runtime/SSR del manifest, con verifica del progetto e risultato strettamente positivo.
@@ -188,6 +218,7 @@ snapshot, senza modifiche. La riga e stata ritirata: rientra nel prossimo ri-bas
 
 Procedura: un aggiornamento sul posto con le credenziali dell'operatore, che ristampa l'identita di ogni funzione al nuovo commit.
 - Staging: `scripts/deployment/migrate_staging.py prepare|apply` (130 funzioni HTTP + sito, `MIGRATION_APPROVED=true`).
+  Con i trigger attivi si rifiuta finche non viene esteso (vedi "Attivazione dei trigger su staging").
 - Produzione: `scripts/deployment/migrate_production.py check|apply --update-only` (tutte le funzioni esistono: nessuna creazione),
   stessi controlli e consensi della migrazione, `PRODUCTION_MIGRATION_APPROVED=true`. Prima `check` (sola lettura).
 - Regola: raggruppare le modifiche di topologia in un solo ri-baseline per ambiente.
@@ -446,7 +477,9 @@ A quella data erano spenti `ENABLE_PRODUCTION_DEPLOY`, `ROLLBACK_BASELINE_VERIFI
 - Sul bucket Storage dell'app: `github-deploy` con un ruolo custom che contiene solo `storage.buckets.get`; `app-runtime` con `storage.objectAdmin`.
 - Sui bucket `gcf-v2-sources-*` e `gcf-v2-uploads-*` della regione: `functions-build` con `storage.objectViewer`.
 - Sul repository Artifact Registry `gcf-artifacts`: `github-deploy` reader, `functions-build` writer.
-- A livello progetto: `roles/eventarc.eventReceiver` per `app-runtime` (richiesto dal guard se il backend ha trigger a evento).
+- A livello progetto: `roles/eventarc.eventReceiver` per `app-runtime` (richiesto dal guard se il backend ha trigger a evento),
+  piu `roles/eventarc.serviceAgent` e `roles/pubsub.serviceAgent` ai rispettivi agenti; su staging li assegna, solo se
+  mancano, lo strumento di attivazione dei trigger.
 - Catalogo: il bucket di produzione e `mcp-website-2a1ad.firebasestorage.app` e le origini includono `https://musiconnectingpeople.com`.
 - Il log del job nasconde il messaggio del guard: per capire un errore leggere `scripts/deployment/cli-guards.cjs` e confrontare con lo staging.
 

@@ -1,6 +1,7 @@
 # Staging completo di trigger Firestore
 
-Stato: bozza del 2026-11-29, in attesa di approvazione. Nessuna modifica cloud o al codice eseguita.
+Stato: piano approvato. Passi 1 e 2 implementati il 30/11/2026 nella PR `feat/staging-triggers-pipeline` (da unire solo
+subito dopo la creazione dei trigger). Nessuna modifica cloud eseguita: il passo 3 attende l'approvazione dell'owner.
 
 ## Obiettivo
 
@@ -46,6 +47,63 @@ Effetto reale che resta: `on_membership_created` crea un account Firebase Auth n
 4. **Prova email.** Script che crea un socio e un partecipante di prova con un indirizzo autorizzato, avvia un invio del
    luogo, controlla esiti e log, poi elimina solo cio che ha creato (documenti e account Auth). Gira nella pipeline,
    solo se acceso dall'interruttore descritto sotto.
+
+## Passi 1-2: cosa e stato implementato (30/11/2026)
+
+- **Pipeline** (`release.py`, `firebase.cjs`, `cli-guards.cjs`): su staging inventario atteso, selettori e guard
+  comprendono HTTP ed `event` (138 funzioni), mai gli `schedule`. Il guard ordinario aggiorna solo le funzioni approvate,
+  rifiuta creazioni, cancellazioni, job Scheduler, scritture IAM di progetto, servizi e segreti. `verify_trigger_invokers`
+  gira gia dopo ogni deploy e in `verify` anche su staging: dopo l'attivazione controlla 8 trigger. Produzione invariata
+  (stessa discovery completa, selettore dell'intera codebase, nessuna opzione di guard), provato dai test.
+- **Strumento** `scripts/deployment/activate_staging_triggers.py` + `firebase-triggers.cjs`, prova a secco per default.
+  `create`: controlli in sola lettura (inventario esatto 130 HTTP + 1 SSR e nessun trigger Eventarc, retention del
+  registro, identita backend live uguale al commit, topologia, stamp di tutte le revisioni), dry run del CLI col guard
+  `createTriggers` che elenca i binding mancanti; i due elenchi devono coincidere. Salva il piano. `create --apply`
+  (`TRIGGERS_APPROVED=true`, piano invariato): binding di progetto mancanti, attesa 120 s, creazione dei soli 8 trigger,
+  invoker sui loro 8 servizi, verifica (inventario 138 + SSR, identita, stamp, account del trigger, invoker).
+  `remove` / `remove --apply` (`TRIGGERS_REMOVAL_APPROVED=true`): cancella i trigger presenti e solo i binding registrati
+  come aggiunti in `.local/release/staging-triggers-result.json`.
+
+### Modifiche cloud del passo 3 (letture del 30/11/2026, da confermare con la prova a secco)
+
+| Livello | Ruolo | Membro | Motivo |
+|---|---|---|---|
+| Progetto | `roles/eventarc.serviceAgent` | `service-1005755179074@gcp-sa-eventarc` | agente Eventarc, esiste ma senza ruolo |
+| Progetto | `roles/pubsub.serviceAgent` | `service-1005755179074@gcp-sa-pubsub` | agente Pub/Sub, esiste ma senza ruolo; include il token OIDC per la consegna |
+| Progetto | `roles/eventarc.eventReceiver` | `app-runtime` | ricezione eventi dell'account del trigger |
+| Servizio (x8) | `roles/run.invoker` | `app-runtime` | solo su `on-entrance-scan-written`, `on-membership-created`, `on-membership-written`, `on-participant-created`, `on-participant-written`, `on-purchase-written`, `process-analytics-rebuild-job`, `process-send-location-job` |
+
+Gia presenti: agenti Functions e Cloud Build; accesso di `app-runtime` a `MAILERSEND_API_KEY` (l'unico segreto dei
+trigger su staging). Rifiutati dal guard: `run.invoker` ed `eventReceiver` di progetto all'account Compute predefinito e
+`serviceAccountTokenCreator` di progetto all'agente Pub/Sub (proposte di Firebase CLI). Creazione: 8 funzioni gen2 con
+servizio Cloud Run e trigger Eventarc (Firestore `nam5`, argomento e sottoscrizione Pub/Sub gestiti da Eventarc).
+
+### Ordine e finestra tra creazione e merge
+
+Prerequisiti: PR #73 unita e rilasciata su staging (il blocco email deve essere live), questa PR aggiornata su `main`
+con CI verde. Poi prova a secco, approvazione, `create --apply` dal commit della PR, merge immediato.
+
+- Rilascio tra creazione e merge (pipeline vecchia): `check` passa, lo `snapshot` si ferma ("function inventory
+  changed", 138 contro 130) prima di ogni deploy. Nessuna modifica e nessun ripristino, ma staging resta rosso e quel
+  commit non arriva in produzione finche non si rilancia dopo il merge. Anche `operation=rollback` si rifiuta.
+- Merge prima della creazione: la nuova pipeline si ferma nel dry run del backend (binding mancanti) o allo `snapshot`
+  (130 contro 138). Stesso esito: sicuro ma bloccante.
+- Il rilascio del merge e la prima prova: inventario 138, stamp dei trigger uguali alle HTTP (lo strumento lo impone),
+  8 invoker. La PR tocca `mcp-website/tests` (sito cambiato: deploy Hosting su staging) e `release.py` (produzione chiede
+  l'approvazione e ridistribuisce lo stesso sito).
+- Tra creazione e invoker (pochi secondi) un evento riceve 403 e va perso (retry disattivo): accettato su staging.
+
+### Snapshot e rollback dopo l'attivazione
+
+- Lo snapshot copre anche gli 8 servizi dei trigger; il ripristino automatico ne rimette revisioni, configurazione e
+  versioni dei segreti. Non ripristina il trigger Eventarc (tipo di evento, percorso del documento, account, retry) ne
+  l'IAM. E coerente solo perche questi vengono dai file di topologia (`triggers/`, decorator, `function_secrets.py`) che
+  `verify_topology` esclude dai rilasci automatici: un rilascio automatico non puo cambiare i filtri.
+- Gli snapshot presi prima dell'attivazione (130 servizi) non servono piu per il rollback manuale (inventario diverso,
+  rifiuto); idem gli snapshot successivi dopo un `remove`. Il primo snapshot utile e quello del rilascio del merge.
+- Rientro completo: `remove` (prima a secco), poi subito il revert della PR. Stessa finestra: nessun rilascio in mezzo.
+- **Da fare prima del prossimo ri-baseline di staging:** `migrate_staging.py` accetta ancora solo 130 HTTP + SSR e con i
+  trigger presenti si rifiuta (sicuro). Va esteso agli 8 trigger, oppure i trigger vanno rimossi e ricreati.
 
 ## Interruttore dei test email nella pipeline (richiesto dal proprietario)
 
@@ -93,7 +151,7 @@ Effetto reale che resta: `on_membership_created` crea un account Firebase Auth n
 | Scritture su dati sintetici generano email rifiutate e messaggi di errore salvati | rumore atteso; la prova controlla solo i propri documenti |
 | Cicli o troppe istanze | limite di staging gia presente: massimo 5 istanze per funzione |
 | La PR tocca `release.py` | la pipeline chiedera un'approvazione di produzione anche senza funzioni cambiate |
-| Rientro | eliminare gli 8 trigger e annullare la PR; il rollback del traffico non ripristina Eventarc |
+| Rientro | `activate_staging_triggers.py remove` (a secco, poi `--apply`) e revert della PR; il rollback del traffico non ripristina Eventarc |
 
 Costo aggiuntivo atteso basso, non stimato.
 

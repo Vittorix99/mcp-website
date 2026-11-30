@@ -243,3 +243,143 @@ test('bootstrap checks real CLI cleanup metadata before deployment and never cha
     await assert.rejects(artifacts.setCleanupPolicies(project,['us-central1'],1),/policy/)
   } finally {restore();artifacts.getRepo = savedGet}
 })
+
+const prodProject = 'mcp-website-2a1ad'
+const production = {...manifest,environment:'production',project:prodProject,
+  wif_provider:'projects/407185703168/locations/global/workloadIdentityPools/github-actions/providers/main-release',
+  identities:Object.fromEntries(Object.entries(manifest.identities).map(([key,value]) => [key,value.replace(project,prodProject)]))}
+const functionName = id => `projects/${project}/locations/us-central1/functions/${id}`
+const httpEndpoint = () => { const http = {...endpoint,id:'get_event',entryPoint:'get_event',httpsTrigger:{}}; delete http.eventTrigger; return http }
+
+function stubWrites() {
+  const functions = cli('./lib/gcp/cloudfunctionsv2.js')
+  const scheduler = cli('./lib/gcp/cloudscheduler.js')
+  const saved = {update:functions.updateFunction,create:functions.createFunction,remove:functions.deleteFunction,job:scheduler.createOrReplaceJob}
+  const writes = []
+  functions.updateFunction = async row => {writes.push(['update',row.name])}
+  functions.createFunction = async row => {writes.push(['create',row.name])}
+  functions.deleteFunction = async name => {writes.push(['delete',name])}
+  scheduler.createOrReplaceJob = async job => {writes.push(['job',job?.name])}
+  return {functions,scheduler,writes,restore() {
+    functions.updateFunction = saved.update; functions.createFunction = saved.create
+    functions.deleteFunction = saved.remove; scheduler.createOrReplaceJob = saved.job
+  }}
+}
+
+test('ordinary staging updates approved triggers in place but never creates, deletes or schedules', async () => {
+  const stub = stubWrites()
+  const restore = installCliGuards(cli,manifest,{httpUpdatesOnly:true,approvedFunctions:['get_event','on_member_created'],
+    eventFunctions:['on_member_created']})
+  try {
+    stub.functions.functionFromEndpoint(httpEndpoint())
+    stub.functions.functionFromEndpoint(endpoint)
+    assert.throws(() => stub.functions.functionFromEndpoint({...endpoint,id:'on_other',entryPoint:'on_other'}),/approved triggers|Unapproved/)
+    const {eventTrigger, ...noTrigger} = endpoint
+    assert.throws(() => stub.functions.functionFromEndpoint({...noTrigger,scheduleTrigger:{}}),/HTTP/)
+    assert.throws(() => stub.functions.functionFromEndpoint({...endpoint,scheduleTrigger:{}}),/HTTP/)
+    await stub.functions.updateFunction({name:functionName('on_member_created')})
+    await stub.functions.updateFunction({name:functionName('get_event')})
+    await assert.rejects(stub.functions.updateFunction({name:functionName('on_other')}),/Unapproved/)
+    await assert.rejects(stub.functions.createFunction({name:functionName('on_member_created')}),/creation/)
+    await assert.rejects(stub.functions.deleteFunction(functionName('on_member_created')),/deletion/)
+    await assert.rejects(stub.scheduler.createOrReplaceJob({name:'projects/x/locations/us-central1/jobs/y'}),/scheduler/)
+    assert.deepEqual(stub.writes,[['update',functionName('on_member_created')],['update',functionName('get_event')]])
+  } finally { restore(); stub.restore() }
+})
+
+test('event functions are a staging-only option of the ordinary release and the trigger creation', () => {
+  for (const options of [{eventFunctions:['on_member_created']},
+    {bootstrap:true,approvedFunctions:['on_member_created'],eventFunctions:['on_member_created']},
+    {migrate:true,approvedFunctions:['on_member_created'],eventFunctions:['on_member_created']},
+    {httpUpdatesOnly:true,approvedFunctions:['get_event'],eventFunctions:['on_member_created']},
+    {httpUpdatesOnly:true,approvedFunctions:['Bad-Id'],eventFunctions:['Bad-Id']},
+    {httpUpdatesOnly:true,approvedFunctions:['get_event'],reportMissingBindings:true}]) {
+    assert.throws(() => installCliGuards(cli,manifest,options))
+  }
+  for (const options of [{eventFunctions:['on_member_created'],approvedFunctions:['on_member_created']},
+    {createTriggers:true,approvedFunctions:['on_member_created'],eventFunctions:['on_member_created']}]) {
+    assert.throws(() => installCliGuards(cli,production,options))
+  }
+})
+
+test('production guards are unchanged: no trigger restriction, no scheduler or staging option', async () => {
+  const stub = stubWrites()
+  const restore = installCliGuards(cli,production)
+  try {
+    const prodEndpoint = {...endpoint,project:prodProject,serviceAccount:production.identities.RUNTIME_SERVICE_ACCOUNT}
+    stub.functions.functionFromEndpoint(prodEndpoint)
+    const {eventTrigger, ...noTrigger} = prodEndpoint
+    stub.functions.functionFromEndpoint({...noTrigger,id:'nightly',scheduleTrigger:{}})
+    await stub.functions.createFunction({name:'p/new'})
+    await stub.functions.updateFunction({name:'p/existing'})
+    await stub.scheduler.createOrReplaceJob({name:'p/job'})
+    assert.deepEqual(stub.writes.map(([kind]) => kind),['create','update','job'])
+  } finally { restore(); stub.restore() }
+})
+
+const triggerOptions = {createTriggers:true,approvedFunctions:['on_member_created'],eventFunctions:['on_member_created']}
+
+test('trigger creation creates only the approved triggers and nothing else', async () => {
+  const stub = stubWrites()
+  const secrets = cli('./lib/gcp/secretManager.js')
+  const resource = cli('./lib/gcp/resourceManager.js')
+  const run = cli('./lib/gcp/run.js')
+  const restore = installCliGuards(cli,manifest,triggerOptions)
+  const service = `projects/${project}/locations/us-central1/services/on-member-created`
+  try {
+    stub.functions.functionFromEndpoint(endpoint)
+    assert.throws(() => stub.functions.functionFromEndpoint(httpEndpoint()),/approved triggers/)
+    assert.throws(() => stub.functions.functionFromEndpoint({...endpoint,id:'on_other',entryPoint:'on_other'}),/approved triggers/)
+    assert.throws(() => stub.functions.functionFromEndpoint({...httpEndpoint(),codebase:`firebase-frameworks-${project}`,
+      runtime:'nodejs22',serviceAccount:manifest.identities.WEB_RUNTIME_SERVICE_ACCOUNT}),/approved triggers/)
+    await stub.functions.createFunction({name:functionName('on_member_created')})
+    await assert.rejects(stub.functions.createFunction({name:functionName('get_event')}),/Unapproved trigger creation/)
+    await assert.rejects(stub.functions.createFunction({name:'projects/other/locations/us-central1/functions/on_member_created'}),/Unapproved/)
+    await assert.rejects(stub.functions.updateFunction({name:functionName('get_event')}),/updates/)
+    await assert.rejects(stub.functions.deleteFunction(functionName('get_event')),/deletion/)
+    await assert.rejects(stub.scheduler.createOrReplaceJob({name:'job'}),/scheduler/)
+    await assert.rejects(secrets.setIamPolicy(project,'synthetic-secret',{}),/Secret IAM/)
+    await assert.rejects(resource.setIamPolicy(number,{bindings:[]}),/Project IAM/)
+    await assert.rejects(run.setIamPolicy(service,{bindings:[]}),/Service IAM/)
+    await assert.rejects(run.setInvokerCreate(project,service,['public']),/New service IAM/)
+    assert.deepEqual(stub.writes,[['create',functionName('on_member_created')]])
+  } finally { restore(); stub.restore() }
+  for (const options of [{...triggerOptions,approvedFunctions:['on_member_created','get_event']},
+    {...triggerOptions,eventFunctions:[],approvedFunctions:[]}, {...triggerOptions,httpUpdatesOnly:true},
+    {...triggerOptions,bootstrap:true}, {...triggerOptions,migrate:true}]) {
+    assert.throws(() => installCliGuards(cli,manifest,options))
+  }
+})
+
+test('trigger creation dry run reports exactly the missing bindings; the real run refuses without them', async () => {
+  const resource = cli('./lib/gcp/resourceManager.js')
+  const checks = cli('./lib/deploy/functions/checkIam.js')
+  const artifacts = cli('./lib/functions/artifacts.js')
+  const saved = {get:resource.getIamPolicy,set:resource.setIamPolicy,repo:artifacts.getRepo,log:console.log}
+  let writes = 0
+  resource.getIamPolicy = async () => ({bindings:structuredClone(policy.bindings.slice(0,2))})
+  resource.setIamPolicy = async () => { writes++ }
+  artifacts.getRepo = async () => ({name:`projects/${project}/locations/us-central1/repositories/gcf-artifacts`,
+    labels:{'firebase-functions-cleanup-opted-out':'true'}})
+  const want = {endpoints:{'us-central1':{on_member_created:endpoint}}}
+  const lines = []
+  let restore = installCliGuards(cli,manifest,{...triggerOptions,reportMissingBindings:true})
+  try {
+    console.log = line => lines.push(line)
+    await checks.ensureServiceAgentRoles(project,number,want,{endpoints:{}},true)
+  } finally { console.log = saved.log; restore() }
+  assert.deepEqual(lines,[
+    `RELEASE_MISSING_BINDING=roles/eventarc.serviceAgent serviceAccount:service-${number}@gcp-sa-eventarc.iam.gserviceaccount.com`,
+    `RELEASE_MISSING_BINDING=roles/pubsub.serviceAgent serviceAccount:service-${number}@gcp-sa-pubsub.iam.gserviceaccount.com`,
+    `RELEASE_MISSING_BINDING=roles/eventarc.eventReceiver serviceAccount:${manifest.identities.RUNTIME_SERVICE_ACCOUNT}`])
+  restore = installCliGuards(cli,manifest,triggerOptions)
+  try {
+    await assert.rejects(checks.ensureServiceAgentRoles(project,number,want,{endpoints:{}},false),/IAM binding is missing/)
+    resource.getIamPolicy = async () => structuredClone(policy)
+    await checks.ensureServiceAgentRoles(project,number,want,{endpoints:{}},false)
+    assert.equal(writes,0)
+  } finally {
+    restore()
+    resource.getIamPolicy = saved.get; resource.setIamPolicy = saved.set; artifacts.getRepo = saved.repo
+  }
+})

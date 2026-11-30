@@ -119,11 +119,11 @@ def initial_inventory(manifest, cloud):
     validate_empty_inventory(functions,services,hosting)
 
 
-def verify_deployed(manifest, cloud, *, hosting=False, web=None, stamps=True):
+def verify_deployed(manifest, cloud, *, hosting=False, web=None, stamps=True, kinds=('http',)):
     rows = json.loads(cloud(manifest,'functions','list','--regions=-',
         '--format=json(name,labels,buildConfig.serviceAccount,serviceConfig.serviceAccountEmail)'))
     python = [row for row in rows if row.get('labels',{}).get('firebase-functions-codebase') == 'python_codebase']
-    expected = {row['id'] for row in manifest['bootstrap']['endpoints'] if row['kind'] == 'http'}
+    expected = {row['id'] for row in manifest['bootstrap']['endpoints'] if row['kind'] in kinds}
     require({row['name'].rsplit('/',1)[-1] for row in python} == expected, 'exact initial HTTP inventory')
     site = [row for row in rows if row.get('labels',{}).get('firebase-functions-codebase') == 'firebase-frameworks-' + manifest['project']]
     require(len(site) == (int(hosting) if web is None else web) and len(rows) == len(python)+len(site), 'initial SSR inventory')

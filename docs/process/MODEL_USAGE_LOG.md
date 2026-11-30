@@ -745,3 +745,14 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
   degli allarmi il Wallet non creato, le istruzioni dell'allarme pagamenti, il formato dei log e il test sui due campi;
   i blocchi checkout 409/400 e il tempo massimo dell'invio location sono documentati come non coperti.
 - Aggiornamento dati di staging eseguito dal coordinatore. Task delegati: 3; token e costi non disponibili.
+
+## 30/11/2026 — trigger Firestore su staging, passi 1-2 (Claude Code)
+
+- Opus, effort high: 1 incarico delegato, implementazione dei passi 1 e 2 del piano `2026-11-29-staging-triggers.md`
+  (pipeline staging con trigger, strumento di attivazione a secco per default, documentazione) sul branch
+  `feat/staging-triggers-pipeline`. Cloud: solo letture su staging (IAM di progetto, ruoli, inventario funzioni,
+  Eventarc, database Firestore); nessuna scrittura, nessun deploy, prova a secco reale non eseguita (richiede l'ADC
+  dell'owner).
+- Verifica locale: `scripts/tests` 312 PASS, `npm run test:config` 92 PASS, test di guard della migrazione di
+  produzione 9 PASS. CI non ancora eseguita. Review indipendente non eseguita.
+- Task delegati: 1; token e costi non disponibili.
