@@ -1,5 +1,8 @@
 from dataclasses import replace
 import importlib
+import socket
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from threading import Thread
 from types import SimpleNamespace
 
 import pytest
@@ -10,6 +13,12 @@ from dto.participant_api import SendLocationToAllRequestDTO
 from repositories.job_repository import LOCATION_JOBS_COLLECTION
 from services.events import location_service as location_module
 from services.events.location_service import LocationService
+
+
+# Retain the transport before the autouse network guard; the adapter test below
+# enables it only for its own SDK session and a guarded loopback connection.
+_SESSION_REQUEST = requests.Session.request
+_SOCKET_CONNECT = socket.socket.connect
 
 
 class _EventRepo:
@@ -346,4 +355,108 @@ def test_slow_provider_leaves_time_to_save_and_resume_without_retrying_unknown_d
     assert jobs.job.status == "completed"
     assert (jobs.job.sent, jobs.job.failed, jobs.job.total, jobs.job.percent) == (1, 1, 2, 100)
     assert calls[-1][0].to[0].email == "n1@example.com"
+
+
+@pytest.mark.parametrize("first_outcome", [429, 503, "timeout"])
+def test_real_sdk_retries_http_refusals_but_not_unknown_delivery(monkeypatch, first_outcome):
+    from mailersend import MailerSendClient
+    from clients import mailersend_client
+    mail_module = importlib.import_module("services.communications.mail_service")
+
+    clock = _Clock()
+    monkeypatch.setattr(location_module, "time", clock)
+    monkeypatch.setattr(mailersend_client, "time", clock)
+    monkeypatch.setattr(location_module.random, "random", lambda: 0.5)
+    monkeypatch.setattr(location_module, "build_location_email_payload", lambda *a, **k: ("s", "t", "h"))
+    monkeypatch.setattr(mail_module, "MailerSendClient", MailerSendClient)
+    monkeypatch.setattr(mailersend_client, "log_external_error", lambda **kw: pytest.fail("Firestore log attempted"))
+    monkeypatch.setattr(mail_module, "log_external_error", lambda **kw: pytest.fail("Firestore log attempted"))
+    requests_seen = []
+
+    def transport(session, **kwargs):
+        requests_seen.append(kwargs["json"]["to"][0]["email"])
+        assert session.adapters["https://"].max_retries.total == 0
+        assert 0 < kwargs["timeout"] <= 25
+        clock.sleep(1)
+        outcome = first_outcome if len(requests_seen) == 1 else 202
+        if outcome == "timeout":
+            raise requests.Timeout("Synthetic unknown delivery")
+        response = requests.Response()
+        response.status_code = outcome
+        response._content = b'{"message":"Synthetic provider response"}'
+        response.headers["x-message-id"] = "synthetic-message"
+        return response
+
+    # Keep the real SDK's response parsing and exceptions; replace only its HTTP transport.
+    monkeypatch.setattr(requests.Session, "request", transport)
+    jobs = _PersistentJobs(LocationJob(event_id="event-1", total=1))
+    people = _PersistentParticipants([EventParticipant(id="p0", event_id="event-1", email="n0@example.com")])
+    service = LocationService(event_repository=_EventRepo(), participant_repository=people, job_repository=jobs,
+                              mail_service_instance=mail_module.MailerSendMailService(
+                                  mail_module.MailConfig("synthetic-key", "sender@example.com")),
+                              location_event_repository=_EventLocationRepo())
+    service._worker_send_location("j")
+
+    assert jobs.job.status == "completed"
+    if first_outcome == "timeout":
+        assert requests_seen == ["n0@example.com"]
+        assert (jobs.job.sent, jobs.job.failed, jobs.job.failed_ids) == (0, 1, ["p0"])
+    else:
+        assert requests_seen == ["n0@example.com", "n0@example.com"]
+        assert (jobs.job.sent, jobs.job.failed, jobs.job.failed_ids) == (1, 0, [])
+        assert people.participants[0].location_sent is True
+
+
+@pytest.mark.parametrize("refusal", [429, 503])
+def test_real_http_adapter_preserves_refusal_for_bounded_retry(monkeypatch, refusal):
+    from mailersend import MailerSendClient
+    from clients import mailersend_client
+    mail_module = importlib.import_module("services.communications.mail_service")
+    clock = _Clock()
+    monkeypatch.setattr(location_module, "time", clock)
+    monkeypatch.setattr(mailersend_client, "time", clock)
+    monkeypatch.setattr(location_module.random, "random", lambda: 0.5)
+    requests_seen = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers.get("Content-Length", "0")))
+            requests_seen.append(self.path)
+            self.send_response(refusal if len(requests_seen) == 1 else 202)
+            body = b'{"message":"Synthetic response"}'
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    def local_connect(sock, address):
+        assert address[0] == "127.0.0.1", "External network forbidden"
+        return _SOCKET_CONNECT(sock, address)
+
+    monkeypatch.setattr(socket.socket, "connect", local_connect)
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
+    thread.start()
+
+    def client(api_key, **options):
+        result = MailerSendClient(api_key, base_url=f"http://127.0.0.1:{server.server_port}/v1/", **options)
+        result.session.trust_env = False
+        result.session.request = lambda **kwargs: _SESSION_REQUEST(result.session, **kwargs)
+        return result
+
+    monkeypatch.setattr(mail_module, "MailerSendClient", client)
+    monkeypatch.setattr(mailersend_client, "log_external_error", lambda **kw: pytest.fail("Firestore log attempted"))
+    monkeypatch.setattr(mail_module, "log_external_error", lambda **kw: pytest.fail("Firestore log attempted"))
+    service = mail_module.MailerSendMailService(mail_module.MailConfig("synthetic-key", "sender@example.com"))
+    try:
+        assert location_module._send_with_retry("n0@example.com", "s", "t", "h", service,
+                                                deadline=clock.now + 50) is True
+        assert requests_seen == ["/v1/email", "/v1/email"]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=1)
 
