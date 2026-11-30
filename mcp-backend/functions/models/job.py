@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, List, Optional
 
 from .base import FirestoreModel
 
@@ -30,6 +30,8 @@ class LocationJob(Job):
     total: int = 0
     sent: int = 0
     failed: int = 0
+    # Participants already attempted without success: later batches of the same job skip them.
+    failed_ids: List[str] = field(default_factory=list)
 
 
 @dataclass

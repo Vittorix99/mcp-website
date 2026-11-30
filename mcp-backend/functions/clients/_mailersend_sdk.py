@@ -50,8 +50,9 @@ except ImportError:
             return self._data
 
     class _EmailSender:
-        def __init__(self, api_key: str):
+        def __init__(self, api_key: str, timeout=10):
             self.api_key = api_key
+            self.timeout = timeout
 
         def send(self, request):
             import base64
@@ -78,7 +79,7 @@ except ImportError:
                 os.environ.get("MAILERSEND_API_URL", "https://api.mailersend.com/v1/email"),
                 json=payload,
                 headers=headers,
-                timeout=10,
+                timeout=self.timeout,
             )
 
             class _Resp:
@@ -93,5 +94,5 @@ except ImportError:
             return _Resp(response)
 
     class MailerSendClient:  # type: ignore[no-redef]
-        def __init__(self, api_key: str):
-            self.emails = _EmailSender(api_key)
+        def __init__(self, api_key: str, timeout=10, max_retries=0):
+            self.emails = _EmailSender(api_key, timeout=timeout)
