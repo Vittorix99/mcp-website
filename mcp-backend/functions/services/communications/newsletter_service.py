@@ -48,9 +48,8 @@ class NewsletterService:
 
     def _send_welcome_email(self, email: str) -> None:
         try:
-            logo_url = "https://musiconnectingpeople.com/logonew.png"
             instagram_url = os.environ.get("INSTAGRAM_URL")
-            html = get_newsletter_signup_template(email, logo_url, instagram_url)
+            html = get_newsletter_signup_template(email, instagram_url=instagram_url)
             text = get_newsletter_signup_text(email)
             self.mail_service.send(
                 EmailMessage(
