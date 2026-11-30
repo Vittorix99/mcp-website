@@ -137,13 +137,18 @@ conteggio: basta un evento. Gli incidenti si chiudono 30 minuti dopo l'ultimo ev
 | `trigger-delivery-rejected` | un trigger Firestore risponde 401, 403 o 429 alla consegna | 32 risposte 403 il 28/11 21:00-21:03: eventi persi senza errore applicativo | 1 ogni 15 minuti |
 
 **Logger in produzione** (formato riprodotto in locale con `LOG_EXECUTION_ID=true`, come sui servizi): i messaggi sotto
-WARNING non arrivano; gli altri arrivano in `jsonPayload.message` senza livello né nome del logger. Per questo gli
+WARNING non arrivano; gli altri arrivano in `textPayload` (le righe JSON in `jsonPayload`) senza livello né nome del logger. Per questo gli
 allarmi cercano il testo, e un test fallisce se un messaggio cercato cambia. `log_failed_ticket_email` ora scrive in
 ERROR (prima INFO, invisibile). Il messaggio e l'ERROR valgono dal prossimo rilascio backend.
 
 **Non coperto:** sito irraggiungibile senza traffico (nessun uptime check); job pianificato che non parte affatto;
 email accettate da MailerSend e poi respinte; tempi di Pass2U, SoundCloud e Storage. Una cattura con corpo non valido
 inviata da terzi fa scattare l'allarme pagamenti.
+
+Limiti noti (revisione del 30/11): un acquisto bloccato con 409 (capienza non configurata) o 400 (quota annuale
+mancante, possibile al 1° gennaio) non fa scattare allarmi; l'invio massivo della location ha un tempo massimo di 60 s e
+con molti destinatari può interrompersi senza errore dedicato. Anche una carta rifiutata genera l'allarme pagamenti, e
+un errore email dei moduli pubblici quello dei biglietti.
 
 ### Tempi admin con traffico reale
 

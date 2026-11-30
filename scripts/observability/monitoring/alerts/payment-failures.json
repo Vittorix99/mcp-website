@@ -22,6 +22,6 @@
   },
   "documentation": {
     "mimeType": "text/markdown",
-    "content": "Una chiamata PayPal e fallita, la cattura ha risposto 4xx/5xx oppure la creazione o il recupero di un ordine ha risposto 5xx.\n\n1. Apri il log e annota `request_id`, funzione e `status_code`.\n2. Controlla su PayPal se l'importo e stato incassato.\n3. Se incassato senza biglietto (409 `ORDER_PROVISIONING_INCOMPLETE`), usa il recupero ordine dall'admin; non ripetere il pagamento."
+    "content": "Una chiamata PayPal e fallita, la cattura ha risposto 4xx/5xx oppure la creazione o il recupero di un ordine ha risposto 5xx.\n\n1. Apri il log e annota `request_id`, funzione e `status_code`.\n2. Controlla su PayPal se l'importo e stato incassato.\n3. Se incassato senza biglietto (409 `ORDER_PROVISIONING_INCOMPLETE`): in admin **non c'e un pulsante**. Serve una POST autenticata da admin a `recover_order_event` con `{\"order_id\": ...}`; gli ordini che devono creare o rinnovare tessere vanno completati a mano. Non ripetere il pagamento.\n\nAnche una carta rifiutata da PayPal puo far scattare questo allarme (502): verifica prima di intervenire."
   }
 }

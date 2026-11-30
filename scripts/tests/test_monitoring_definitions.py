@@ -101,16 +101,28 @@ def test_every_firestore_trigger_is_watched_for_rejected_delivery():
 
 
 def test_matched_log_messages_still_exist_in_the_backend():
-    # Production writes logger messages without level or logger name, so alerts match their text.
+    # Production writes logger messages without level or logger name, so alerts match their text,
+    # which arrives as textPayload (jsonPayload.message for structured entries): both must carry the same patterns.
     sources = '\n'.join(path.read_text() for folder in ('services', 'triggers')
         for path in (BACKEND / folder).rglob('*.py'))
-    patterns = [pattern for log_filter in _log_filters().values()
-        for pattern in re.findall(r'jsonPayload\.message=~"([^"]*)"', log_filter)]
-    assert len(patterns) == 3
+    patterns = []
+    for log_filter in _log_filters().values():
+        structured = re.findall(r'jsonPayload\.message=~"([^"]*)"', log_filter)
+        assert re.findall(r'textPayload=~"([^"]*)"', log_filter) == structured
+        patterns += structured
+    assert len(patterns) == 4
     for message in (item for pattern in patterns for item in pattern.split('|')):
-        call = re.search(rf'logger\.(\w+)\(\s*f?"[^"]*{re.escape(message)}', sources)
+        call = re.search(rf'(?:logger|logging)\.(\w+)\(\s*f?"[^"]*{re.escape(message)}', sources)
         assert call, message
         assert call.group(1) in {'warning', 'error', 'exception', 'critical'}, f'{message} is dropped in production'
+
+
+def test_payment_alert_covers_paypal_failures_and_failed_order_requests():
+    payment = _log_filters()['payment-failures']
+    assert 'jsonPayload.provider="paypal" AND jsonPayload.outcome!="success"' in payment
+    assert ('jsonPayload.function="capture_order_event" AND jsonPayload.status_code>=400 AND '
+            'jsonPayload.status_code!=404 AND jsonPayload.status_code!=405') in payment
+    assert 'jsonPayload.function=("create_order_event" OR "recover_order_event") AND jsonPayload.status_code>=500' in payment
 
 
 def test_matched_structured_fields_are_the_emitted_ones():
