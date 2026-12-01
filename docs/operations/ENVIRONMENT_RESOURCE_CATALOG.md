@@ -87,6 +87,19 @@ transizione; il catalogo runtime non sostituisce la verifica delle risorse.
 
 ## Osservabilità e costi (WS3)
 
+**Lettura del 01/12/2026, ore 17:21 UTC (API in sola lettura, nessuna scrittura):**
+
+| Risorsa | Produzione | Staging |
+|---|---|---|
+| Cruscotto `MCP - Operazioni` | presente, 16 pannelli, uguale al file nel repository | assente |
+| Allarmi, canali di notifica, uptime check, metriche da log | nessuno | nessuno |
+| Dataset `billing_export` (EU, creato il 30/11) | vuoto, nessuna tabella | non controllato |
+| Budget | non leggibile: Cloud Billing Budget API disattivata, non abilitata | non controllato |
+
+`--check` sulla produzione: filtri di cruscotto e allarmi accettati. Corrispondenze in 30 giorni: memoria 47,
+pagamenti 4, job pianificati 54, trigger rifiutati 32, email 0. Dal 29/11 solo 4 di memoria (sito a 256 MiB, ultima il
+30/11 alle 01:44 UTC): all'attivazione oggi non risultano guasti recenti degli altri tipi.
+
 **Riconciliazione verificata 01/12/2026:** in produzione esiste il cruscotto `MCP - Operazioni`;
 nessun allarme e nessun canale di notifica. Il dataset `billing_export` esiste ma non ha tabelle.
 La console Billing mostra **Standard usage cost disattivato**; controllo eseguito in sola lettura,
@@ -108,6 +121,7 @@ definizioni sotto sono nel repository, **non ancora applicate**.
 
 ```sh
 P=mcp-website-2a1ad
+# macOS, se Python segnala CERTIFICATE_VERIFY_FAILED: export SSL_CERT_FILE=/etc/ssl/cert.pem
 python3 scripts/observability/apply_monitoring.py --project $P                  # prova a secco
 python3 scripts/observability/apply_monitoring.py --project $P --check          # sola lettura: filtri e conteggi
 python3 scripts/observability/apply_monitoring.py --project $P --list-channels  # nome e tipo dei canali
