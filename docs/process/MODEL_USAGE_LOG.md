@@ -893,6 +893,16 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
   dipendenze Google preesistenti),97Node PASS.2regressioni con plan_release e manifest reali: drift sito
   ammesso per attivazione, drift backend rifiutato. Nessun firebase.json/backendtopologia modificato.
 - Dispatch finale review_staging_triggers_current: gpt-6.1-sol high, contesto nuovo, definizione funzionale
-  versionata prima del dispatch; solo letture e test locali, nessun cloud. Stato da avviare sul commit integrato.
+  versionata prima del dispatch; solo letture e test locali, nessun cloud. Stato concluso; esito nel seguito.
 - FileADC operatore non indicato nell'ambiente; nessun file corrispondente trovato nello scratch locale.
   Richiesto solo percorso all'owner tramite domanda asincrona, senza credenziali/token. Dryrun cloud non eseguito.
+
+- Review indipendente review_staging_triggers_current conclusa su ba0248c, accettata: nessunP1/P2/P3;
+  191Python e28Node indipendenti PASS. Solo candidato trigger; email-tests job ancora da implementare.
+- Owner ha indicato mcp-backend/functions: trovati accountservizio, incompatibili col confine OAuth
+  personale del tool. ADC personale standard esistente authorized_user,0600, quota su produzione;
+  preparata copia privata0600 nello scratch escluso da git con sola quota staging. Originale intatto,
+  identita/scopi/permessi invariati; CLI deve verificare email OAuth operatore. Nessun grant o cloudwrite.
+- Preparazione WS3 in sola lettura: nessun canale Monitoring trovato in produzione.129record admin200
+  restituiti nel campione24h (limite2000); mescola versioni prima/dopo release, non baseline di una sola versione.
+  P50/p95 aggregati NON usati per attribuire benefici al nuovo codice. Campione locale .local/admin-authenticated-baseline-20261201.json.
