@@ -940,3 +940,7 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
   Google dipendenze preesistenti. RED/GREEN su simulazione readonly, SDKboundary, LRO, approvazione target,
   ordine ensure/grant, ruoli automatici, parziali, drift IAM e propagazione. Nessun cloud dal subagent.
   Da sottoporre a follow-up indipendente prima di nuovo preflight reale. Nessuna attivazione autorizzata.
+
+- Follow-up finale review_staging_triggers_current su23e0675:195Python/33Node indipendenti PASS,
+  nessunP1/P2/P3; preparazione codice accettata. Reale completamento dryrun/IAM/inizializzazioni/attivazione
+  restano non provati e non autorizzati. Primo blocco non chiuso; job email-tests ancora assente.
