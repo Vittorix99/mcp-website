@@ -1,7 +1,8 @@
 # Staging completo di trigger Firestore
 
-Stato: piano approvato. Passi 1 e 2 implementati il 30/11/2026 nella PR `feat/staging-triggers-pipeline` (da unire solo
-subito dopo la creazione dei trigger). Nessuna modifica cloud eseguita: il passo 3 attende l'approvazione dell'owner.
+Stato al 01/12/2026: passi 1-3 completati (8 trigger attivi, PR #74). Prova manuale delle 3 email riuscita (6 trigger su 8
+esercitati, dati di prova eliminati). Interruttore e job `email-tests` implementati nel codice, **non attivi**: mancano
+identita dedicata, destinatario di prova ed etichetta (sotto), soggetti ad approvazione dell'owner.
 
 ## Obiettivo
 
@@ -118,6 +119,39 @@ con CI verde. Poi prova a secco, approvazione, `create --apply` dal commit della
 - Permessi: identita dedicata a questo job, solo progetto di staging, per scrivere ed eliminare i dati di prova e
   l'account Auth. I permessi Firestore non si limitano a singole raccolte: valgono sull'intero database di staging.
   E una modifica cloud da approvare insieme al passo 3.
+
+### Implementazione (01/12/2026)
+
+`scripts/ci/email_switch.py` (acceso o spento), `scripts/staging/email_tests.py` (prova e pulizia), job `email-switch` ed
+`email-tests` in `release.yml`, job `email-tests` in `deploy-environment.yml`. Differenze rispetto al testo sopra:
+
+- `email_tests` e una scelta `off | run | window`, non una casella, per coprire anche la sola finestra.
+- Il job sta nel workflow riutilizzabile perche il provider WIF di staging ammette solo quel `job_workflow_ref`.
+- Il destinatario e in Firestore (`staging_controls/email_test`), non in una variabile: i log delle run sono pubblici.
+- Esiti letti da Firestore (invii registrati dai trigger, ricalcolo statistiche); log Cloud e casella non letti.
+- Rilascio rapido o di emergenza: test saltati (staging non aggiornato). Etichette illeggibili: il job fallisce e la
+  produzione non viene richiesta; avviare una nuova run manuale (non "Re-run jobs": il secondo tentativo non e
+  utilizzabile per il rollback).
+- L'etichetta vale per ogni PR unita dopo l'ultimo rilascio di produzione riuscito: una run in attesa annullata da un
+  merge successivo, o una prova fallita, non fanno perdere la richiesta. Il lancio manuale segue solo la scelta.
+- Pulizia: prima le eliminazioni (l'evento per primo), poi l'attesa delle statistiche; i segnali di annullamento sono
+  ignorati durante la pulizia, ma il runner termina il processo dopo pochi secondi: possono restare `analytics_event` e
+  i job statistiche della prova.
+
+### Prerequisiti cloud (da approvare, nessuno creato)
+
+| Cosa | Dettaglio |
+|---|---|
+| Account di servizio | `email-tests@mcp-website-dev-39539.iam.gserviceaccount.com` |
+| Federazione | `roles/iam.workloadIdentityUser` solo su questo account, stesso principalSet del repository usato da `github-deploy`; provider invariato |
+| Firestore | `roles/datastore.user` con condizione sul solo database `(default)`: vale su tutto il database di staging |
+| Auth | ruolo personalizzato con `firebaseauth.users.get` e `firebaseauth.users.delete` |
+| Storage | ruolo personalizzato con `storage.objects.delete` sul bucket, condizione sul prefisso `tickets/TEST EMAIL ` |
+| GitHub | variabile `EMAIL_TEST_SERVICE_ACCOUNT` nell'Environment staging; etichetta `test-email` |
+| Destinatario | una volta: `.venv/bin/python scripts/staging/email_tests.py set-recipient` (indirizzo da tastiera, gia autorizzato) |
+
+La federazione ammette l'intero workflow riutilizzabile: l'identita separata limita cosa fa il job, non isola gli account
+fra loro. Il primo run reale e la prova che i permessi elencati bastano.
 
 ## Limite alle email (richiesto dal proprietario: poche email, per non consumare la quota MailerSend)
 

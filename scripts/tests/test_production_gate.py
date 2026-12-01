@@ -92,7 +92,7 @@ def test_the_workflow_asks_for_production_unless_the_gate_says_false():
     jobs = yaml.safe_load((ROOT / '.github/workflows/release.yml').read_text())['jobs']
     check = jobs['production-gate']
     assert 'environment' not in check and check['permissions'] == {'contents': 'read', 'actions': 'read'}
-    assert check['needs'] == ['gate', 'route', 'staging'] and check['outputs'] == {'needed': '${{ steps.gate.outputs.needed }}'}
+    assert check['needs'] == ['gate', 'route', 'staging', 'email-switch', 'email-tests'] and check['outputs'] == {'needed': '${{ steps.gate.outputs.needed }}'}
     assert jobs['production']['needs'] == ['gate', 'route', 'staging', 'production-gate']
     # Full normal/direct/failure behavior is evaluated in test_release_workflow_routing.py.
     for guard in ["!cancelled()", "vars.ENABLE_PRODUCTION_DEPLOY == 'true'",

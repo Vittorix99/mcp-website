@@ -122,6 +122,20 @@ ogni trigger possa invocare il suo servizio.
 Produzione conserva la discovery completa e il selettore dell'intera codebase, con i propri gate (invariata).
 I trigger si creano una volta sola con lo strumento dell'owner descritto sotto; gli scheduler restano esclusi.
 
+### Test email di staging (opzionali, spenti per impostazione predefinita)
+
+- Rilascio da merge: partono se una PR unita dopo l'ultimo rilascio di produzione riuscito ha l'etichetta
+  `test-email`, messa su richiesta dell'owner. La richiesta resta valida finche la produzione non viene rilasciata
+  (quindi ogni merge successivo ripete la prova, 3 email); si annulla togliendo l'etichetta o con un lancio manuale.
+- Dopo un fallimento non usare "Re-run jobs" (il secondo tentativo non e utilizzabile per il rollback): avviare una
+  nuova run manuale e scegliere `email_tests`.
+- Lancio manuale (`operation=deploy`): `email_tests=run` esegue la prova; `window` apre solo la finestra email.
+- Il job gira dopo lo staging (anche senza nulla da rilasciare), mai in produzione. Richiesto e non riuscito: la
+  produzione non viene richiesta. Spento: non blocca. Rilasci rapidi e di emergenza non lo eseguono.
+- La prova invia 3 email (limite 10 al giorno), richiude la finestra ed elimina cio che ha creato; non legge la casella.
+- Prima dell'uso servono identita, permessi e destinatario descritti nel piano
+  `docs/superpowers/plans/2026-11-29-staging-triggers.md`.
+
 ### Attivazione dei trigger su staging (una tantum, owner)
 
 Pipeline con trigger (PR `feat/staging-triggers-pipeline`) e trigger creati devono arrivare insieme: tra la creazione e

@@ -27,6 +27,11 @@ on:
         type: choice
         options: [staging, production]
         default: staging
+      email_tests:
+        description: Staging email tests after a deploy; window only opens the mail window for manual checks
+        type: choice
+        options: ['off', run, window]
+        default: 'off'
       snapshot_run_id:
         description: Trusted main release run containing the rollback snapshot
         type: string
@@ -128,13 +133,61 @@ jobs:
       environment: staging
       operation: deploy
 
+  # Whether this release must prove the staging emails: manual choice, or the `test-email` label on any pull request
+  # merged since the last successful production release.
+  email-switch:
+    needs: [gate, route]
+    if: >-
+      !cancelled() && needs.gate.result == 'success' && needs.route.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      mode: ${{ steps.switch.outputs.mode }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: switch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_OPERATION: ${{ inputs.operation }}
+          EMAIL_TESTS_INPUT: ${{ inputs.email_tests }}
+          ROUTE_MODE: ${{ needs.route.outputs.mode }}
+        run: python3 scripts/ci/email_switch.py
+
+  # Opt-in, staging only, after a successful staging release (or when there is nothing to release).
+  email-tests:
+    needs: [gate, route, staging, email-switch]
+    if: >-
+      !cancelled() && needs.gate.result == 'success' && needs.route.result == 'success' &&
+      needs.email-switch.result == 'success' && needs.email-switch.outputs.mode != 'off' &&
+      vars.ENABLE_STAGING_DEPLOY == 'true' &&
+      ((needs.route.outputs.mode == 'normal' && needs.staging.result == 'success') ||
+       (needs.route.outputs.mode == 'none' && needs.staging.result == 'skipped'))
+    uses: ./.github/workflows/deploy-environment.yml
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    with:
+      environment: staging
+      operation: ${{ needs.email-switch.outputs.mode == 'window' && 'email-window' || 'email-tests' }}
+
   # Asks for the production approval only when there may be something to release. Runs outside the protected
   # environment (public health, git, run history); if it fails or is unsure, production is requested as before.
   production-gate:
-    needs: [gate, route, staging]
+    needs: [gate, route, staging, email-switch, email-tests]
+    # A requested email test must have passed; switched off, it blocks nothing.
     if: >-
       !cancelled() && needs.gate.result == 'success' && needs.route.result == 'success' &&
-      vars.ENABLE_PRODUCTION_DEPLOY == 'true' &&
+      vars.ENABLE_PRODUCTION_DEPLOY == 'true' && needs.email-switch.result == 'success' &&
+      (needs.email-switch.outputs.mode == 'off' || needs.email-tests.result == 'success') &&
       ((needs.route.outputs.mode == 'normal' && needs.staging.result == 'success') ||
        ((needs.route.outputs.mode == 'fast' || needs.route.outputs.mode == 'emergency') && needs.staging.result == 'skipped'))
     runs-on: ubuntu-latest
