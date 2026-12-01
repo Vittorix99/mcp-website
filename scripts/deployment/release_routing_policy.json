@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "fast": [
+    {"path": "mcp-website/app/globals.css"},
+    {"prefix": "mcp-website/app/style/", "suffixes": [".css"]},
+    {"prefix": "mcp-website/public/", "suffixes": [".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".ico", ".woff", ".woff2"]},
+    {"prefix": "mcp-website/public/content/", "suffixes": [".txt", ".md"]}
+  ]
+}

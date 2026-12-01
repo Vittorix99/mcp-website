@@ -7,7 +7,7 @@ from google.api_core.exceptions import AlreadyExists
 from errors.service_errors import ConflictError
 
 from google.cloud import firestore
-from google.cloud.firestore_v1 import FieldFilter
+from google.cloud.firestore_v1 import FieldFilter, Or
 
 from config.firebase_config import db
 from models import EventPurchase, Purchase, PurchaseTypes
@@ -142,6 +142,17 @@ class PurchaseRepository:
         )
         for snap in snaps:
             yield self._model_from_snapshot(snap)
+
+    def list_models_by_event(self, event_id: str) -> Iterable[Purchase]:
+        snaps = self.collection.where(filter=Or([
+            FieldFilter("ref_id", "==", event_id),
+            FieldFilter("event_id", "==", event_id),
+        ])).stream()
+        for snap in snaps:
+            model = self._model_from_snapshot(snap)
+            # Legacy event_id is used only when ref_id is absent, as in the admin UI.
+            if (model.ref_id or getattr(model, "event_id", None)) == event_id:
+                yield model
 
     def update_status(self, purchase_id: str, status: str) -> None:
         self.collection.document(purchase_id).update({"status": status})

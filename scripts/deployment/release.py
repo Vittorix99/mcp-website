@@ -95,6 +95,42 @@ def component_trees(sha):
     return backend, site
 
 
+def validate_emergency_request(env):
+    owner = REPOSITORY.split('/')[0].lower()
+    reason = env.get('RELEASE_EMERGENCY_REASON', '').strip()
+    require(env.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and
+        (env.get('RELEASE_OPERATION') or 'deploy') == 'deploy' and
+        env.get('GITHUB_ACTOR', '').lower() == owner and
+        env.get('GITHUB_TRIGGERING_ACTOR', '').lower() == owner and
+        0 < len(reason) <= 300 and not any(ord(char) < 32 or ord(char) == 127 for char in reason),
+        'explicit owner emergency deploy with a one-line reason')
+
+
+def validate_release_route(manifest, env):
+    mode = env.get('RELEASE_ROUTE_MODE', 'normal')
+    require(mode in {'normal', 'fast', 'emergency'}, 'release route mode')
+    if mode == 'emergency':
+        require(manifest['environment'] == 'production', 'emergency production route')
+        validate_emergency_request(env)
+    if mode != 'fast':
+        return
+    require(manifest['environment'] == 'production', 'fast production route')
+    for component, field, key, pattern in [
+        ('backend', 'tree', 'FAST_RELEASE_BACKEND_TREE', SHA),
+        ('backend', 'digest', 'FAST_RELEASE_BACKEND_DIGEST', DIGEST),
+        ('site', 'digest', 'FAST_RELEASE_SITE_DIGEST', DIGEST),
+    ]:
+        proof = env.get(key, '')
+        require(bool(re.fullmatch(pattern, proof)) and manifest['components'][component][field] == proof,
+            'fast release source and configuration match the verified production baseline')
+
+
+def validate_fast_scope(manifest, env, changed):
+    if env.get('RELEASE_ROUTE_MODE') == 'fast':
+        require(manifest['environment'] == 'production' and changed.get('backend') is False,
+            'fast release cannot deploy backend or rotated secrets; use a normal manual deploy')
+
+
 def prepare(environment, env):
     require(environment in {'staging', 'production'}, 'environment')
     require(env.get('GITHUB_REPOSITORY') == REPOSITORY and
@@ -103,7 +139,9 @@ def prepare(environment, env):
     require(env.get('GITHUB_WORKFLOW_REF') == f'{REPOSITORY}/{WORKFLOW}@refs/heads/main', 'workflow identity')
     require(env.get('GITHUB_EVENT_NAME') in {'push', 'workflow_dispatch'}, 'trusted event')
     sha = env.get('GITHUB_SHA', '')
-    return public_configuration(environment, env, sha)
+    manifest = public_configuration(environment, env, sha)
+    validate_release_route(manifest, env)
+    return manifest
 
 
 def public_configuration(environment, env, sha, trees=None):
@@ -875,6 +913,7 @@ def main():
         changed = plan_release(manifest, read_live(manifest))
         if not changed['backend'] and stale_secret_versions(manifest):
             changed['backend'] = True
+        validate_fast_scope(manifest, os.environ, changed)
         # The stale-secret scan is the slow part: do it once. Snapshot and deploy read this scope.
         scratch = ROOT / '.local/release'
         scratch.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -917,6 +956,7 @@ def main():
         return
     if args.operation == 'snapshot':
         scope = read_scope(manifest)
+        validate_fast_scope(manifest, os.environ, scope)
         require_within_scope(plan_release(manifest, read_live(manifest)), scope)
         previous = snapshot_release(manifest, env, scope)
         (ROOT / '.local/release/snapshot.json').write_text(json.dumps(previous, sort_keys=True) + '\n')
@@ -929,6 +969,7 @@ def main():
     require(saved == manifest, 'configuration changed since preparation')
     # Fail closed: without a readable live identity there is no basis to skip or deploy anything.
     scope = {component: component in snapshot_scope(previous) for component in COMPONENTS}
+    validate_fast_scope(manifest, os.environ, scope)
     require_within_scope(plan_release(manifest, read_live(manifest)), scope)
     # The snapshot covers exactly these components, so the release deploys exactly these (stale secrets included).
     changed = scope

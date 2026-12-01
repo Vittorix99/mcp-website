@@ -31,3 +31,36 @@ pagamento). Il guadagno in cloud non e ancora misurato.
 Base staging 29/11, 12 funzioni: 11,8-14,8 s a freddo.
 
 Esclusi da questo blocco: CPU e concorrenza, raggruppamento delle funzioni, istanze minime, letture del database.
+
+
+## Blocco admin — 01/12/2026
+
+Approvato in chat: ottimizzare eventi, dettaglio evento e soci, aggiungere regressioni,
+integrare con #80 e con le correzioni #79 gia su main, poi un unico rilascio normale fino a produzione.
+
+- Riutilizzare il benchmark sintetico WS3 (4000 soci, 50 eventi) come base; confrontare letture,
+  aggregazioni e payload dopo le modifiche. I tempi locali non sono latenza di produzione.
+- Conteggi partecipanti esatti tramite aggregazione, senza scaricare tutte le registrazioni.
+- Dettaglio evento: acquisti filtrati dal backend con compatibilita ref_id/event_id, soci per anno.
+- Importare solo le dipendenze necessarie ai GET admin, preservando gli export dei pacchetti.
+- Test RED/GREEN dei casi modificati, suite unit/config, API su emulatore, review finale Sol high.
+- Candidate unico nella #80; CI e staging prima della produzione; sostituire il vecchio run #79
+  in attesa soltanto quando il candidato e pronto. Le regole rapide non si applicano a questo backend.
+- Configurazione cloud, CPU, concorrenza, istanze minime e trigger invariati. Al deploy verificare
+  SSR a 512 Mi e misurare prime richieste e richieste calde senza attribuire al cloud i tempi locali.
+
+
+### Evidenza del blocco admin
+
+- 1510 unit backend,405 tooling,529 API emulatore,91 Node PASS; build PASS, lint0errori/53warning
+  preesistenti. Test RED/GREEN dei filtri, conteggi, import e compatibilita dei codici sconto legacy.
+- Benchmark sul medesimo corpus WS3: lista eventi21801->50documenti letti+50aggregazioni (50eventi),
+  dettaglio4001->1documento+1aggregazione, acquisti nel dettaglio7061->1700documenti e4,17->0,99MB,
+  soci per anno4000->3200documenti. Aggregazioni contate separatamente: non sono letture fatturate zero.
+- Import locali freschi: eventi0,288->0,236s, acquisti0,314->0,223s; SDK estranei assenti anche nel primo
+  GET autenticato. Nessuna promessa di equivalenza tra questi tempi e cold start cloud.
+- Review Sol high: corretto un P2 prima del merge. La pagina codice sconto mantiene elenco acquisti
+  completo per non perdere righe legacy legate al codice senza ref evento coerente; dettaglio evento
+  puo usare il filtro server equivalente al precedente filtro client.
+- Risultati locali in `.local/staging/admin-benchmark-before-20261201.json` e `admin-benchmark.json`;
+  log verifiche `.local/admin-*-20261201.log`. CI e staging del candidato integrato restano gate separati.

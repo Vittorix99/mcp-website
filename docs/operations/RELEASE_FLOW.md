@@ -1,11 +1,56 @@
-# Flusso di rilascio: staging → produzione
+# Flusso di rilascio
 
 Stato: 29/11/2026. Il [rilascio incrementale](../superpowers/specs/2026-11-22-incremental-release-design.md)
 (identità per componente, passo `plan`, deploy solo dei componenti cambiati) è attivo: staging parte a ogni merge su `main`,
 produzione segue dopo staging e richiede l'approvazione di una persona. Dettagli e rischi aperti in
 [Pipeline di produzione attiva](#pipeline-di-produzione-attiva-29112026).
 
-## Schema
+## Policy approvata per le modalità di rilascio (30/11/2026)
+
+Regole approvate dall'owner; implementazione sul ramo `feat/deterministic-release-routing`, revisionata e integrata con il blocco prestazioni admin nella #80. Il primo rollout segue il percorso normale. Nessun percorso nuovo è attivo finché la PR non viene unita.
+La pipeline attiva e la PR #79 mantengono staging → approvazione → produzione.
+
+| Condizione | Percorso |
+|---|---|
+| Solo documentazione o test, senza cambiamenti effettivamente distribuibili | Nessun deploy |
+| Tutte le modifiche riguardano immagini, font, CSS o contenuti statici inclusi in una allowlist versionata | Rapido |
+| Backend, logica frontend, dipendenze, configurazione, workflow, cancellazioni/rinomine, modifiche miste o casi non riconosciuti | Normale |
+| Richiesta esplicita dell'owner riferita a uno specifico rilascio | Emergenza |
+
+- Il confronto comprende tutte le modifiche rispetto alla produzione attuale, incluse quelle non ancora pubblicate; non solo il diff dell'ultima PR.
+- Rapido ammesso solo se ogni modifica supera l'allowlist e nessuna condizione del percorso normale si applica. Una modifica di una riga ai pagamenti resta normale.
+- Ogni caso dubbio o classificazione non verificabile segue il percorso normale, mantenendo tutti i blocchi dei controlli esistenti. Nessuna scelta rapida in assenza di prove.
+- Normale: CI/emulatori → staging → approvazione produzione → produzione.
+- Rapido ed emergenza saltano staging, conservando CI sul codice da pubblicare, review, approvazione produzione, snapshot, rollback e controlli dopo il deploy.
+- Emergenza attivata solo dall'owner per quel rilascio; mai dedotta da titoli, etichette, urgenza percepita o dimensione del diff.
+
+### Piano di implementazione approvato
+
+- Classificatore `scripts/deployment/release_routing.py` e allowlist JSON versionata: usa il manifest dell'ultima run produzione riuscita, verifica la corrispondenza con entrambe le identità live e confronta l'intero intervallo git. Una provenienza incerta produce `normal`. Rinomine, cancellazioni, symlink e cambi di modalità dei file non sono rapidi.
+- No-deploy limitato ai file non distribuiti: documentazione e `scripts/tests/`. I test sotto le sorgenti backend/sito restano normali finché fanno parte delle identità/pacchetti attuali. L'allowlist rapida iniziale copre CSS espliciti, immagini raster e font pubblici; esclude codice, SVG/HTML e configurazioni.
+- `.github/workflows/release.yml`: dopo il gate CI instrada `none`, `normal`, `fast`; `emergency` è richiedibile solo con dispatch deploy dell'owner, SHA fissato dalla run e motivazione. Gli avvii manuali ordinari restano normali per applicare anche cambi di configurazione fuori git.
+- Riutilizza `deploy-environment.yml`; la produzione richiede sempre il suo environment protetto. Il percorso rapido verifica i digest della configurazione contro il manifest di riferimento prima dell'autenticazione cloud e rifiuta un piano che includa backend o rotazione segreti. Nessun nuovo grant o ambiente cloud.
+- Test RED/GREEN del classificatore, dei guard rapidi e della matrice di esecuzione del workflow: gate fallito/annullato, staging saltato intenzionalmente o fallito, modifiche pregresse nascoste, configurazione cambiata, owner/emergenza e input non validi. Una review Sol high finale del blocco, poi PR inizialmente separata dalla #79. Il 01/12 l'owner ha approvato il candidato integrato #80 (routing e prestazioni admin) e un unico rilascio normale con le correzioni #79 gia su main.
+
+### Uso dei percorsi
+
+- Su push di `main`, `route` sceglie automaticamente `none`, `normal` o `fast` dopo il gate CI. Non ci sono input, titoli o etichette che possano forzare `fast`.
+- La baseline è il manifest `release-manifest-production` dell'ultima run con job produzione non saltato. Devono coincidere repository, workflow, SHA, tentativo unico riuscito, identità git, digest e stato live di entrambi i componenti. Artefatto mancante/scaduto, ultima produzione fallita, drift o letture incomplete portano a `normal`.
+- L'allowlist in `scripts/deployment/release_routing_policy.json` copre `app/globals.css`, CSS sotto `app/style/`, raster/font sotto `public/` e testo `.txt`/`.md` sotto `public/content/`. Documentazione mescolata a modifiche distribuibili segue `normal`.
+- I test sotto `mcp-backend/functions/tests/` e `mcp-website/tests/` restano `normal`: partecipano alle identità/pacchetti attuali. I soli test non distribuiti sotto `scripts/tests/` possono produrre `none`.
+- I dispatch ordinari (`release_mode=auto`) restano `normal`, per consentire cambi di configurazione o segreti fuori git. Verify e rollback conservano i controlli precedenti.
+- Il percorso rapido verifica i digest pubblici e il backend rispetto alla baseline prima dell'autenticazione cloud. Se il piano include backend o rotazione segreti si ferma prima di snapshot/deploy; ripartire con un dispatch normale. Anche snapshot e deploy riconfermano lo scope rapido.
+- Primo rilascio dell'implementazione: `normal`, perché modifica workflow e codice di deployment. Non usare questa PR per cambiare il percorso della #79.
+
+Emergenza solo su richiesta esplicita dell'owner per quel rilascio: `workflow_dispatch`, `operation=deploy`, `release_mode=emergency` e motivazione su una riga (1–300 caratteri). Actor e triggering actor devono essere l'owner; la run fissa e registra lo SHA. Richieste non valide fermano il workflow; non diventano automaticamente rapide o normali. CI e approvazione dell'environment produzione restano obbligatorie.
+
+```bash
+gh workflow run release.yml --ref main -f operation=deploy -f release_mode=emergency -f emergency_reason='Motivazione della correzione urgente'
+```
+
+L'instradamento non attribuisce nuovi ruoli cloud e non modifica branch protection, snapshot, rollback o controlli finali. La verifica di rollout rimane separata dall'implementazione: al prossimo deploy sito va controllata anche la conservazione dei 512 MiB SSR già configurati fuori git.
+
+## Schema del percorso normale
 
 ```
 SVILUPPO
@@ -180,7 +225,7 @@ cancella solo i documenti elencati (`--apply --confirm-id`); infine rimborso a m
 - Rilascio `46441097157` riuscito; 13/13 controlli pubblici, 142 funzioni ACTIVE, SSR 512 MiB, tre Scheduler abilitati. Nessun errore/5xx o rifiuto 401/403/429 dei trigger nelle finestre log controllate.
 - Evento temporaneo `ONLY_MEMBERS`, un posto, prezzo aggiornato a 0,20 EUR su richiesta owner. Ordine e cattura PayPal COMPLETED, totale reale **0,20 EUR**: la tessera e inclusa nel prezzo, non si sommano 10 EUR al checkout.
 - Verificati acquisto, partecipante, tessera 2026, ID/URL Wallet e UID Auth collegato; due email ricevute nella casella di prova, logo corretto, biglietto PDF allegato (54.258 byte). Lettura diretta Firebase Auth negata dai permessi dell'operatore: esistenza corrente da controllare dall'owner.
-- **Difetto rilevato, correzione preparata nella PR #79 (non ancora distribuita):** consenso promozionale deselezionato e `participants.newsletterConsent=false`, ma nuova tessera con `newsletter_consent=true`. `create_memberships_for_targets` non passa il consenso a `Membership`, che mantiene il default true. Regressione aggiunta su richiesta owner nel commit locale `7e0e50f` (`test/checkout-newsletter-consent`): consenso accettato, rifiutato e omesso. Verifica collegata: 101 PASS, 2 FAIL attesi sui casi rifiutato/omesso. Correzione locale successiva: il nuovo socio riceve il consenso del checkout. Prima del fix: 101 PASS e 2 FAIL; dopo: 103 PASS e suite unit completa 1487 PASS (warning HarfBuzz preesistente). Blocco finale PR #79: consenso, location con deadline/retry SDK corretti, PDF soci e rimozione helper chiavi. Review indipendente approvata senza rilievi residui, 1495 unit PASS sul candidato completo; CI e nuovo rilascio ancora da completare. PR #74 separata, corretta e approvata tecnicamente ma ancora soggetta ai prerequisiti di attivazione staging.
+- **Difetto rilevato, correzione preparata nella PR #79 (non ancora distribuita):** consenso promozionale deselezionato e `participants.newsletterConsent=false`, ma nuova tessera con `newsletter_consent=true`. `create_memberships_for_targets` non passa il consenso a `Membership`, che mantiene il default true. Regressione aggiunta su richiesta owner nel commit locale `7e0e50f` (`test/checkout-newsletter-consent`): consenso accettato, rifiutato e omesso. Verifica collegata: 101 PASS, 2 FAIL attesi sui casi rifiutato/omesso. Correzione locale successiva: il nuovo socio riceve il consenso del checkout. Prima del fix: 101 PASS e 2 FAIL; dopo: 103 PASS e suite unit completa 1487 PASS (warning HarfBuzz preesistente). Blocco finale PR #79: consenso, location con deadline/retry SDK corretti, PDF soci e rimozione helper chiavi. Review indipendente approvata senza rilievi residui, 1495 unit PASS sul candidato completo; CI verde e merge `fd2fd33d`; Release main `46483942467` avviato sul percorso normale, senza approvazione produzione. PR #74 separata, corretta e approvata tecnicamente ma ancora soggetta ai prerequisiti di attivazione staging.
 - Pulizia: prova a secco e cancellazione dei soli sette documenti dell'evento; attesa dei trigger di cancellazione e rimozione dei due job analytics completati e dello snapshot `exists=false` da essi rigenerato. Backup privato con indirizzi mascherati. PDF di prova eliminato dallo Storage; copia allegata conservata nella casella di prova. Nessuna modifica applicativa, merge o deploy.
 - Residui owner: eliminare il socio fittizio Mario Prova dall'admin (invalidazione Wallet), verificare/eliminare il relativo account Firebase Auth, rimborsare 0,20 EUR da PayPal. Questi tre passi non risultano eseguiti.
 

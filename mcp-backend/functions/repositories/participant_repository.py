@@ -266,7 +266,8 @@ class ParticipantRepository:
 
     def count(self, event_id: str) -> int:
         try:
-            return sum(1 for _ in self._collection(event_id).stream())
+            results = self._collection(event_id).count().get()
+            return results[0][0].value if results else 0
         except Exception:
             return 0
 

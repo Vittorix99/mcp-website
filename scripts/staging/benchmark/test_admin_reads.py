@@ -89,17 +89,32 @@ def test_admin_get_endpoints_on_the_full_corpus(tmp_path, monkeypatch, capsys):
 
     for module_name, name, dtos in endpoints:
         query = parameters(importlib.import_module(module_name), name, dtos, sample)
-        for _ in range(2):  # the second call is the warm one that is reported
-            capsys.readouterr()
-            response = client.get(f"/{name}", query_string=query)
-            lines = [line for line in capsys.readouterr().out.splitlines() if '"http_request_completed"' in line]
-        record = json.loads(lines[-1])
-        rows.append(dict(endpoint=name, status=response.status_code, query=sorted(query),
-                         reads=record["firestore_reads"], aggregations=record["firestore_aggregations"],
-                         writes=record["firestore_writes"], ms=record["duration_ms"], bytes=len(response.data)))
+        # Preserve the historical unfiltered purchase baseline, then measure the event-detail scope.
+        variants = [(name, {} if name == "get_all_purchases" else query)]
+        if name == "get_all_purchases":
+            variants.append((name + ":event", {"event_id": busiest}))
+        if name == "get_memberships":
+            variants.append((name + ":all", {}))
+        for case, query in variants:
+            for _ in range(2):  # the second call is the warm one that is reported
+                capsys.readouterr()
+                response = client.get(f"/{name}", query_string=query)
+                lines = [line for line in capsys.readouterr().out.splitlines() if '\"http_request_completed\"' in line]
+            if name == "admin_get_all_events":
+                payload = response.get_json()
+                assert response.status_code == 200 and len(payload) == manifest["events"]
+                assert {row["id"]: row["participantsCount"] for row in payload} == {
+                    row["id"]: per_event[row["id"]] for row in payload}
+            if name == "admin_get_event_by_id":
+                assert response.status_code == 200
+                assert response.get_json()["event"]["participantsCount"] == per_event[busiest]
+            record = json.loads(lines[-1])
+            rows.append(dict(endpoint=case, status=response.status_code, query=sorted(query),
+                             reads=record["firestore_reads"], aggregations=record["firestore_aggregations"],
+                             writes=record["firestore_writes"], ms=record["duration_ms"], bytes=len(response.data)))
 
     rows.sort(key=lambda row: (-row["reads"], -row["ms"]))
     REPORT.parent.mkdir(parents=True, exist_ok=True)
     REPORT.write_text(json.dumps(dict(members=manifest["members"], events=manifest["events"],
                                       documents=len(records), endpoints=rows), indent=1) + "\n")
-    assert len(rows) == len(endpoints) and any(row["status"] == 200 for row in rows)
+    assert len(rows) == len(endpoints) + 2 and any(row["status"] == 200 for row in rows)

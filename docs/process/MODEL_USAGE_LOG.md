@@ -774,3 +774,69 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
 - Review finale: accettato e corretto 1 ulteriore P2 nel contratto SDK MailerSend. I rifiuti 429/503 diventavano eccezioni con response, e Retry(total=0) poteva sollevare MaxRetryError prima di conservarla. Commit `6691d31`: solo nel percorso bounded, `raise_on_status=false` e status/payload dalle eccezioni con `response is not None`; timeout senza risposta resta incerto. RED/GREEN provato con SDK reale, Session.request stub e HTTPAdapter reale su fixture loopback; 5 nuovi casi PASS. Nessun nuovo incarico/modello: correzione dello stesso task.
 - Candidato applicativo finale `f8b5d641`: coordinatore `scripts/test-unit.sh` 1495 PASS (1 warning HarfBuzz); revisore indipendente 28 test location/consenso/mail PASS e render PDF reale una pagina A4. PR #74: revisore 160 Python + 28 Node PASS. Prima esecuzione del reviewer con Node di sistema ha fallito il guard Node22; riesecuzione con Node22.23.4 passata. Risultati accettati dal coordinatore; nessun rilievo residuo.
 - Pubblicazione: PR cumulativa #79 aperta draft sul primo candidato per avviare CI; aggiornata col delta finale e resa pronta dopo review. PR #74 aggiornata a `4995a79`, senza merge né attivazione trigger. Il repository richiede `verify` e non ha auto-merge abilitato: nessun bypass o modifica delle impostazioni. Il nuovo Release main potrà iniziare solo dopo CI verde e merge; produzione resta al gate esplicito. CI pendente non dichiarata passata.
+
+
+## 30/11/2026 — instradamento deterministico dei rilasci
+
+- Owner ha approvato normale/rapido/emergenza, selezione automatica deterministica e sola richiesta esplicita per l'emergenza, quindi ha autorizzato implementazione in PR separata dalla #79. Piano conciso nella sezione policy di RELEASE_FLOW.md; nessun nuovo documento duplicato.
+- Dispatch `release_routing_classifier`: `gpt-6.1-sol`, reasoning high, contesto nuovo, ownership dei soli nuovi classificatore/allowlist/test. Il tool ha risposto con limite d'uso dell'host prima di produrre file. Worktree verificato pulito; nessun risultato accettato e nessun modello alternativo selezionato.
+- Implementazione proseguita dal coordinatore nel modello attivo dell'host, senza dichiarare cambi di modello. Classificatore basato su ultima produzione verificata e intero diff; no-deploy fuori pacchetti, allowlist statica, no rename/delete/symlink/mode changes, mode emergency solo owner/manual/deploy con motivo. Guard rapido sui digest prima dell'autenticazione e scope senza backend/rotazioni, riconfermato in check/snapshot/deploy.
+- RED/GREEN: 10 blocchi rapidi mancanti riprodotti prima del fix; matrice workflow prima 23 FAIL/14 PASS poi 37 PASS; 3 ulteriori casi di provenienza/versioni boolean false-positive riprodotti e corretti. Nuovo modulo inizialmente assente (52 errori di setup), poi regressioni passate. Verifica finale: tooling 405 PASS, configurazione Node22 87 PASS, unit backend del ramo main base 1484 PASS (1 warning HarfBuzz preesistente). Nessun provider reale richiamato.
+- Review indipendente ancora da eseguire: Sol 6.1 non disponibile per quota. Nessuna auto-approvazione, merge, deploy, attivazione emergenza o modifica IAM. PR da mantenere draft finché review e CI non sono completate.
+- Conteggio: 1 tentativo Sol di implementazione fallito, 0 incarichi delegati completati, 0 Luna. Token/costi non disponibili dalla telemetria dell'host.
+
+- Chiusura del blocco precedente: #79 ha ottenuto verify SUCCESS sullo SHA `f01cf4f`; merge normale autorizzato eseguito in `fd2fd33d`, avviando Release main `46483942467`. Nessuna approvazione produzione eseguita. Integrato main nel ramo routing, conservando entrambi i registri nel solo conflitto di documentazione; nuova automazione ancora non attiva.
+- Prova di sola lettura del nuovo baseline reader: manifest autentico della run produzione `46441097157`, SHA `10d8e04f`, corrispondente alle due identità live; nessuna mutazione cloud. Dopo integrazione main: tooling 405 PASS, unit 1495 PASS (1 warning HarfBuzz preesistente); Node config 87 PASS riutilizzabili perché main non ha modificato sito/tooling Node. Diff feature senza errori whitespace e scanner segreti 0 rilievi.
+
+
+## 01/12/2026 — ripresa review indipendente del routing
+
+- Verifica coordinatore: PR #80 head `bd9222e`, CI verify SUCCESS (run `46484526294`), ancora draft. Rilascio #79 `46483942467`: staging e production-gate SUCCESS, produzione waiting; nessuna approvazione produzione data. Health produzione backend/sito `ok`, backend ancora quello della precedente produzione.
+- Dispatch `release_routing_final_review`: `gpt-6.1-sol`, reasoning high, contesto nuovo, review finale in sola lettura/test offline di `fd2fd33d..bd9222e`. Nuovo tentativo nel giorno successivo al limite di quota, senza scegliere modelli alternativi; perimetro e ownership dei soli test/letture comunicati, nessun cloud o mutazione applicativa autorizzati al reviewer. Stato: concluso e accettato dal coordinatore. Review indipendente di `bd9222e` rispetto a `fd2fd33`: nessun P1/P2/P3; 270 test focalizzati PASS e diff check pulito. Nessuna modifica applicativa o cloud eseguita dal reviewer. Il controllo SSR a 512 Mi resta da eseguire al prossimo deploy del sito.
+- Conteggio di questo seguito: 1 incarico Sol di review concluso e accettato, 0 Luna. Token/costi non disponibili dalla telemetria dell'host.
+
+
+## 01/12/2026 — prestazioni admin, candidato integrato
+
+- Blocco approvato owner: eventi/dettaglio/soci, regressioni, poi unico workflow normale con #79 e #80.
+- Dispatch `admin_events_performance`: `gpt-6.1-sol`, high, contesto nuovo; conteggi eventi/repository e test,
+  preservando dati e semantica. In corso; nessuna modifica cloud o configurazione autorizzata al task.
+- Dispatch `admin_startup_diagnosis`: `gpt-6.1-sol`, high, contesto nuovo; prima diagnosi import isolati,
+  poi ownership circoscritta a package __init__ e test subprocess per lazy export compatibili. In corso.
+- Dispatch `admin_scoped_frontend`: `gpt-6-luna`, medium, contesto nuovo; chiamate frontend filtrate per
+  evento/anno e regressioni URL, comportamento specificato, nessuna mutazione di pagamenti. In corso.
+- Coordinatore: filtro acquisti lato backend e compatibilita legacy, prove su emulatore e integrazione.
+- Conteggio iniziale: 2 incarichi Sol, 1 Luna. Token/costi non disponibili dalla telemetria host.
+
+- Luna: ricevuto e accettato dal coordinatore il diff frontend; RED URL senza filtro riprodotto,
+  GREEN 3 test Node22 e contratti126ref/130export validi. Test URL eseguono servizi reali con trasporto
+  sostituito; componenti JSX compilati, effetti React non eseguiti nel test. Prova end-to-end del filtro
+  lato API tramite Firestore emulato nel blocco coordinatore.
+- Sol eventi: ricevuto il conteggio nativo, review coordinatore accettata come candidato;8 RED e33 GREEN
+  dichiarati dal task, prova emulatore ancora da integrare. Fallback errore->0 preesistente conservato;
+  chiamanti limitati a list/detail admin, nessun uso in capacita/pagamenti.
+- Sol import: ricevuti due package lazy exports e regressioni subprocess; review coordinatore accettata
+  come candidato.4 nuovi test GREEN; il run concorrente del task ha intercettato3 test acquisti ancora RED
+  prima dell'implementazione root, da rivalidare nel blocco integrato.
+
+- Dispatch finale `admin_integrated_final_review`: `gpt-6.1-sol`, high, contesto nuovo, review read-only
+  di `bd9222e..5f59198` e integrazione con routing gia revisionato.61 Python e3 Node indipendenti PASS.
+  Un P2 accettato: pagina codice sconto filtrata per evento avrebbe escluso acquisti legacy collegati
+  al codice senza ref evento coerente; ripristinata sola chiamata getAllPurchases() di quel chiamante.
+  Coordinatore ha riprodotto RED eseguendo loader/filtro reali della pagina (righe legacy/conflicting
+  scomparse), poi GREEN4 test. Nessun altro P1/P2/P3; follow-up della stessa review per confermare il fix.
+- Verifica integrata coordinatore:1510unit,405tooling(Node22),529API emulatore,91Node PASS;
+  build deterministica PASS, lint0errori/53warning preesistenti. Primo tooling conNode25:1FAIL discovery,
+  riavviato conNode22 previsto e405PASS. Scanner diff0. Configurazione e contratti126ref/130export validi.
+- Benchmark53.749documenti/4000soci/50eventi PASS: lista eventi21801->50documenti+50aggregazioni,
+  dettaglio4001->1documento+1aggregazione; acquisti evento7061->1700documenti e4167407->989289byte;
+  soci elenco4000->3200documenti applicando anno. Tempi locali non equivalgono a latenza cloud o costi.
+- Conteggio finale blocco:3 incarichi Sol (2 implementazione/diagnosi,1review),1Luna; task counts soltanto,
+  token/costi non disponibili. Nessuna produzione ancora modificata da questo blocco.
+
+- Follow-up stesso reviewer: `f998878` P2 risolto,4 Node indipendenti PASS, benchmark assertions e diff
+  controllati, nessun P1/P2/P3 residuo. Verdetto accettato dal coordinatore; nessun ulteriore incarico.
+
+- Benchmark finale con assert espliciti sui conteggi di tutti i50eventi e sul dettaglio piu popolato:
+  PASS,100s; esito accettato. Scanner su tutti i file versionati e diff:0rilievi. Candidato pronto per CI;
+  produzione ancora alla versione precedente e workflow79 fermo al gate.

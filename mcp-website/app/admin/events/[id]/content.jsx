@@ -335,7 +335,7 @@ export default function EventContent({ id: eventId }) {
   const loadCurrentYearMemberships = useCallback(async () => {
     setMembershipsLoading(true)
     try {
-      const res = await getMemberships()
+      const res = await getMemberships(currentMembershipYear)
       if (!Array.isArray(res) || res?.error) {
         setCurrentYearMemberships([])
         return
@@ -373,7 +373,7 @@ export default function EventContent({ id: eventId }) {
       if (!eventId) return
       const [codesRes, purchasesRes] = await Promise.all([
         listDiscountCodes(eventId),
-        getAllPurchases(),
+        getAllPurchases(eventId),
       ])
       if (!isMounted) return
       setDiscountCodes(Array.isArray(codesRes) ? codesRes : [])

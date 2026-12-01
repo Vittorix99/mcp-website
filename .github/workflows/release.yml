@@ -9,6 +9,15 @@ on:
         type: choice
         options: [deploy, rollback, verify]
         default: deploy
+      release_mode:
+        description: Auto follows the policy; emergency requires the owner and a reason
+        type: choice
+        options: [auto, emergency]
+        default: auto
+      emergency_reason:
+        description: Brief reason for the owner-requested emergency deployment
+        type: string
+        required: false
       verify_environment:
         description: Environment for the read-only verify operation
         type: choice
@@ -72,12 +81,43 @@ jobs:
     steps:
       - run: echo "CI gate passed (suite reused for the identical tree - ${{ needs.evidence.outputs.reuse }})"
 
-  staging:
+  route:
     needs: gate
+    if: >-
+      !cancelled() && needs.gate.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      mode: ${{ steps.route.outputs.mode }}
+      reason: ${{ steps.route.outputs.reason }}
+      baseline_sha: ${{ steps.route.outputs.baseline_sha }}
+      fast_backend_tree: ${{ steps.route.outputs.fast_backend_tree }}
+      fast_backend_digest: ${{ steps.route.outputs.fast_backend_digest }}
+      fast_site_digest: ${{ steps.route.outputs.fast_site_digest }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: route
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_OPERATION: ${{ inputs.operation }}
+          RELEASE_MODE_REQUEST: ${{ inputs.release_mode }}
+          RELEASE_EMERGENCY_REASON: ${{ inputs.emergency_reason }}
+        run: python3 scripts/deployment/release_routing.py
+
+  staging:
+    needs: [gate, route]
     # `verify` is skipped when the suite is reused, and GitHub skips every job downstream of a skipped job unless
     # the condition says otherwise: require the gate result explicitly instead.
     if: >-
-      !cancelled() && needs.gate.result == 'success' && vars.ENABLE_STAGING_DEPLOY == 'true' &&
+      !cancelled() && needs.gate.result == 'success' && needs.route.result == 'success' &&
+      needs.route.outputs.mode == 'normal' && vars.ENABLE_STAGING_DEPLOY == 'true' &&
       (github.event_name == 'push' || inputs.operation == 'deploy')
     uses: ./.github/workflows/deploy-environment.yml
     permissions:
@@ -91,9 +131,12 @@ jobs:
   # Asks for the production approval only when there may be something to release. Runs outside the protected
   # environment (public health, git, run history); if it fails or is unsure, production is requested as before.
   production-gate:
-    needs: staging
+    needs: [gate, route, staging]
     if: >-
-      !cancelled() && vars.ENABLE_PRODUCTION_DEPLOY == 'true' && needs.staging.result == 'success'
+      !cancelled() && needs.gate.result == 'success' && needs.route.result == 'success' &&
+      vars.ENABLE_PRODUCTION_DEPLOY == 'true' &&
+      ((needs.route.outputs.mode == 'normal' && needs.staging.result == 'success') ||
+       ((needs.route.outputs.mode == 'fast' || needs.route.outputs.mode == 'emergency') && needs.staging.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -113,10 +156,13 @@ jobs:
         run: python3 scripts/deployment/production_gate.py
 
   production:
-    needs: [staging, production-gate]
+    needs: [gate, route, staging, production-gate]
     if: >-
-      !cancelled() && vars.ENABLE_PRODUCTION_DEPLOY == 'true' && needs.staging.result == 'success' &&
-      needs.production-gate.outputs.needed != 'false'
+      !cancelled() && needs.gate.result == 'success' && needs.route.result == 'success' &&
+      needs.production-gate.result == 'success' && vars.ENABLE_PRODUCTION_DEPLOY == 'true' &&
+      needs.production-gate.outputs.needed != 'false' &&
+      ((needs.route.outputs.mode == 'normal' && needs.staging.result == 'success') ||
+       ((needs.route.outputs.mode == 'fast' || needs.route.outputs.mode == 'emergency') && needs.staging.result == 'skipped'))
     uses: ./.github/workflows/deploy-environment.yml
     permissions:
       contents: read
@@ -125,13 +171,18 @@ jobs:
     with:
       environment: production
       operation: deploy
+      release_mode: ${{ needs.route.outputs.mode }}
+      emergency_reason: ${{ inputs.emergency_reason }}
+      fast_backend_tree: ${{ needs.route.outputs.fast_backend_tree }}
+      fast_backend_digest: ${{ needs.route.outputs.fast_backend_digest }}
+      fast_site_digest: ${{ needs.route.outputs.fast_site_digest }}
 
   # Read-only proof of federated cloud access (staging by default, production when selected). Manual, needs no deploy flag,
   # and never snapshots, deploys or changes traffic or data.
   verify-access:
-    needs: gate
+    needs: [gate, route]
     if: >-
-      !cancelled() && needs.gate.result == 'success' &&
+      !cancelled() && needs.gate.result == 'success' && needs.route.result == 'success' &&
       github.event_name == 'workflow_dispatch' && inputs.operation == 'verify'
     uses: ./.github/workflows/deploy-environment.yml
     permissions:
@@ -143,9 +194,9 @@ jobs:
       operation: verify
 
   rollback:
-    needs: gate
+    needs: [gate, route]
     if: >-
-      !cancelled() && needs.gate.result == 'success' &&
+      !cancelled() && needs.gate.result == 'success' && needs.route.result == 'success' &&
       github.event_name == 'workflow_dispatch' && inputs.operation == 'rollback' &&
       ((inputs.rollback_environment == 'staging' && vars.ENABLE_STAGING_DEPLOY == 'true') ||
       (inputs.rollback_environment == 'production' && vars.ENABLE_PRODUCTION_DEPLOY == 'true'))

@@ -3,8 +3,11 @@
 import { safeFetch } from "@/lib/fetch";
 import { endpoints } from "@/config/endpoints";
 
-export async function getAllPurchases() {
-  return safeFetch(endpoints.admin.getAllPurchases, "GET");
+export async function getAllPurchases(eventId) {
+  const url = eventId
+    ? `${endpoints.admin.getAllPurchases}?event_id=${encodeURIComponent(eventId)}`
+    : endpoints.admin.getAllPurchases;
+  return safeFetch(url, "GET");
 }
 
 export async function getPurchase() {

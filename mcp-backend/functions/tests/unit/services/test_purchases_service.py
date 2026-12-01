@@ -126,3 +126,19 @@ def test_delete_purchase_happy_path():
     response = service.delete("pur-1")
     assert response.to_payload() == {"message": "Purchase deleted", "id": "pur-1"}
     assert service.purchase_repository.deleted == ["pur-1"]
+
+
+def test_event_purchase_list_does_not_read_other_events():
+    from models import EventPurchase
+
+    service = _make_service()
+    model = EventPurchase(id="event-purchase", ref_id="event-1", event_id="event-1",
+                          payer_name="Mario", payer_surname="Rossi")
+    def forbidden_full_scan():
+        raise AssertionError("Scoped listing must not scan all purchases")
+    service.purchase_repository.stream_models = forbidden_full_scan
+    service.purchase_repository.list_models_by_event = lambda event_id: [model] if event_id == "event-1" else []
+
+    payload = service.get_all(event_id="event-1")
+    assert [row.to_payload()["id"] for row in payload] == ["event-purchase"]
+    assert service.get_all(event_id="empty-event") == []

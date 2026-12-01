@@ -263,6 +263,9 @@ class PurchaseRepositoryProtocol(Protocol):
     def list_models_by_ref_id(self, event_id: str) -> Iterable[Purchase]:
         ...
 
+    def list_models_by_event(self, event_id: str) -> Iterable[Purchase]:
+        ...
+
     def delete(self, purchase_id: str) -> bool:
         ...
 
