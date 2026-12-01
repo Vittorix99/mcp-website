@@ -100,6 +100,14 @@ def test_admin_get_endpoints_on_the_full_corpus(tmp_path, monkeypatch, capsys):
                 capsys.readouterr()
                 response = client.get(f"/{name}", query_string=query)
                 lines = [line for line in capsys.readouterr().out.splitlines() if '\"http_request_completed\"' in line]
+            if name == "admin_get_all_events":
+                payload = response.get_json()
+                assert response.status_code == 200 and len(payload) == manifest["events"]
+                assert {row["id"]: row["participantsCount"] for row in payload} == {
+                    row["id"]: per_event[row["id"]] for row in payload}
+            if name == "admin_get_event_by_id":
+                assert response.status_code == 200
+                assert response.get_json()["event"]["participantsCount"] == per_event[busiest]
             record = json.loads(lines[-1])
             rows.append(dict(endpoint=case, status=response.status_code, query=sorted(query),
                              reads=record["firestore_reads"], aggregations=record["firestore_aggregations"],

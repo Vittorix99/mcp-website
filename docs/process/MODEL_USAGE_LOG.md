@@ -818,3 +818,18 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
 - Sol import: ricevuti due package lazy exports e regressioni subprocess; review coordinatore accettata
   come candidato.4 nuovi test GREEN; il run concorrente del task ha intercettato3 test acquisti ancora RED
   prima dell'implementazione root, da rivalidare nel blocco integrato.
+
+- Dispatch finale `admin_integrated_final_review`: `gpt-6.1-sol`, high, contesto nuovo, review read-only
+  di `bd9222e..5f59198` e integrazione con routing gia revisionato.61 Python e3 Node indipendenti PASS.
+  Un P2 accettato: pagina codice sconto filtrata per evento avrebbe escluso acquisti legacy collegati
+  al codice senza ref evento coerente; ripristinata sola chiamata getAllPurchases() di quel chiamante.
+  Coordinatore ha riprodotto RED eseguendo loader/filtro reali della pagina (righe legacy/conflicting
+  scomparse), poi GREEN4 test. Nessun altro P1/P2/P3; follow-up della stessa review per confermare il fix.
+- Verifica integrata coordinatore:1510unit,405tooling(Node22),529API emulatore,91Node PASS;
+  build deterministica PASS, lint0errori/53warning preesistenti. Primo tooling conNode25:1FAIL discovery,
+  riavviato conNode22 previsto e405PASS. Scanner diff0. Configurazione e contratti126ref/130export validi.
+- Benchmark53.749documenti/4000soci/50eventi PASS: lista eventi21801->50documenti+50aggregazioni,
+  dettaglio4001->1documento+1aggregazione; acquisti evento7061->1700documenti e4167407->989289byte;
+  soci elenco4000->3200documenti applicando anno. Tempi locali non equivalgono a latenza cloud o costi.
+- Conteggio finale blocco:3 incarichi Sol (2 implementazione/diagnosi,1review),1Luna; task counts soltanto,
+  token/costi non disponibili. Nessuna produzione ancora modificata da questo blocco.

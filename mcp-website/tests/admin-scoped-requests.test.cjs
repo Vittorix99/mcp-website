@@ -82,3 +82,48 @@ test("admin event and discount detail callers compile as JSX", async () => {
     }), relativePath)
   }
 })
+
+test("discount detail keeps matching-code purchases with missing or conflicting event links", async () => {
+  // Execute the page's actual loader/filter callbacks without mounting unrelated UI components.
+  const vm = require("node:vm")
+  const acorn = require("acorn")
+  await swc.loadBindings()
+  const filename = path.join(root, "app/admin/discount-codes/[id]/page.jsx")
+  const code = swc.transformSync(fs.readFileSync(filename, "utf8"), {
+    filename,
+    jsc: { target: "es2022", parser: { syntax: "ecmascript", jsx: true },
+      transform: { react: { runtime: "automatic" } } },
+    module: { type: "commonjs" },
+  }).code
+  const declarations = {}
+  function visit(node) {
+    if (!node || typeof node !== "object") return
+    if (node.type === "VariableDeclarator" && ["loadAll", "filteredPurchases"].includes(node.id?.name)) {
+      declarations[node.id.name] = node.init
+    }
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) value.forEach(visit)
+      else if (value && typeof value === "object") visit(value)
+    }
+  }
+  visit(acorn.parse(code, { ecmaVersion: "latest" }))
+  const rows = [
+    { id: "legacy", discount_code_id: "code-1" },
+    { id: "conflicting", discountCodeId: "code-1", ref_id: "other-event" },
+    { id: "different-code", discount_code_id: "code-2", ref_id: "event-1" },
+  ]
+  const noOp = () => {}
+  const sandbox = { discountCodeId: "code-1", purchases: [],
+    setLoading: noOp, setCode: noOp, setMaxUses: noOp, setIsActive: noOp, setParticipants: noOp,
+    _discountCodes: { getDiscountCode: async () => ({ eventId: "event-1" }) },
+    _purchases: { getAllPurchases: async eventId => eventId ? rows.filter(row => row.ref_id === eventId) : rows },
+    _participants: { getParticipantsByEvent: async () => [] },
+    _sonner: { toast: { error: noOp } },
+  }
+  sandbox.setPurchases = value => { sandbox.purchases = value }
+  const context = vm.createContext(sandbox)
+  const callback = node => vm.runInContext(`(${code.slice(node.start, node.end)})`, context)
+  await callback(declarations.loadAll)()
+  const filtered = callback(declarations.filteredPurchases.arguments[0])()
+  assert.deepEqual(Array.from(filtered, row => row.id), ["legacy", "conflicting"])
+})

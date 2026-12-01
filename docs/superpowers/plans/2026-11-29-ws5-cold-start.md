@@ -48,3 +48,19 @@ integrare con #80 e con le correzioni #79 gia su main, poi un unico rilascio nor
   in attesa soltanto quando il candidato e pronto. Le regole rapide non si applicano a questo backend.
 - Configurazione cloud, CPU, concorrenza, istanze minime e trigger invariati. Al deploy verificare
   SSR a 512 Mi e misurare prime richieste e richieste calde senza attribuire al cloud i tempi locali.
+
+
+### Evidenza del blocco admin
+
+- 1510 unit backend,405 tooling,529 API emulatore,91 Node PASS; build PASS, lint0errori/53warning
+  preesistenti. Test RED/GREEN dei filtri, conteggi, import e compatibilita dei codici sconto legacy.
+- Benchmark sul medesimo corpus WS3: lista eventi21801->50documenti letti+50aggregazioni (50eventi),
+  dettaglio4001->1documento+1aggregazione, acquisti nel dettaglio7061->1700documenti e4,17->0,99MB,
+  soci per anno4000->3200documenti. Aggregazioni contate separatamente: non sono letture fatturate zero.
+- Import locali freschi: eventi0,288->0,236s, acquisti0,314->0,223s; SDK estranei assenti anche nel primo
+  GET autenticato. Nessuna promessa di equivalenza tra questi tempi e cold start cloud.
+- Review Sol high: corretto un P2 prima del merge. La pagina codice sconto mantiene elenco acquisti
+  completo per non perdere righe legacy legate al codice senza ref evento coerente; dettaglio evento
+  puo usare il filtro server equivalente al precedente filtro client.
+- Risultati locali in `.local/staging/admin-benchmark-before-20261201.json` e `admin-benchmark.json`;
+  log verifiche `.local/admin-*-20261201.log`. CI e staging del candidato integrato restano gate separati.
