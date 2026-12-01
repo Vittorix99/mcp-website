@@ -18,6 +18,7 @@ REPOSITORY = 'Vittorix99/mcp-website'
 REPOSITORY_ID = 899139661
 WORKFLOW = '.github/workflows/release.yml'
 REGION = 'us-central1'
+SSR_MEMORY = '512MiB'
 SHA = r'[0-9a-f]{40}'
 DIGEST = r'[0-9a-f]{64}'
 NAME = r'[a-z][a-z0-9-]{0,62}'
@@ -199,7 +200,7 @@ def public_configuration(environment, env, sha, trees=None):
     # an unrelated commit must not change a component's identity.
     backend_digest = digest(backend=backend, build_account=identities['BUILD_SERVICE_ACCOUNT'])
     site_digest = digest(frontend=frontend, web_runtime=identities['WEB_RUNTIME_SERVICE_ACCOUNT'],
-        build_account=identities['BUILD_SERVICE_ACCOUNT'])
+        build_account=identities['BUILD_SERVICE_ACCOUNT'], ssr_memory=SSR_MEMORY)
     backend.update(MCP_BACKEND_TREE=backend_tree, MCP_CONFIG_DIGEST=backend_digest)
     # The commit stays in the site stamps as provenance only; identity is tree + digest.
     frontend.update(NEXT_PUBLIC_RELEASE_SHA=sha, NEXT_PUBLIC_SITE_TREE=site_tree,
@@ -737,6 +738,7 @@ def write_configuration(manifest):
     config = json.loads((ROOT / 'firebase.json').read_text())
     config['hosting']['site'] = manifest['project']
     config['hosting']['frameworksBackend']['serviceAccount'] = manifest['identities']['WEB_RUNTIME_SERVICE_ACCOUNT']
+    config['hosting']['frameworksBackend']['memory'] = SSR_MEMORY
     (ROOT / 'firebase.release.generated.json').write_text(json.dumps(config) + '\n')
     target = ROOT / 'mcp-backend/functions/venv'
     if target.exists() or target.is_symlink():
@@ -767,6 +769,45 @@ def verify_function_releases(manifest, *, cloud=None):
             backend = manifest['components']['backend']
             require(stamps.get('MCP_BACKEND_TREE') == backend['tree'] and
                 stamps.get('MCP_CONFIG_DIGEST') == backend['digest'], 'all active backend revisions must match release')
+
+
+
+def verify_site_memory(manifest, *, cloud=None):
+    """Check serving SSR revisions, including Hosting's current tag and releases that skip Hosting."""
+    cloud = cloud or gcloud
+    managed = [item for item in cloud_functions(manifest, cloud=cloud)
+        if item.get('labels', {}).get('firebase-functions-codebase') == 'firebase-frameworks-' + manifest['project']]
+    require(managed, 'deployed SSR inventory')
+    services = {item.get('serviceConfig', {}).get('service', '').rsplit('/', 1)[-1] for item in managed}
+    require(all(re.fullmatch(NAME, service) for service in services), 'managed SSR service')
+    current = hosting(manifest, '/channels/live', cloud=cloud).get('release', {})
+    require(current.get('type') in {'DEPLOY', 'ROLLBACK'}, 'current SSR Hosting release')
+    version = current.get('version', {})
+    require(re.fullmatch('sites/' + re.escape(manifest['project']) + r'/versions/[a-zA-Z0-9-]+',
+        version.get('name', '')), 'current SSR Hosting version')
+    rewrites = [row['run'] for row in version.get('config', {}).get('rewrites', []) if 'run' in row]
+    require(rewrites and {row.get('serviceId') for row in rewrites} == services and
+        all(row.get('region', REGION) == REGION and (not row.get('tag') or re.fullmatch(NAME, row['tag'])) for row in rewrites),
+        'current SSR Hosting rewrites')
+    for service in sorted(services):
+        data = json.loads(cloud(manifest, 'run', 'services', 'describe', service, '--region', REGION,
+            '--format=json(status.traffic)'))
+        traffic = data.get('status', {}).get('traffic', [])
+        require(any(row.get('percent', 0) for row in traffic), 'active SSR revision')
+        tags = {row['tag'] for row in rewrites if row['serviceId'] == service and row.get('tag')}
+        require(all(sum(row.get('tag') == tag for row in traffic) == 1 for tag in tags),
+            'current SSR Hosting tag resolved')
+        # Hosting serves its tag even at zero percent; historical tags are valid rollback targets.
+        revisions = {row.get('revisionName', '') for row in traffic if row.get('percent', 0) or row.get('tag') in tags}
+        for revision in sorted(revisions):
+            require(re.fullmatch(re.escape(service) + r'-[a-z0-9-]+', revision), 'active SSR revision name')
+            data = json.loads(cloud(manifest, 'run', 'revisions', 'describe', revision, '--region', REGION,
+                '--format=json'))
+            require(data.get('metadata', {}).get('name') == revision, 'active immutable SSR revision')
+            containers = data.get('spec', {}).get('containers', [])
+            require(len(containers) == 1 and
+                containers[0].get('resources', {}).get('limits', {}).get('memory') == SSR_MEMORY.removesuffix('B'),
+                'all active SSR memory limits must match release')
 
 
 def verify_trigger_invokers(manifest, *, cloud=None):
@@ -831,6 +872,7 @@ def execute_release(manifest, env, changed):
         serve_latest_revisions(manifest, targets)
     verify_function_releases(manifest)
     verify_trigger_invokers(manifest)
+    verify_site_memory(manifest)
     smoke(manifest, site_sha=manifest['sha'] if changed['site'] else None)
     return targets
 

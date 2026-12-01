@@ -64,3 +64,12 @@ integrare con #80 e con le correzioni #79 gia su main, poi un unico rilascio nor
   puo usare il filtro server equivalente al precedente filtro client.
 - Risultati locali in `.local/staging/admin-benchmark-before-20261201.json` e `admin-benchmark.json`;
   log verifiche `.local/admin-*-20261201.log`. CI e staging del candidato integrato restano gate separati.
+
+
+### Prima misura staging del candidato integrato (01/12)
+
+Sonda non autenticata401, nessun handler/lettura: admin_get_all_events5,07s prima/0,25s seconda;
+get_all_purchases5,39/0,20s; get_memberships5,99/0,21s. Prima chiamata non certificata cold senza correlare
+log avvio; nessuna prova di beneficio sugli handler autenticati in cloud. L'attesa iniziale rimane.
+Log `.local/admin-staging-probe-20261201.log`. Produzione non promossa: SSR staging256Mi rilevata,
+fixconfig512/digest/verifica nel ramo `fix/preserve-ssr-memory`, review indipendente171test senza rilievi.

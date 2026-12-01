@@ -840,3 +840,27 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
 - Benchmark finale con assert espliciti sui conteggi di tutti i50eventi e sul dettaglio piu popolato:
   PASS,100s; esito accettato. Scanner su tutti i file versionati e diff:0rilievi. Candidato pronto per CI;
   produzione ancora alla versione precedente e workflow79 fermo al gate.
+
+
+## 01/12/2026 — controllo rollout SSR
+
+- CI finale80 `46610482905` SUCCESS; merge `f0561b1`, release `46614973125` staging SUCCESS,
+  produzione WAITING (non approvata). Vecchio run79 `46483942467` annullato mentre fermo al gate,
+  previa spiegazione owner: nessuna produzione aggiornata da quel run.
+- Controllo manuale rileva SSR staging256Mi/CPU1 ACTIVE (update2026-12-01T09:51:02Z), attesi512Mi
+  precedentemente configurati fuorigit. I postcheck automatici non controllavano memoria: produzione
+  non promossa. Nuovo ramo `fix/preserve-ssr-memory` da mainf0561b1.
+- Dispatch `preserve_ssr_memory`: `gpt-6.1-sol`, high, contesto nuovo; fix circoscritto configurazione
+  generata/digest/verifica SSR e testRED/GREEN. Nessun firebase.json/topologia/IAM/cloud/deploy
+  autorizzato al task. Stato in corso, root mantiene gate produzione fermo. Token/costi non disponibili.
+
+- Implementazione `53c5fa6` ricevuta e accettata: SSR512MiB nella sola configgenerata, inclusa nel digest
+  sito per forzare ridistribuzione; verifica memoria su percenttraffic e tagdella versioneHostinglive.
+  RED/GREEN dei casi memoria/digest/tag,171testrelease PASS;423tooling e91Node PASS, configcanonico valido.
+- Dispatch indipendente `review_ssr_memory`: `gpt-6.1-sol`, high, contesto nuovo, review read-only
+  `f0561b1..53c5fa6`.171test indipendenti PASS, nessun P1/P2/P3; verdetto staging accettato dal coordinatore.
+- Limite: accesso effettivo OIDC a Hosting /channels/live e memoria distribuita da provare nel prossimo
+  staging. Ruoli documentati compatibili, nessun grant aggiunto. SDKunsafePins salta quel read sui deploy
+  live: i precedenti deploy riusciti NON provano l'accesso. Lettura rootREST conidentita gcloud preesistente
+  ha risposto403, senza tentare principal alternativi. Nessun dato/credenziale esposto.
+- Totale seguito SSR:2 incarichiSol (implementazione e review),0Luna. Token/costi non disponibili.

@@ -48,7 +48,7 @@ Emergenza solo su richiesta esplicita dell'owner per quel rilascio: `workflow_di
 gh workflow run release.yml --ref main -f operation=deploy -f release_mode=emergency -f emergency_reason='Motivazione della correzione urgente'
 ```
 
-L'instradamento non attribuisce nuovi ruoli cloud e non modifica branch protection, snapshot, rollback o controlli finali. La verifica di rollout rimane separata dall'implementazione: al prossimo deploy sito va controllata anche la conservazione dei 512 MiB SSR già configurati fuori git.
+L'instradamento non attribuisce nuovi ruoli cloud e non modifica branch protection, snapshot, rollback o controlli finali. Il controllo del 01/12 ha rilevato che il deploy di staging ripristinava SSR a 256 MiB: produzione e rimasta a 512 MiB e il run 46614973125 non e stato promosso. La correzione sul ramo `fix/preserve-ssr-memory` imposta 512MiB nella sola configurazione generata, include la memoria nel digest sito e controlla le revisioni attive e il tag Hosting del canale live. Il prossimo staging deve provare accesso OIDC al canale live e memoria effettiva prima della produzione; i ruoli non vengono modificati.
 
 ## Schema del percorso normale
 
