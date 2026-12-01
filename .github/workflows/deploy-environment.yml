@@ -34,10 +34,61 @@ permissions:
   id-token: write
 
 jobs:
+  # Staging only, opt-in. It lives here because the federation provider trusts only this reusable workflow.
+  # It uses its own identity, writes synthetic documents and removes them; it never deploys.
+  email-tests:
+    if: >-
+      github.repository == 'Vittorix99/mcp-website' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      inputs.environment == 'staging' &&
+      (inputs.operation == 'email-tests' || inputs.operation == 'email-window')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+      - name: Native runtime libraries
+        run: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 libgl1 libglib2.0-0
+      - name: Install locked dependencies
+        run: scripts/bootstrap-dev.sh
+      - name: Require the dedicated email test identity
+        env:
+          EMAIL_TEST_SERVICE_ACCOUNT: ${{ vars.EMAIL_TEST_SERVICE_ACCOUNT }}
+          DEPLOY_SERVICE_ACCOUNT: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$EMAIL_TEST_SERVICE_ACCOUNT" ] || [ "$EMAIL_TEST_SERVICE_ACCOUNT" = "$DEPLOY_SERVICE_ACCOUNT" ]; then
+            echo "Staging variable EMAIL_TEST_SERVICE_ACCOUNT must name the dedicated email test identity" >&2
+            exit 1
+          fi
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.EMAIL_TEST_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Staging email tests (or mail window only)
+        env:
+          EMAIL_ACTION: ${{ inputs.operation == 'email-window' && 'window' || 'run' }}
+        # exec: a cancellation signal must reach the script itself, so that it can clean up.
+        run: exec .venv/bin/python scripts/staging/email_tests.py "$EMAIL_ACTION"
+
   release:
     if: >-
       github.repository == 'Vittorix99/mcp-website' && github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      inputs.operation != 'email-tests' && inputs.operation != 'email-window'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     environment: ${{ inputs.environment }}

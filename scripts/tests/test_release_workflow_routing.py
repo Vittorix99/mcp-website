@@ -15,11 +15,12 @@ def workflow():
 
 def runs(job, *, mode='normal', gate='success', route='success', staging='success',
          production_gate='success', needed='true', cancelled=False, staging_enabled='true',
-         production_enabled='true', event='push', operation='deploy'):
+         production_enabled='true', event='push', operation='deploy', email='off', tests='skipped', switch='success'):
     context = {
         'needs.gate.result': gate, 'needs.route.result': route, 'needs.route.outputs.mode': mode,
         'needs.staging.result': staging, 'needs.production-gate.result': production_gate,
         'needs.production-gate.outputs.needed': needed,
+        'needs.email-switch.result': switch, 'needs.email-switch.outputs.mode': email, 'needs.email-tests.result': tests,
         'vars.ENABLE_STAGING_DEPLOY': staging_enabled, 'vars.ENABLE_PRODUCTION_DEPLOY': production_enabled,
         'github.event_name': event, 'inputs.operation': operation,
     }
@@ -146,3 +147,56 @@ def test_production_reuses_the_approval_snapshot_and_rollback_boundary_with_fast
         index for index, step in enumerate(protected['steps']) if 'google-github-actions/auth@' in step.get('uses', ''))
     assert names.index('Preserve rollback snapshot before deployment') < names.index(
         'Deploy or restore immutable revisions and verify release')
+
+
+def test_switched_off_email_tests_neither_run_nor_block_production():
+    assert not runs('email-tests')
+    assert runs('production-gate')
+
+
+@pytest.mark.parametrize('email', ['run', 'window'])
+def test_requested_email_tests_must_pass_before_production_is_requested(email):
+    assert runs('email-tests', email=email)
+    assert runs('production-gate', email=email, tests='success')
+    for status in ['failure', 'cancelled', 'skipped']:
+        assert not runs('production-gate', email=email, tests=status)
+
+
+@pytest.mark.parametrize('status', ['failure', 'cancelled', 'skipped'])
+def test_an_undetermined_email_switch_never_requests_production(status):
+    assert not runs('email-tests', email='run', switch=status)
+    assert not runs('production-gate', switch=status)
+
+
+def test_email_tests_follow_a_successful_staging_or_an_empty_release_only():
+    assert runs('email-tests', email='run', mode='none', staging='skipped')
+    for status in ['failure', 'cancelled', 'skipped']:
+        assert not runs('email-tests', email='run', staging=status)
+    for mode in ['fast', 'emergency']:
+        assert not runs('email-tests', email='run', mode=mode, staging='skipped')
+    assert not runs('email-tests', email='run', staging_enabled='false')
+    assert not runs('email-tests', email='run', cancelled=True)
+
+
+def test_email_tests_use_their_own_identity_on_staging_only_and_never_deploy():
+    pipeline = workflow()
+    call = pipeline['jobs']['email-tests']
+    assert call['with']['environment'] == 'staging'
+    switch = pipeline['jobs']['email-switch']
+    assert switch['permissions'] == {'contents': 'read', 'actions': 'read', 'pull-requests': 'read'}
+    assert 'environment' not in switch and switch['steps'][0]['with']['fetch-depth'] == 0  # compares main history
+    choice = pipeline.get('on', pipeline.get(True))['workflow_dispatch']['inputs']['email_tests']
+    assert choice['options'] == ['off', 'run', 'window'] and choice['default'] == 'off'
+    jobs = yaml.safe_load((ROOT / '.github/workflows/deploy-environment.yml').read_text())['jobs']
+    job = jobs['email-tests']
+    assert job['environment'] == 'staging' and "inputs.environment == 'staging'" in job['if']
+    assert job['concurrency'] == {'group': 'deploy-staging', 'cancel-in-progress': False}
+    auth = [step for step in job['steps'] if 'google-github-actions/auth@' in step.get('uses', '')]
+    assert [step['with']['service_account'] for step in auth] == ['${{ vars.EMAIL_TEST_SERVICE_ACCOUNT }}']
+    # Without exec a cancellation stops at the shell and the script never cleans up.
+    assert job['steps'][-1]['run'].startswith('exec .venv/bin/python scripts/staging/email_tests.py ')
+    text = str(job)
+    assert 'release.py' not in text and 'MAIL_ALLOWED_RECIPIENTS' not in text
+    # The deploy job never runs for an email operation, so deploy credentials are never used for tests.
+    for operation in ['email-tests', 'email-window']:
+        assert f"inputs.operation != '{operation}'" in jobs['release']['if']
