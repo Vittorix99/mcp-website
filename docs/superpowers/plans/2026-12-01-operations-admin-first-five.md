@@ -76,9 +76,9 @@ Questa correzione non autorizza alcuna scrittura cloud. Fonte: [tipi di service 
 **Accettazione:** inventario datato coerente; notifiche provate al canale concordato; export con dati leggibili
 oppure dipendenza owner esplicita, senza dichiararlo completato; baseline autenticata confrontabile.
 
-**Stato 01/12 sera:** inventario riconciliato (budget escluso: API disattivata) e misura autenticata raccolta, vedi
+**Stato 01/12 sera:** inventario riconciliato, budget verificato e misura autenticata raccolta, vedi
 [catalogo risorse](../../operations/ENVIRONMENT_RESOURCE_CATALOG.md#osservabilità-e-costi-ws3) e
-[piano WS3](2026-11-03-ws3-request-observability.md). Restano canale, 7 allarmi, billing export, budget e la lacuna
+[piano WS3](2026-11-03-ws3-request-observability.md). Restano canale, 7 allarmi, billing export (console) e la lacuna
 sugli errori 409/400 del checkout.
 
 ## 3. Confini backend — prima parte WS4

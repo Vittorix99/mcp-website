@@ -87,7 +87,13 @@ transizione; il catalogo runtime non sostituisce la verifica delle risorse.
 
 ## Osservabilità e costi (WS3)
 
-**Lettura del 01/12/2026, ore 17:21 UTC (API in sola lettura, nessuna scrittura):**
+**Modifiche del 01/12/2026 sera, autorizzate dall'owner:** abilitata in produzione `billingbudgets.googleapis.com`;
+al budget `Firebase Project mcp-website-2a1ad` (25 EUR al mese, solo avvisi, destinatari predefiniti dell'account)
+aggiunta la soglia 100% sulla spesa prevista, oltre a 50/90/100% sulla spesa effettiva. Importo invariato: senza export
+non ci sono dati per ridimensionarlo, da rivedere dopo 30 giorni. Staging usa un altro account di fatturazione, budget
+15 EUR, non modificato. Billing export ancora da attivare in console.
+
+**Lettura del 01/12/2026, ore 17:21 UTC (precedente alle modifiche sopra, API in sola lettura):**
 
 | Risorsa | Produzione | Staging |
 |---|---|---|
@@ -192,11 +198,10 @@ Serve Billing Account Costs Manager (o Administrator) e BigQuery User sul proget
    dataset sopra → Save. Il dettaglio per risorsa (Detailed) è facoltativo, utile per il costo per funzione; il Pricing
    export non serve.
 3. Attendere: primi dati in alcune ore, recupero fino a 5 giorni.
-4. In Budgets & alerts controllare che il budget mensile esista ancora (le note del 18/11 riportano 15 EUR con avvisi
-   50/90/100%; non riverificato).
+4. Budget gia verificato il 01/12 (vedi sopra); i 15 EUR delle note del 18/11 sono quelli di staging.
 
-Costo atteso: dentro le quote gratuite di BigQuery (10 GiB di storage, 1 TiB di query al mese). L'export copre tutti i
-progetti dell'account. Costi mensili netti per progetto e servizio, nell'editor BigQuery:
+Costo atteso: dentro le quote gratuite di BigQuery (10 GiB di storage, 1 TiB di query al mese). L'export copre i progetti
+dell'account scelto: quello di produzione ha il solo progetto di produzione. Costi mensili netti per progetto e servizio, nell'editor BigQuery:
 
 ```sql
 SELECT invoice.month AS mese, project.id AS progetto, service.description AS servizio, currency,
