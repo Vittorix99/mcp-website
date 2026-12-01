@@ -853,3 +853,14 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
 - Dispatch `preserve_ssr_memory`: `gpt-6.1-sol`, high, contesto nuovo; fix circoscritto configurazione
   generata/digest/verifica SSR e testRED/GREEN. Nessun firebase.json/topologia/IAM/cloud/deploy
   autorizzato al task. Stato in corso, root mantiene gate produzione fermo. Token/costi non disponibili.
+
+- Implementazione `53c5fa6` ricevuta e accettata: SSR512MiB nella sola configgenerata, inclusa nel digest
+  sito per forzare ridistribuzione; verifica memoria su percenttraffic e tagdella versioneHostinglive.
+  RED/GREEN dei casi memoria/digest/tag,171testrelease PASS;423tooling e91Node PASS, configcanonico valido.
+- Dispatch indipendente `review_ssr_memory`: `gpt-6.1-sol`, high, contesto nuovo, review read-only
+  `f0561b1..53c5fa6`.171test indipendenti PASS, nessun P1/P2/P3; verdetto staging accettato dal coordinatore.
+- Limite: accesso effettivo OIDC a Hosting /channels/live e memoria distribuita da provare nel prossimo
+  staging. Ruoli documentati compatibili, nessun grant aggiunto. SDKunsafePins salta quel read sui deploy
+  live: i precedenti deploy riusciti NON provano l'accesso. Lettura rootREST conidentita gcloud preesistente
+  ha risposto403, senza tentare principal alternativi. Nessun dato/credenziale esposto.
+- Totale seguito SSR:2 incarichiSol (implementazione e review),0Luna. Token/costi non disponibili.
