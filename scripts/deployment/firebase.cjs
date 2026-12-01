@@ -135,9 +135,10 @@ function installFailureReporter(cli) {
 function releaseProfile(cli, manifest, endpoints) {
   if (manifest.environment === 'production') return {only:'functions:python_codebase',guards:{}}
   if (manifest.environment !== 'staging') throw new Error('Invalid release environment')
-  const only = require('./cli-guards.cjs').bootstrapSelectors(cli,endpoints)
-  return {only,guards:{httpUpdatesOnly:true,
-    approvedFunctions:endpoints.filter(row => row.kind === 'http').map(row => row.id)}}
+  // Staging releases the HTTP functions and the Firestore triggers, never the scheduled jobs; updates only.
+  const only = require('./cli-guards.cjs').endpointSelectors(cli,endpoints,['http','event'])
+  const ids = kind => endpoints.filter(row => row.kind === kind).map(row => row.id)
+  return {only,guards:{httpUpdatesOnly:true,approvedFunctions:[...ids('http'),...ids('event')],eventFunctions:ids('event')}}
 }
 
 function validateFederation(credential, manifest) {

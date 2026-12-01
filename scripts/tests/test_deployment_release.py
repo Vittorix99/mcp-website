@@ -260,13 +260,63 @@ def test_fast_check_refuses_a_secret_rotation_before_recording_or_validating_bac
     assert not (tmp_path / '.local/release/scope.json').exists()
 
 
-def test_real_sdk_inventory_matches_staging_http_release_profile():
+STAGING_TRIGGERS = {'on_participant_created', 'on_membership_created', 'process_send_location_job',
+    'process_analytics_rebuild_job', 'on_purchase_written', 'on_participant_written', 'on_entrance_scan_written',
+    'on_membership_written'}
+SCHEDULED_JOBS = {'rebuild_analytics_nightly', 'cleanup_stale_data', 'invalidate_memberships_new_year'}
+
+
+def test_real_sdk_inventory_matches_staging_http_and_trigger_release_profile():
     manifest = release.prepare('staging', inputs())
     names = release.expected_functions(manifest, {})
-    assert len(names) == 130
+    assert len(names) == 138
     assert 'deployment_health' in names
-    assert 'on_membership_created' not in names
-    assert 'rebuild_analytics_nightly' not in names
+    assert STAGING_TRIGGERS <= set(names)
+    assert not SCHEDULED_JOBS & set(names)
+
+
+def test_expected_inventory_is_http_and_event_on_staging_and_unchanged_complete_discovery_on_production(monkeypatch):
+    calls = []
+    rows = [dict(id='get_event', kind='http'), dict(id='on_member', kind='event'), dict(id='nightly', kind='schedule')]
+    staging, production = release.prepare('staging', inputs()), release.prepare('production', inputs('production'))
+
+    def command(args, **kwargs):
+        calls.append((args, kwargs))
+        return json.dumps(rows) if 'discover_endpoints' in args[-1] else json.dumps(['get_event', 'nightly', 'on_member'])
+    monkeypatch.setattr(release, 'command', command)
+    assert release.expected_functions(staging, {}) == ['get_event', 'on_member']
+    # Production keeps the full SDK registry (scheduled jobs included) through the same command as before.
+    assert release.expected_functions(production, {'PATH': '/synthetic'}) == ['get_event', 'nightly', 'on_member']
+    args, kwargs = calls[-1]
+    assert args[1:] == ['-c', 'import json; from firebase_functions.private.serving import get_functions; '
+        'print(json.dumps(sorted(get_functions())))']
+    assert kwargs['cwd'] == ROOT / 'mcp-backend/functions'
+    assert kwargs['env'] == {'PATH': '/synthetic', **production['backend'], 'ADMIN_PORT': '8087'}
+
+
+@pytest.mark.parametrize('live,accepted', [
+    (['deployment_health', 'on_member'], True),        # HTTP and triggers: the staging profile
+    (['deployment_health'], False),                    # triggers missing (this pipeline before the activation)
+    (['deployment_health', 'on_member', 'nightly'], False)])  # a scheduled job is never expected on staging
+def test_staging_snapshot_expects_http_and_triggers_but_no_scheduled_job(monkeypatch, live, accepted):
+    manifest = release.prepare('staging', inputs())
+    monkeypatch.setattr(release, 'read_live', lambda _: healths(manifest))
+    monkeypatch.setattr(release, 'verify_topology', lambda _: None)
+    monkeypatch.setattr(release, 'cloud_functions', lambda _: [
+        dict(name=name, labels={'firebase-functions-codebase':'python_codebase'}) for name in live])
+    monkeypatch.setattr(release, 'command', lambda *a, **k: json.dumps([dict(id='deployment_health', kind='http'),
+        dict(id='on_member', kind='event'), dict(id='nightly', kind='schedule')]))
+    checked = []
+    monkeypatch.setattr(release, 'verify_function_releases', lambda _: checked.append('revisions'))
+    monkeypatch.setattr(release, 'smoke', lambda *a, **kw: None)
+    if accepted:
+        # Past the inventory gate the snapshot goes on to the SSR target check (no SSR in this synthetic inventory).
+        with pytest.raises(ValueError, match='SSR rollback target'):
+            release.snapshot_release(manifest, {})
+    else:
+        with pytest.raises(ValueError, match='function inventory changed'):
+            release.snapshot_release(manifest, {})
+    assert checked == []
 
 
 @pytest.mark.parametrize(('key', 'value'), [

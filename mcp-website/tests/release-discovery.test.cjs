@@ -13,19 +13,22 @@ const credential = {type:'external_account', audience:'//iam.googleapis.com/' + 
   service_account_impersonation_url:'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/' + manifest.identities.DEPLOY_SERVICE_ACCOUNT + ':generateAccessToken',
   credential_source:{url:'https://example.com/oidc',headers:{Authorization:'EPHEMERAL-SENTINEL'}}}
 
-test('ordinary staging selects HTTP only while production keeps the complete codebase', () => {
+test('ordinary staging selects HTTP and triggers, never scheduled jobs, while production keeps the complete codebase', () => {
   const {createRequire} = require('node:module')
   const cli = createRequire(require.resolve('firebase-tools/package.json'))
   const {releaseProfile} = require('../../scripts/deployment/firebase.cjs')
   const endpoints = [{id:'get_event',kind:'http'},{id:'on_member',kind:'event'},{id:'cleanup',kind:'schedule'}]
   assert.deepEqual(releaseProfile(cli,manifest,endpoints), {
-    only:'functions:python_codebase:get_event',
-    guards:{httpUpdatesOnly:true,approvedFunctions:['get_event']},
+    only:'functions:python_codebase:get_event,functions:python_codebase:on_member',
+    guards:{httpUpdatesOnly:true,approvedFunctions:['get_event','on_member'],eventFunctions:['on_member']},
   })
-  assert.deepEqual(releaseProfile(cli,{environment:'production'}), {
-    only:'functions:python_codebase',guards:{},
-  })
-  assert.throws(() => releaseProfile(cli,manifest,[{id:'api',kind:'http'},{id:'api-extra',kind:'event'}]))
+  // Production is unchanged: the whole codebase, no staging guard options at all.
+  for (const production of [{environment:'production'}, {environment:'production',project:'mcp-website-2a1ad'}]) {
+    assert.deepEqual(releaseProfile(cli,production,endpoints), {only:'functions:python_codebase',guards:{}})
+  }
+  // A scheduled job whose id the selector would also match is refused (prefix collision).
+  assert.throws(() => releaseProfile(cli,manifest,[{id:'api',kind:'http'},{id:'api-extra',kind:'schedule'}]))
+  assert.throws(() => releaseProfile(cli,manifest,[{id:'cleanup',kind:'schedule'}]))
   assert.throws(() => releaseProfile(cli,manifest,[]))
   assert.throws(() => releaseProfile(cli,{environment:'unknown'},endpoints))
 })

@@ -864,3 +864,35 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
   live: i precedenti deploy riusciti NON provano l'accesso. Lettura rootREST conidentita gcloud preesistente
   ha risposto403, senza tentare principal alternativi. Nessun dato/credenziale esposto.
 - Totale seguito SSR:2 incarichiSol (implementazione e review),0Luna. Token/costi non disponibili.
+
+## 30/11/2026 — trigger Firestore su staging, passi 1-2 (Claude Code)
+
+- Opus, effort high: 1 incarico delegato, implementazione dei passi 1 e 2 del piano `2026-11-29-staging-triggers.md`
+  (pipeline staging con trigger, strumento di attivazione a secco per default, documentazione) sul branch
+  `feat/staging-triggers-pipeline`. Cloud: solo letture su staging (IAM di progetto, ruoli, inventario funzioni,
+  Eventarc, database Firestore); nessuna scrittura, nessun deploy, prova a secco reale non eseguita (richiede l'ADC
+  dell'owner).
+- Verifica locale: `scripts/tests` 312 PASS, `npm run test:config` 92 PASS, test di guard della migrazione di
+  produzione 9 PASS. CI non ancora eseguita. Review indipendente non eseguita.
+- Task delegati: 1; token e costi non disponibili.
+
+
+## 01/12/2026 — programma operativo approvato
+
+- Owner ha approvato il piano primi5blocchi e la prima parte WS4 letture soci/acquisti.
+  Piano versionato012ef24, approvazione27fdea6; produzione precedente e742de8 verificata riuscita.
+- Definizione funzionale committata prima della delega: docs/process/agents/staging-trigger-integration.md.
+- Dispatch integrate_staging_triggers: gpt-6.1-sol, high, contesto nuovo; integrare PR74 con main
+  nel ramo work/staging-triggers-current, codice/test e verifiche soltanto. Nessun cloud/IAM/attivazione
+  o push/merge main autorizzati al task. Stato in corso. Root mantiene documenti/prerequisiti/gate.
+- Integrazione locale: conflitto MODEL_USAGE_LOG risolto conservando entrambe le storie; conflitto test
+  di competenza Sol. Nessun dato di produzione modificato. Conteggio1incaricoSol,0Luna; costi/token
+  indisponibili dalla telemetria host.
+
+- integrate_staging_triggers concluso e candidato accettato dal coordinatore:443tooling PASS (2warning
+  dipendenze Google preesistenti),97Node PASS.2regressioni con plan_release e manifest reali: drift sito
+  ammesso per attivazione, drift backend rifiutato. Nessun firebase.json/backendtopologia modificato.
+- Dispatch finale review_staging_triggers_current: gpt-6.1-sol high, contesto nuovo, definizione funzionale
+  versionata prima del dispatch; solo letture e test locali, nessun cloud. Stato da avviare sul commit integrato.
+- FileADC operatore non indicato nell'ambiente; nessun file corrispondente trovato nello scratch locale.
+  Richiesto solo percorso all'owner tramite domanda asincrona, senza credenziali/token. Dryrun cloud non eseguito.

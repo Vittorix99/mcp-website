@@ -10,7 +10,7 @@ _TREE_QUERY = re.compile(r'^([0-9a-f]{40}):(.+)$')
 
 
 _RELEASE_MODULES = {'test_deployment_release', 'test_bootstrap_staging', 'test_migrate_staging',
-    'test_migrate_production'}
+    'test_migrate_production', 'test_activate_staging_triggers'}
 
 
 @pytest.fixture(autouse=True)
