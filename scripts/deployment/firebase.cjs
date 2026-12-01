@@ -100,8 +100,8 @@ function maskedMessage(error) {
   return lines.slice(0, 3).join(' | ').slice(0, 400) || undefined
 }
 
-function reportEntryFailure(error) {
-  const message = maskedMessage(error)
+function reportEntryFailure(error, {includeMessage = true} = {}) {
+  const message = includeMessage ? maskedMessage(error) : undefined
   if (message) console.error(`RELEASE_MESSAGE=${message}`)
   const details = guardDetails(error)
   if (details.guard) console.error(`RELEASE_GUARD=${details.guard}`)
@@ -122,11 +122,11 @@ function reportEntryFailure(error) {
   console.error('Guarded Firebase release failed; arbitrary diagnostics withheld')
 }
 
-function installFailureReporter(cli) {
+function installFailureReporter(cli, options = {}) {
   const client = cli('./lib/index.js')
   const original = client.errorOut
   client.errorOut = function(error) {
-    reportEntryFailure(error)
+    reportEntryFailure(error, options)
     return original.call(this,error)
   }
   return () => {client.errorOut=original}
@@ -135,9 +135,10 @@ function installFailureReporter(cli) {
 function releaseProfile(cli, manifest, endpoints) {
   if (manifest.environment === 'production') return {only:'functions:python_codebase',guards:{}}
   if (manifest.environment !== 'staging') throw new Error('Invalid release environment')
-  const only = require('./cli-guards.cjs').bootstrapSelectors(cli,endpoints)
-  return {only,guards:{httpUpdatesOnly:true,
-    approvedFunctions:endpoints.filter(row => row.kind === 'http').map(row => row.id)}}
+  // Staging releases the HTTP functions and the Firestore triggers, never the scheduled jobs; updates only.
+  const only = require('./cli-guards.cjs').endpointSelectors(cli,endpoints,['http','event'])
+  const ids = kind => endpoints.filter(row => row.kind === kind).map(row => row.id)
+  return {only,guards:{httpUpdatesOnly:true,approvedFunctions:[...ids('http'),...ids('event')],eventFunctions:ids('event')}}
 }
 
 function validateFederation(credential, manifest) {

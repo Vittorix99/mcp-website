@@ -87,6 +87,12 @@ transizione; il catalogo runtime non sostituisce la verifica delle risorse.
 
 ## Osservabilità e costi (WS3)
 
+**Riconciliazione verificata 01/12/2026:** in produzione esiste il cruscotto `MCP - Operazioni`;
+nessun allarme e nessun canale di notifica. Il dataset `billing_export` esiste ma non ha tabelle.
+La console Billing mostra **Standard usage cost disattivato**; controllo eseguito in sola lettura,
+nessuna impostazione modificata. Destinazione notifiche scelta dall'owner e conservata solo localmente.
+La lettura storica del 30/11 riportata sotto non rappresenta piu l'inventario attuale.
+
 Lettura del 30/11/2026, produzione e staging: nessun cruscotto, allarme, canale di notifica, uptime check, metrica da
 log, sink aggiuntivo o dataset BigQuery. API Monitoring, Logging e BigQuery abilitate, fatturazione attiva. Le
 definizioni sotto sono nel repository, **non ancora applicate**.

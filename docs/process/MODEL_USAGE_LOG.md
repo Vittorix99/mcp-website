@@ -864,3 +864,83 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
   live: i precedenti deploy riusciti NON provano l'accesso. Lettura rootREST conidentita gcloud preesistente
   ha risposto403, senza tentare principal alternativi. Nessun dato/credenziale esposto.
 - Totale seguito SSR:2 incarichiSol (implementazione e review),0Luna. Token/costi non disponibili.
+
+## 30/11/2026 — trigger Firestore su staging, passi 1-2 (Claude Code)
+
+- Opus, effort high: 1 incarico delegato, implementazione dei passi 1 e 2 del piano `2026-11-29-staging-triggers.md`
+  (pipeline staging con trigger, strumento di attivazione a secco per default, documentazione) sul branch
+  `feat/staging-triggers-pipeline`. Cloud: solo letture su staging (IAM di progetto, ruoli, inventario funzioni,
+  Eventarc, database Firestore); nessuna scrittura, nessun deploy, prova a secco reale non eseguita (richiede l'ADC
+  dell'owner).
+- Verifica locale: `scripts/tests` 312 PASS, `npm run test:config` 92 PASS, test di guard della migrazione di
+  produzione 9 PASS. CI non ancora eseguita. Review indipendente non eseguita.
+- Task delegati: 1; token e costi non disponibili.
+
+
+## 01/12/2026 — programma operativo approvato
+
+- Owner ha approvato il piano primi5blocchi e la prima parte WS4 letture soci/acquisti.
+  Piano versionato012ef24, approvazione27fdea6; produzione precedente e742de8 verificata riuscita.
+- Definizione funzionale committata prima della delega: docs/process/agents/staging-trigger-integration.md.
+- Dispatch integrate_staging_triggers: gpt-6.1-sol, high, contesto nuovo; integrare PR74 con main
+  nel ramo work/staging-triggers-current, codice/test e verifiche soltanto. Nessun cloud/IAM/attivazione
+  o push/merge main autorizzati al task. Stato in corso. Root mantiene documenti/prerequisiti/gate.
+- Integrazione locale: conflitto MODEL_USAGE_LOG risolto conservando entrambe le storie; conflitto test
+  di competenza Sol. Nessun dato di produzione modificato. Conteggio1incaricoSol,0Luna; costi/token
+  indisponibili dalla telemetria host.
+
+- integrate_staging_triggers concluso e candidato accettato dal coordinatore:443tooling PASS (2warning
+  dipendenze Google preesistenti),97Node PASS.2regressioni con plan_release e manifest reali: drift sito
+  ammesso per attivazione, drift backend rifiutato. Nessun firebase.json/backendtopologia modificato.
+- Dispatch finale review_staging_triggers_current: gpt-6.1-sol high, contesto nuovo, definizione funzionale
+  versionata prima del dispatch; solo letture e test locali, nessun cloud. Stato concluso; esito nel seguito.
+- FileADC operatore non indicato nell'ambiente; nessun file corrispondente trovato nello scratch locale.
+  Richiesto solo percorso all'owner tramite domanda asincrona, senza credenziali/token. Dryrun cloud non eseguito.
+
+- Review indipendente review_staging_triggers_current conclusa su ba0248c, accettata: nessunP1/P2/P3;
+  191Python e28Node indipendenti PASS. Solo candidato trigger; email-tests job ancora da implementare.
+- Owner ha indicato mcp-backend/functions: trovati accountservizio, incompatibili col confine OAuth
+  personale del tool. ADC personale standard esistente authorized_user,0600, quota su produzione;
+  preparata copia privata0600 nello scratch escluso da git con sola quota staging. Originale intatto,
+  identita/scopi/permessi invariati; CLI deve verificare email OAuth operatore. Nessun grant o cloudwrite.
+- Preparazione WS3 in sola lettura: nessun canale Monitoring trovato in produzione.129record admin200
+  restituiti nel campione24h (limite2000); mescola versioni prima/dopo release, non baseline di una sola versione.
+  P50/p95 aggregati NON usati per attribuire benefici al nuovo codice. Campione locale .local/admin-authenticated-baseline-20261201.json.
+
+- Preflight reale a304a96 senza --apply: controllo cloud ha raggiunto il CLI; validate passa,
+  plan fallisce con diagnostica soppressa/unclassified. Nessun trigger o binding applicato.
+  Diagnosi separata sull'identita: OAuth token disponibile, email coincide con operatore ed e verificata;
+  nessun token/email grezzo stampato. Nessun reset/grant o principal alternativo.
+- Fix round dello stesso task Sol integrate_staging_triggers: riuso reportEntryFailure/installFailureReporter
+  esistenti nel CLI trigger. Test processo Node reale prima RED per categoria assente, poi GREEN con
+  exit1/categoria/senzaSENTINEL,stack,stdout.443Python/98Node PASS; nessun cloud dal subagent.
+  Candidato accettato per follow-up della stessa review indipendente, non nuova attivazione autorizzata.
+
+- Follow-up review ha riprodotto P2 privacy nel nuovo reporter: JSON.parse su ADC sintetico malformato
+  tronca il testo a10caratteri e puo eludere la maschera16caratteri. Accettato; nessun ADC reale malformato
+  utilizzato o esposto. FixroundSol: includeMessage:false per catch eCLIhook operatore; default pipeline
+  invariato. RED/GREEN childreale+hook;100Node e204Python mirati PASS. Da confermare con follow-upreview.
+- Diagnosi reale faseplan: API IAMspecifica progetto risponde404 agli agent Google-managed. Risponde404
+  anche agli agent GCF/CloudBuild gia usati, quindi NON prova che PubSub sia assente. gcloud usa wildcard
+  e risponde403, con ambiguita documentata. Correzione della precedente ipotesi 'account mancante':
+  esistenza non determinata. Nessuna identita generata o IAM cambiato; Sol sta verificando contrattoSDK
+  e comportamento corretto di un planner realmente readonly prima di proporre modifiche.
+- WS3riconciliato01/12: dashboardMCP-Operazioni presente,0allarmi/0canali, billing_export senza tabelle.
+  BrowserChrome lettura: Standardusagecost DISABLED (ancheDetailed/Pricingdisabled), nessuna impostazione
+  modificata. Ownerha scelto destinatario allarmi, salvato solo in.local privata e non in git.
+- Baseline postrelease46635307749 (soloHTTP200, dopo12:21:25UTC): eventi22campioni mediana345,815ms,
+  p95832,886ms e13doc/13aggregazioni mediane; acquisti7campioni825,144/2909,679ms e1385docmediani;
+  soci10campioni1389,539/1531,135ms e698docmediani. Durataapp, non startup/latencybrowser; piccoli campioni.
+
+- Privacyfix c9436c2 confermato dalla stessa review:31Node indipendenti PASS, nessunP1/P2/P3 residuo.
+- Ruling su planner Google-owned registrato nel piano approvato e nel piano trigger: veri dryrun propongono
+  due inizializzazioni, apply esplicito le esegue prima dei grant, con journal dei parziali e solo grantmanuali
+  mancanti/subset approvato. Nessuna API enable, account/ruolo/progetto extra o cancellazione di identita.
+- Fix stesso task Sol integrate_staging_triggers:447Python,102Nodeconfig,9Node migration PASS;2warning
+  Google dipendenze preesistenti. RED/GREEN su simulazione readonly, SDKboundary, LRO, approvazione target,
+  ordine ensure/grant, ruoli automatici, parziali, drift IAM e propagazione. Nessun cloud dal subagent.
+  Da sottoporre a follow-up indipendente prima di nuovo preflight reale. Nessuna attivazione autorizzata.
+
+- Follow-up finale review_staging_triggers_current su23e0675:195Python/33Node indipendenti PASS,
+  nessunP1/P2/P3; preparazione codice accettata. Reale completamento dryrun/IAM/inizializzazioni/attivazione
+  restano non provati e non autorizzati. Primo blocco non chiuso; job email-tests ancora assente.

@@ -13,19 +13,22 @@ const credential = {type:'external_account', audience:'//iam.googleapis.com/' + 
   service_account_impersonation_url:'https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/' + manifest.identities.DEPLOY_SERVICE_ACCOUNT + ':generateAccessToken',
   credential_source:{url:'https://example.com/oidc',headers:{Authorization:'EPHEMERAL-SENTINEL'}}}
 
-test('ordinary staging selects HTTP only while production keeps the complete codebase', () => {
+test('ordinary staging selects HTTP and triggers, never scheduled jobs, while production keeps the complete codebase', () => {
   const {createRequire} = require('node:module')
   const cli = createRequire(require.resolve('firebase-tools/package.json'))
   const {releaseProfile} = require('../../scripts/deployment/firebase.cjs')
   const endpoints = [{id:'get_event',kind:'http'},{id:'on_member',kind:'event'},{id:'cleanup',kind:'schedule'}]
   assert.deepEqual(releaseProfile(cli,manifest,endpoints), {
-    only:'functions:python_codebase:get_event',
-    guards:{httpUpdatesOnly:true,approvedFunctions:['get_event']},
+    only:'functions:python_codebase:get_event,functions:python_codebase:on_member',
+    guards:{httpUpdatesOnly:true,approvedFunctions:['get_event','on_member'],eventFunctions:['on_member']},
   })
-  assert.deepEqual(releaseProfile(cli,{environment:'production'}), {
-    only:'functions:python_codebase',guards:{},
-  })
-  assert.throws(() => releaseProfile(cli,manifest,[{id:'api',kind:'http'},{id:'api-extra',kind:'event'}]))
+  // Production is unchanged: the whole codebase, no staging guard options at all.
+  for (const production of [{environment:'production'}, {environment:'production',project:'mcp-website-2a1ad'}]) {
+    assert.deepEqual(releaseProfile(cli,production,endpoints), {only:'functions:python_codebase',guards:{}})
+  }
+  // A scheduled job whose id the selector would also match is refused (prefix collision).
+  assert.throws(() => releaseProfile(cli,manifest,[{id:'api',kind:'http'},{id:'api-extra',kind:'schedule'}]))
+  assert.throws(() => releaseProfile(cli,manifest,[{id:'cleanup',kind:'schedule'}]))
   assert.throws(() => releaseProfile(cli,manifest,[]))
   assert.throws(() => releaseProfile(cli,{environment:'unknown'},endpoints))
 })
@@ -255,4 +258,41 @@ test('release build removes the stale .next first and aborts the deploy when the
     assert.equal(aborted,aborts)
   }
   assert.deepEqual(calls.slice(0,2),[['remove','/synthetic/project/mcp-website/.next'],['spawn','node']])
+})
+
+
+test('operator reporter option suppresses arbitrary messages through CLI error handling', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const {installFailureReporter} = require('../../scripts/deployment/firebase.cjs')
+  const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'operator-reporter-'))
+  const config = path.join(directory,'config.json')
+  fs.writeFileSync(config,JSON.stringify({environment:'staging'}))
+  const saved = {error:console.error,config:process.env.MCP_RELEASE_CONFIG}
+  const output = []
+  const error = Object.assign(new SyntaxError('refreshsec SENTINEL'),{status:403,
+    cause:Object.assign(new Error('Missing permissions on configured service account; owner provisioning required'),
+      {cause:new Error('Permission run.services.get denied SENTINEL')}),
+    response:{url:'https://cloudfunctions.googleapis.com/v2/projects/private/functions/privateName'}})
+  let handled
+  const client = {errorOut:received => {handled=received}}
+  console.error = line => output.push(line)
+  process.env.MCP_RELEASE_CONFIG = config
+  const restore = installFailureReporter(() => client,{includeMessage:false})
+  try {
+    client.errorOut(error)
+    assert.equal(handled,error)
+    assert.ok(output.includes('RELEASE_ERROR_TYPE=SyntaxError'))
+    assert.ok(output.includes('RELEASE_PERMISSIONS=run.services.get'))
+    assert.ok(output.includes('RELEASE_SDK_STATUS=403'))
+    assert.ok(output.includes('RELEASE_GUARD=Missing permissions on configured service account; owner provisioning required'))
+    assert.ok(output.includes('RELEASE_API_TARGET=cloudfunctions.googleapis.com/v2/projects/*/functions/*'))
+    assert.doesNotMatch(output.join('\n'),/refreshsec|SENTINEL|RELEASE_MESSAGE=/)
+  } finally {
+    restore()
+    console.error=saved.error
+    if (saved.config === undefined) delete process.env.MCP_RELEASE_CONFIG
+    else process.env.MCP_RELEASE_CONFIG=saved.config
+    fs.rmSync(directory,{recursive:true,force:true})
+  }
 })

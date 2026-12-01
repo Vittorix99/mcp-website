@@ -28,6 +28,8 @@ SECRET_KEYS = ('PAYPAL_CLIENT_SECRET', 'PAYPAL_LIVE_CLIENT_SECRET', 'MAILERSEND_
     'FIREBASE_SERVICE_ACCOUNT', 'GMAIL_SERVICE_ACCOUNT_JSON', 'MCP_ENV_FILE')
 TOPOLOGY_PATHS = ['firebase.json', 'mcp-backend/functions/triggers',
     'mcp-backend/functions/api/decorators', 'mcp-backend/functions/config/function_secrets.py']
+# Endpoint kinds deployed on staging; production deploys the whole codebase (scheduled jobs included).
+STAGING_KINDS = ('http', 'event')
 
 
 class ValidationFailure(ValueError):
@@ -471,13 +473,13 @@ def expected_functions(manifest, env):
             'print(json.dumps(sorted(get_functions())))'], cwd=ROOT / 'mcp-backend/functions',
             env={**env, **manifest['backend'], 'ADMIN_PORT':'8087'})
         return json.loads(result)
-    # Bootstrap and migration intentionally provision only HTTP endpoints on staging.
-    # Use the same socket-blocked SDK inventory for snapshot and CLI selection.
+    # Staging runs the HTTP endpoints and the Firestore triggers, never the scheduled jobs (they would act on their
+    # own on test data). Use the same socket-blocked SDK inventory for snapshot and CLI selection.
     result = command([str(ROOT / '.venv/bin/python'), '-c',
         'import json; from bootstrap_staging import discover_endpoints; print(json.dumps(discover_endpoints()))'],
         cwd=ROOT / 'scripts/deployment')
     endpoints = json.loads(result)
-    return sorted(row['id'] for row in endpoints if row['kind'] == 'http')
+    return sorted(row['id'] for row in endpoints if row['kind'] in STAGING_KINDS)
 
 
 def snapshot_release(manifest, env, scope=None):

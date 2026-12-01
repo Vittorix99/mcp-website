@@ -33,13 +33,21 @@ function withBuildIdentity(endpoint, manifest, convert) {
     serviceAccount:'projects/' + manifest.project + '/serviceAccounts/' + manifest.identities.BUILD_SERVICE_ACCOUNT}}
 }
 
-function assertProjectBindings(policy, required) {
+function missingProjectBindings(policy, required) {
+  const missing = []
   for (const expected of required) {
     const roles = Array.isArray(expected.role) ? expected.role : [expected.role]
-    requireCondition(expected.members.every(member => (policy.bindings || []).some(binding =>
-      roles.includes(binding.role) && !binding.condition && binding.members?.includes(member))),
-    'Required project IAM binding is missing; owner provisioning required')
+    for (const member of expected.members) {
+      if (!(policy.bindings || []).some(binding => roles.includes(binding.role) && !binding.condition &&
+        binding.members?.includes(member))) missing.push({role:roles[0],member})
+    }
   }
+  return missing
+}
+
+function assertProjectBindings(policy, required) {
+  requireCondition(missingProjectBindings(policy,required).length === 0,
+    'Required project IAM binding is missing; owner provisioning required')
 }
 
 function requiredProjectBindings(manifest, number, endpoints) {
@@ -84,18 +92,42 @@ function endpointKind(endpoint) {
   return kinds.length === 1 && !others ? kinds[0] : null
 }
 
+const TRIGGER_APIS = new Set(['cloudfunctions.googleapis.com','cloudbuild.googleapis.com','run.googleapis.com',
+  'artifactregistry.googleapis.com','secretmanager.googleapis.com','firebasehosting.googleapis.com',
+  'eventarc.googleapis.com','pubsub.googleapis.com','firestore.googleapis.com','storage.googleapis.com',
+  'identitytoolkit.googleapis.com','cloudscheduler.googleapis.com'])
+
+function triggerServiceIdentities(manifest) {
+  requireCondition(manifest.environment === 'staging' && manifest.project === catalog.environments.staging.project_id &&
+    manifest.wif_provider?.split('/')[1] === '1005755179074', 'Unexpected service identity project')
+  return ['pubsub','eventarc'].map(service => ({service:service + '.googleapis.com',
+    email:`service-1005755179074@gcp-sa-${service}.iam.gserviceaccount.com`}))
+}
+
+const FUNCTION_ID = /^[a-z][a-z0-9_-]{0,62}$/
+
+// `eventFunctions`: the approved ids that are Firestore triggers (staging only). The ordinary staging release may update
+// them in place like the HTTP ones; `createTriggers` is the one-time owner creation of exactly those ids, nothing else.
 function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, httpUpdatesOnly = false, approvedFunctions = [],
-  productionMigration = null} = {}) {
+  eventFunctions = [], createTriggers = false, reportMissingBindings = false, productionMigration = null} = {}) {
   validateIdentities(manifest)
-  requireCondition(!productionMigration || (!bootstrap && !migrate && !httpUpdatesOnly), 'Production migration excludes other restricted modes')
+  requireCondition(!productionMigration || (!bootstrap && !migrate && !httpUpdatesOnly && !createTriggers), 'Production migration excludes other restricted modes')
   if (productionMigration) validateProductionMigration(manifest, productionMigration)
+  requireCondition(!createTriggers || (!bootstrap && !migrate && !httpUpdatesOnly && manifest.environment === 'staging' &&
+    eventFunctions.length > 0 && JSON.stringify([...approvedFunctions].sort()) === JSON.stringify([...eventFunctions].sort())),
+  'Trigger creation requires staging and an approved trigger inventory')
+  requireCondition(eventFunctions.length === 0 || ((httpUpdatesOnly || createTriggers) && manifest.environment === 'staging' &&
+    eventFunctions.every(id => FUNCTION_ID.test(id) && approvedFunctions.includes(id)) &&
+    new Set(eventFunctions).size === eventFunctions.length), 'Event functions require an approved staging inventory')
+  // Reporting instead of refusing is only for the trigger creation dry run, which cannot write anything.
+  requireCondition(!reportMissingBindings || createTriggers, 'Binding report requires the trigger creation dry run')
   requireCondition(!bootstrap || manifest.environment === 'staging', 'Bootstrap requires staging')
   // One-time owner migration: update the existing approved HTTP functions in place, never create or delete.
   requireCondition(!migrate || (!bootstrap && manifest.environment === 'staging'), 'Migration requires staging and excludes bootstrap')
   requireCondition(!httpUpdatesOnly || (!bootstrap && !migrate && manifest.environment === 'staging' &&
     approvedFunctions.length > 0 && approvedFunctions.every(id => /^[a-z][a-z0-9_-]{0,62}$/.test(id)) &&
     new Set(approvedFunctions).size === approvedFunctions.length), 'HTTP updates require an approved staging inventory')
-  const restricted = bootstrap || migrate || httpUpdatesOnly || Boolean(productionMigration)
+  const restricted = bootstrap || migrate || httpUpdatesOnly || createTriggers || Boolean(productionMigration)
   requireCondition(cli('./package.json').version === '14.26.0', 'Review the pinned CLI adapter')
   const functions = cli('./lib/gcp/cloudfunctionsv2.js')
   const resource = cli('./lib/gcp/resourceManager.js')
@@ -107,12 +139,46 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
   const artifacts = cli('./lib/functions/artifacts.js')
   const secrets = cli('./lib/gcp/secretManager.js')
   const scheduler = cli('./lib/gcp/cloudscheduler.js')
+  const api = cli('./lib/ensureApiEnabled.js')
+  const usage = cli('./lib/gcp/serviceusage.js')
   const originals = {deleteFunction:functions.deleteFunction,updateFunction:functions.updateFunction,
     createFunction:functions.createFunction,
     cleanupCheck:artifacts.checkCleanupPolicy,cleanupSet:artifacts.setCleanupPolicies,convert:functions.functionFromEndpoint, projectSet:resource.setIamPolicy,
     secretSet:secrets.setIamPolicy,
     agentCheck:checks.ensureServiceAgentRoles, accountCheck:checks.checkServiceAccountIam, runSet:run.setIamPolicy,
-    invokerCreate:run.setInvokerCreate, invokerUpdate:run.setInvokerUpdate, jobWrite:scheduler.createOrReplaceJob}
+    invokerCreate:run.setInvokerCreate, invokerUpdate:run.setInvokerUpdate, jobWrite:scheduler.createOrReplaceJob,
+    apiEnsure:api.ensure, identityGenerate:usage.generateServiceIdentity}
+  if (createTriggers) {
+    const identities = triggerServiceIdentities(manifest)
+    const projectNumber = manifest.wif_provider.split('/')[1]
+    api.ensure = async (project, service, prefix) => {
+      const name = typeof service === 'string' && service.startsWith('https://') ? service.slice(8) : service
+      requireCondition([manifest.project,projectNumber].includes(String(project)) && TRIGGER_APIS.has(name),
+        'Unexpected API project or service')
+      requireCondition(await api.check(project,service,prefix,true), 'Pre-enabled API required for trigger activation')
+    }
+    usage.generateServiceIdentity = async (number, service, prefix) => {
+      const identity = identities.find(row => row.service === service)
+      requireCondition(String(number) === projectNumber && identity, 'Unexpected service identity')
+      if (reportMissingBindings) {
+        // Simulation only: Google-owned agents cannot be inspected as consumer-project service accounts.
+        console.log(`RELEASE_PLANNED_IDENTITY=${service} ${identity.email}`)
+        return
+      }
+      let operation = await originals.identityGenerate(number,service,prefix)
+      requireCondition(operation && !operation.error, 'Service identity initialization failed')
+      if (operation.done !== true) {
+        requireCondition(typeof operation.name === 'string' && /^operations\/[a-zA-Z0-9._-]+$/.test(operation.name),
+          'Unexpected service identity operation')
+        const response = await cli('./lib/operation-poller.js').pollOperation({
+          apiOrigin:'https://serviceusage.googleapis.com',apiVersion:'v1beta1',operationResourceName:operation.name,
+          headers:{'x-goog-quota-user':`projects/${projectNumber}`},masterTimeout:60000})
+        operation = {done:true,response}
+      }
+      requireCondition(operation.response?.email === identity.email, 'Unexpected initialized service identity')
+      return operation
+    }
+  }
   if (bootstrap) {
     functions.deleteFunction = async () => { throw new Error('Bootstrap forbids function deletion and destructive recovery') }
     functions.updateFunction = async () => { throw new Error('Bootstrap requires new functions; updates need owner investigation') }
@@ -155,6 +221,30 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
         (approved.has(id) || webFunctions.has(id)), migrate ? 'Unapproved migration function' : 'Unapproved staging release function')
       return originals.updateFunction.call(this,cloudFunction,...rest)
     }
+  }
+  if (createTriggers) {
+    const creatable = new Set(approvedFunctions)
+    functions.deleteFunction = async () => { throw new Error('Trigger creation forbids function deletion') }
+    functions.updateFunction = async () => { throw new Error('Trigger creation forbids updates of existing functions') }
+    functions.createFunction = async function(cloudFunction, ...rest) {
+      const id = String(cloudFunction?.name || '').split('/').at(-1)
+      requireCondition(cloudFunction?.name === `projects/${manifest.project}/locations/us-central1/functions/${id}` &&
+        creatable.has(id), 'Unapproved trigger creation')
+      return originals.createFunction.call(this,cloudFunction,...rest)
+    }
+    artifacts.checkCleanupPolicy = async (project, locations) => {
+      requireCondition(project === manifest.project && locations.every(location => location === 'us-central1'), 'Unexpected artifact repository')
+      for (const location of locations) {
+        const repo = await artifacts.getRepo(project,location,true)
+        requireCondition(repo.name === `projects/${project}/locations/${location}/repositories/gcf-artifacts` &&
+          migrationRetentionAllowed(repo), 'Approved artifact retention required before trigger creation')
+      }
+      return {locationsToSetup:[],locationsWithErrors:[]}
+    }
+  }
+  // Staging never runs scheduled jobs: they would act on their own on the test data.
+  if (httpUpdatesOnly || createTriggers) {
+    scheduler.createOrReplaceJob = async () => { throw new Error('Unapproved scheduler job on staging') }
   }
   if (productionMigration) {
     const updatable = new Set(productionMigration.update)
@@ -205,8 +295,10 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
         newPublicServices.add(`projects/${manifest.project}/locations/us-central1/services/${id.toLowerCase().replaceAll('_','-')}`)
       }
     } else if (restricted) {
-      requireCondition(endpoint.httpsTrigger && !endpoint.eventTrigger && !endpoint.scheduleTrigger &&
-        !endpoint.taskQueueTrigger && !endpoint.blockingTrigger, 'Restricted staging modes only permit HTTP functions')
+      const kind = endpointKind(endpoint)
+      // Only an approved Firestore trigger may be event-driven; everything else stays HTTP only, as before.
+      const trigger = kind === 'event' && endpoint.codebase === 'python_codebase' && eventFunctions.includes(endpoint.id)
+      requireCondition(trigger || (kind === 'http' && !createTriggers), 'Restricted staging modes only permit HTTP functions and approved triggers')
       if (endpoint.codebase === 'python_codebase') {
         requireCondition(approvedFunctions.includes(endpoint.id), 'Unapproved bootstrap function')
       } else {
@@ -235,9 +327,15 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
       String(number) === manifest.wif_provider?.split('/')[1], 'Unexpected IAM project identity')
     const endpoints = backend.allEndpoints(want)
     requireCondition(endpoints.every(endpoint => endpoint.project === manifest.project), 'Unexpected IAM endpoint project')
-    if (bootstrap || httpUpdatesOnly) await artifacts.checkCleanupPolicy(project,['us-central1'])
+    if (bootstrap || httpUpdatesOnly || createTriggers) await artifacts.checkCleanupPolicy(project,['us-central1'])
     const policy = await resource.getIamPolicy(String(number))
-    assertProjectBindings(policy,requiredProjectBindings(manifest,number,endpoints))
+    const required = requiredProjectBindings(manifest,number,endpoints)
+    if (reportMissingBindings) {
+      // Dry run of the trigger creation: list what the owner must grant, in a form the operator tool compares.
+      for (const {role,member} of missingProjectBindings(policy,required)) console.log(`RELEASE_MISSING_BINDING=${role} ${member}`)
+      return
+    }
+    assertProjectBindings(policy,required)
   }
   run.setInvokerCreate = async (project, name, invoker, ...rest) => {
     serviceTarget(project,name)
@@ -270,6 +368,8 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
     run.setInvokerCreate = originals.invokerCreate
     run.setInvokerUpdate = originals.invokerUpdate
     scheduler.createOrReplaceJob = originals.jobWrite
+    api.ensure = originals.apiEnsure
+    usage.generateServiceIdentity = originals.identityGenerate
   }
 }
 
@@ -293,4 +393,4 @@ function bootstrapSelectors(cli, endpoints) {
   return endpointSelectors(cli, endpoints, ['http'])
 }
 
-module.exports = {bootstrapSelectors, endpointSelectors, endpointKind, validateProductionMigration, validateIdentities, withBuildIdentity, assertProjectBindings, installCliGuards, migrationRetentionAllowed}
+module.exports = {triggerServiceIdentities, bootstrapSelectors, endpointSelectors, endpointKind, validateProductionMigration, validateIdentities, withBuildIdentity, assertProjectBindings, missingProjectBindings, requiredProjectBindings, installCliGuards, migrationRetentionAllowed}
