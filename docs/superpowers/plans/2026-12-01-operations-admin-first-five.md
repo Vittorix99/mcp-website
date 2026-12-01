@@ -76,6 +76,11 @@ Questa correzione non autorizza alcuna scrittura cloud. Fonte: [tipi di service 
 **Accettazione:** inventario datato coerente; notifiche provate al canale concordato; export con dati leggibili
 oppure dipendenza owner esplicita, senza dichiararlo completato; baseline autenticata confrontabile.
 
+**Stato 01/12 sera:** inventario riconciliato, budget verificato e misura autenticata raccolta, vedi
+[catalogo risorse](../../operations/ENVIRONMENT_RESOURCE_CATALOG.md#osservabilità-e-costi-ws3) e
+[piano WS3](2026-11-03-ws3-request-observability.md). Restano canale, 7 allarmi, billing export (console) e la lacuna
+sugli errori 409/400 del checkout.
+
 ## 3. Confini backend — prima parte WS4
 
 - [ ] Mappare dipendenze dei GET soci/acquisti e riusare i Protocol/repository gia presenti.
@@ -89,6 +94,23 @@ oppure dipendenza owner esplicita, senza dichiararlo completato; baseline autent
 `interfaces/repositories.py` solo dove necessario; test API/service/startup esistenti.
 **Accettazione:** contratti invariati, nessuna perdita nei dati legacy, percorsi di scrittura protetti dalle regressioni;
 profilo import e primi GET confrontabili, non solo spostamento del lavoro al primo handler.
+
+**Stato 01/12 sera:** il primo GET soci importava l'SDK MailerSend. Ora l'SDK si carica al primo uso
+(`clients/_mailersend_sdk.py`; sostituto offline in `clients/_mailersend_stub.py`) e il test isolato copre anche i soci.
+In locale (Python 3.11, SDK installato, mediana di 9 esecuzioni per i soci) la somma dei tempi di import passa da 351 a
+261 ms; i moduli presenti solo nei soci rispetto agli acquisti da 158 a 41. Non e una misura cloud. Un ambiente senza
+l'SDK installato non rileva il problema se si controllano solo i moduli caricati.
+
+Punti WS4 ancora aperti, rilevati con ricerca testuale e senza audit completo:
+
+- Firestore/Storage usati fuori dai repository: `api/admin/members_auth_api.py`, `api/decorators/active_event.py`,
+  `services/events/documents_service.py`, `services/memberships/pass2u_service.py`,
+  `services/soundcloud/soundcloud_service.py`, `triggers/{cleanup,new_year,registration}_trigger.py`,
+  `utils/pdf_template.py`.
+- Provider chiamati direttamente dai servizi: PayPal in `services/payments/` (refactor pagamenti fuori perimetro),
+  HTTP in `services/gender/` e `services/soundcloud/`.
+- Pacchetti con import immediati (`services/{memberships,communications,core}`, `clients`, `repositories`): residuo
+  locale sui soci circa 8 ms, non giustifica altro intervento ora.
 
 ## 4. Prestazioni admin — secondo blocco WS5
 
