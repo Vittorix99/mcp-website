@@ -159,3 +159,22 @@ Costo aggiuntivo atteso basso, non stimato.
 
 1. Questo piano.
 2. La creazione cloud del passo 3, dopo aver visto la prova a secco.
+
+
+## Correzione preflight reale del 01/12/2026
+
+Gli account di servizio gestiti da Google non appartengono al progetto consumer e non sono verificabili
+con il precedente IAM GET. Il404 non prova che manchino. Il dry run ora elenca le due inizializzazioni
+proposte (`pubsub.googleapis.com`, `eventarc.googleapis.com`) senza eseguirle; rifiuta servizi/progetti estranei.
+
+Con autorizzazione specifica, apply inizializza solo queste identita prima dei binding, controlla il risultato
+Service Usage ed eventuale operazione asincrona con timeout, poi rilegge IAM. Aggiunge e registra soltanto
+binding manuali ancora mancanti e gia presenti nel piano autorizzato; conserva i ruoli automatici di Google.
+`identity-pubsub` e `identity-eventarc` richiedono lo stesso TRIGGERS_APPROVED, sorgente pulita/pushata e
+OAuth operatore di create. Nessun API enable e consentito: i prerequisiti devono essere gia abilitati.
+
+Il piano aggiunge `service_identities` e `identity_rollback`; il risultato registra
+`service_identities_attempted` e `service_identities_ensured`, anche nei fallimenti parziali.
+Remove non cancella le identita Google-managed e non revoca i ruoli automatici come se fossero manuali.
+Fonti primarie: [Google service account types](https://docs.cloud.google.com/iam/docs/service-account-types),
+[Service Usage generateServiceIdentity](https://docs.cloud.google.com/service-usage/docs/reference/rest/v1beta1/services/generateServiceIdentity).

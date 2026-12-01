@@ -6,7 +6,7 @@ const path = require('node:path')
 const {createRequire} = require('node:module')
 const {execFileSync} = require('node:child_process')
 const {installAdapters, limitDeployConcurrency, installFailureReporter, reportEntryFailure} = require('./firebase.cjs')
-const {endpointSelectors, validateIdentities} = require('./cli-guards.cjs')
+const {endpointSelectors, validateIdentities, triggerServiceIdentities} = require('./cli-guards.cjs')
 const {verifyOperator} = require('./firebase-bootstrap.cjs')
 
 const STAGING_PROJECT = 'mcp-website-dev-39539'
@@ -25,7 +25,7 @@ function approvedTriggers(manifest) {
 function validateActivation(manifest, env, source, operation) {
   ensure(manifest.environment === 'staging' && manifest.project === STAGING_PROJECT, 'staging project')
   ensure(!env.CI && !env.GITHUB_ACTIONS && !env.FIREBASE_TOKEN, 'local operator execution')
-  ensure(operation !== 'create' || env.TRIGGERS_APPROVED === 'true', 'explicit trigger creation approval')
+  ensure(!['create','identity-pubsub','identity-eventarc'].includes(operation) || env.TRIGGERS_APPROVED === 'true', 'explicit trigger creation approval')
   ensure(/^[0-9a-f]{40}$/.test(manifest.sha) && source.sha === manifest.sha && source.clean && source.pushed &&
     env.BOOTSTRAP_APPROVED_SHA === manifest.sha, 'approved clean pushed source')
   ensure(typeof manifest.bootstrap?.operator === 'string' &&
@@ -54,7 +54,7 @@ async function main() {
     return
   }
   const operation = process.argv[2]
-  ensure(process.argv.length === 3 && ['validate','plan','create'].includes(operation), 'scoped target')
+  ensure(process.argv.length === 3 && ['validate','plan','create','identity-pubsub','identity-eventarc'].includes(operation), 'scoped target')
   const config = path.join(root,'.local/release/config.json')
   ensure(process.env.MCP_RELEASE_CONFIG === config, 'configuration path')
   const manifest = JSON.parse(fs.readFileSync(config,'utf8'))
@@ -80,6 +80,14 @@ async function main() {
   if (operation === 'validate') return
   installAdapters(root,cli,manifest,credentialPath,{createTriggers:true,approvedFunctions:triggers,
     eventFunctions:triggers,reportMissingBindings:operation === 'plan'})
+  if (operation.startsWith('identity-')) {
+    const identity = triggerServiceIdentities(manifest).find(row => operation === 'identity-' + row.service.split('.')[0])
+    ensure(identity, 'approved identity target')
+    await cli('./lib/requireAuth.js').requireAuth({project:manifest.project,nonInteractive:true})
+    await cli('./lib/gcp/serviceusage.js').generateServiceIdentity(manifest.wif_provider.split('/')[1],identity.service,'functions')
+    console.log(`RELEASE_ENSURED_IDENTITY=${identity.service} ${identity.email}`)
+    return
+  }
   limitDeployConcurrency(cli)
   const entry = path.join(cliRoot,'lib/bin/firebase.js')
   process.argv = [process.execPath,entry,...deployArguments(manifest,root,only,operation)]

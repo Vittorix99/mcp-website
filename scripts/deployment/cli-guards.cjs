@@ -92,6 +92,18 @@ function endpointKind(endpoint) {
   return kinds.length === 1 && !others ? kinds[0] : null
 }
 
+const TRIGGER_APIS = new Set(['cloudfunctions.googleapis.com','cloudbuild.googleapis.com','run.googleapis.com',
+  'artifactregistry.googleapis.com','secretmanager.googleapis.com','firebasehosting.googleapis.com',
+  'eventarc.googleapis.com','pubsub.googleapis.com','firestore.googleapis.com','storage.googleapis.com',
+  'identitytoolkit.googleapis.com','cloudscheduler.googleapis.com'])
+
+function triggerServiceIdentities(manifest) {
+  requireCondition(manifest.environment === 'staging' && manifest.project === catalog.environments.staging.project_id &&
+    manifest.wif_provider?.split('/')[1] === '1005755179074', 'Unexpected service identity project')
+  return ['pubsub','eventarc'].map(service => ({service:service + '.googleapis.com',
+    email:`service-1005755179074@gcp-sa-${service}.iam.gserviceaccount.com`}))
+}
+
 const FUNCTION_ID = /^[a-z][a-z0-9_-]{0,62}$/
 
 // `eventFunctions`: the approved ids that are Firestore triggers (staging only). The ordinary staging release may update
@@ -136,22 +148,35 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
     agentCheck:checks.ensureServiceAgentRoles, accountCheck:checks.checkServiceAccountIam, runSet:run.setIamPolicy,
     invokerCreate:run.setInvokerCreate, invokerUpdate:run.setInvokerUpdate, jobWrite:scheduler.createOrReplaceJob,
     apiEnsure:api.ensure, identityGenerate:usage.generateServiceIdentity}
-  if (reportMissingBindings) {
-    // The pinned CLI prepares service identities even with --dry-run; replace provisioning with reads.
-    const identity = new (cli('./lib/apiv2.js').Client)({urlPrefix:'https://iam.googleapis.com',apiVersion:'v1'})
+  if (createTriggers) {
+    const identities = triggerServiceIdentities(manifest)
     const projectNumber = manifest.wif_provider.split('/')[1]
     api.ensure = async (project, service, prefix) => {
-      requireCondition([manifest.project,projectNumber].includes(String(project)), 'Unexpected API project identity')
-      requireCondition(await api.check(project,service,prefix,true), 'Pre-enabled API required for trigger dry run')
+      const name = typeof service === 'string' && service.startsWith('https://') ? service.slice(8) : service
+      requireCondition([manifest.project,projectNumber].includes(String(project)) && TRIGGER_APIS.has(name),
+        'Unexpected API project or service')
+      requireCondition(await api.check(project,service,prefix,true), 'Pre-enabled API required for trigger activation')
     }
-    usage.generateServiceIdentity = async (number, service) => {
-      const agent = service === 'pubsub.googleapis.com' ? 'gcp-sa-pubsub' :
-        service === 'eventarc.googleapis.com' ? 'gcp-sa-eventarc' : null
-      requireCondition(String(number) === projectNumber && agent, 'Unexpected service identity')
-      const email = `service-${projectNumber}@${agent}.iam.gserviceaccount.com`
-      const {body} = await identity.get(`/projects/${manifest.project}/serviceAccounts/${email}`)
-      requireCondition(body?.email === email && !body.disabled, 'Existing enabled service identity required for trigger dry run')
-      return {done:true}
+    usage.generateServiceIdentity = async (number, service, prefix) => {
+      const identity = identities.find(row => row.service === service)
+      requireCondition(String(number) === projectNumber && identity, 'Unexpected service identity')
+      if (reportMissingBindings) {
+        // Simulation only: Google-owned agents cannot be inspected as consumer-project service accounts.
+        console.log(`RELEASE_PLANNED_IDENTITY=${service} ${identity.email}`)
+        return
+      }
+      let operation = await originals.identityGenerate(number,service,prefix)
+      requireCondition(operation && !operation.error, 'Service identity initialization failed')
+      if (operation.done !== true) {
+        requireCondition(typeof operation.name === 'string' && /^operations\/[a-zA-Z0-9._-]+$/.test(operation.name),
+          'Unexpected service identity operation')
+        const response = await cli('./lib/operation-poller.js').pollOperation({
+          apiOrigin:'https://serviceusage.googleapis.com',apiVersion:'v1beta1',operationResourceName:operation.name,
+          headers:{'x-goog-quota-user':`projects/${projectNumber}`},masterTimeout:60000})
+        operation = {done:true,response}
+      }
+      requireCondition(operation.response?.email === identity.email, 'Unexpected initialized service identity')
+      return operation
     }
   }
   if (bootstrap) {
@@ -368,4 +393,4 @@ function bootstrapSelectors(cli, endpoints) {
   return endpointSelectors(cli, endpoints, ['http'])
 }
 
-module.exports = {bootstrapSelectors, endpointSelectors, endpointKind, validateProductionMigration, validateIdentities, withBuildIdentity, assertProjectBindings, missingProjectBindings, requiredProjectBindings, installCliGuards, migrationRetentionAllowed}
+module.exports = {triggerServiceIdentities, bootstrapSelectors, endpointSelectors, endpointKind, validateProductionMigration, validateIdentities, withBuildIdentity, assertProjectBindings, missingProjectBindings, requiredProjectBindings, installCliGuards, migrationRetentionAllowed}

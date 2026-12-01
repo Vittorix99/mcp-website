@@ -15,6 +15,8 @@ TRIGGERS = list(activate.TRIGGERS)
 ENDPOINTS = [dict(id='get_event', kind='http'), dict(id='nightly', kind='schedule')] + [
     dict(id=name, kind='event') for name in TRIGGERS]
 NUMBER = activate.PROJECT_NUMBER
+SERVICE_IDENTITIES = [dict(service=service + '.googleapis.com',
+    email=f'service-{NUMBER}@gcp-sa-{service}.iam.gserviceaccount.com') for service in ['pubsub', 'eventarc']]
 
 
 def manifest_for(env=None):
@@ -187,6 +189,8 @@ def test_read_checks_produce_the_exact_plan_and_refuse_partial_or_foreign_states
     plan = activate.read_checks(manifest, Cloud(manifest), stamps=True)
     runtime = 'serviceAccount:' + manifest['identities']['RUNTIME_SERVICE_ACCOUNT']
     assert plan['create'] == TRIGGERS
+    assert plan['service_identities'] == SERVICE_IDENTITIES
+    assert plan['identity_rollback'] == 'Google-owned service identities persist; removal does not delete them.'
     assert plan['project_bindings'] == EXPECTED_BINDINGS(manifest)
     assert plan['service_bindings'] == [dict(service=name.replace('_', '-'), role='roles/run.invoker', member=runtime)
         for name in TRIGGERS]
@@ -205,7 +209,8 @@ def test_read_checks_produce_the_exact_plan_and_refuse_partial_or_foreign_states
 def test_dry_run_requires_the_cli_and_the_policy_to_agree_and_changes_nothing(offline, monkeypatch):
     manifest = manifest_for()
     cloud = Cloud(manifest)
-    report = '\n'.join(f"RELEASE_MISSING_BINDING={row['role']} {row['member']}" for row in EXPECTED_BINDINGS(manifest))
+    report = '\n'.join([*(f"RELEASE_MISSING_BINDING={row['role']} {row['member']}" for row in EXPECTED_BINDINGS(manifest)),
+        *(f"RELEASE_PLANNED_IDENTITY={row['service']} {row['email']}" for row in SERVICE_IDENTITIES)])
     targets = []
     monkeypatch.setattr(activate, 'firebase', lambda m, env, target: targets.append(target) or (
         'Dry run complete!\n' + report if target == 'plan' else ''))
@@ -223,6 +228,10 @@ def run_apply(tmp_path, monkeypatch, cloud, manifest, *, fail_on=None, env=None)
         order.append(('firebase', target))
         if target == fail_on:
             raise ValueError('TOKEN-SENTINEL')
+        if target.startswith('identity-'):
+            assert cloud.writes == [], 'Identity initialization must precede all IAM grants'
+            row = next(row for row in SERVICE_IDENTITIES if target == 'identity-' + row['service'].split('.')[0])
+            return f"RELEASE_ENSURED_IDENTITY={row['service']} {row['email']}\n"
         cloud.python += TRIGGERS
         return ''
     monkeypatch.setattr(activate, 'firebase', firebase)
@@ -245,7 +254,7 @@ def test_apply_grants_only_the_planned_bindings_creates_then_lets_each_trigger_b
     plan = activate.read_checks(manifest, cloud, stamps=False)
     (tmp_path / '.local/release' / activate.PLAN).write_text(json.dumps(plan))
     order, verified, error, record = run_apply(tmp_path, monkeypatch, cloud, manifest)
-    assert error is None and verified == [True] and order == [('firebase', 'create')]
+    assert error is None and verified == [True] and order == [('firebase', 'identity-pubsub'), ('firebase', 'identity-eventarc'), ('firebase', 'create')]
     project = [w for w in cloud.writes if w[:2] == ('projects', 'add-iam-policy-binding')]
     service = [w for w in cloud.writes if w[:3] == ('run', 'services', 'add-iam-policy-binding')]
     assert len(cloud.writes) == len(project) + len(service) == 3 + 8
@@ -258,6 +267,8 @@ def test_apply_grants_only_the_planned_bindings_creates_then_lets_each_trigger_b
     assert all(w[4:] == ('--region', 'us-central1', '--member', runtime, '--role', 'roles/run.invoker', '--format=none')
         for w in service)
     assert record['status'] == 'created-merge-the-pipeline-pr-now'
+    assert record['service_identities_ensured'] == SERVICE_IDENTITIES
+    assert record['identity_rollback'] == plan['identity_rollback']
     assert record['project_bindings_added'] == EXPECTED_BINDINGS(manifest) and len(record['service_bindings_added']) == 8
 
 
@@ -284,10 +295,78 @@ def test_failed_creation_stops_without_retry_rollback_or_leaking_diagnostics(off
     (tmp_path / '.local/release' / activate.PLAN).write_text(json.dumps(activate.read_checks(manifest, cloud, stamps=False)))
     order, verified, error, record = run_apply(tmp_path, monkeypatch, cloud, manifest, fail_on='create')
     assert 'SENTINEL' not in str(error) and 'remove' in str(error)
-    assert order == [('firebase', 'create')] and verified == []
+    assert order == [('firebase', 'identity-pubsub'), ('firebase', 'identity-eventarc'), ('firebase', 'create')] and verified == []
     assert all(w[:2] == ('projects', 'add-iam-policy-binding') for w in cloud.writes) and len(cloud.writes) == 3
     assert record['status'] == 'incomplete-run-remove-dry-run-first'
     assert record['project_bindings_added'] == EXPECTED_BINDINGS(manifest) and record['service_bindings_added'] == []
+
+
+@pytest.mark.parametrize('runtime_exists', [False, True])
+def test_apply_preserves_roles_automatically_granted_during_identity_initialization(offline, monkeypatch, runtime_exists):
+    tmp_path, _ = offline
+    manifest = manifest_for()
+    cloud = Cloud(manifest)
+    if runtime_exists:
+        binding = EXPECTED_BINDINGS(manifest)[2]
+        cloud.policy['bindings'].append(dict(role=binding['role'], members=[binding['member']]))
+    sleeps = []
+    monkeypatch.setattr(activate.time, 'sleep', sleeps.append)
+    plan = activate.read_checks(manifest, cloud, stamps=False)
+    (tmp_path / '.local/release' / activate.PLAN).write_text(json.dumps(plan))
+    def firebase(m, env, target):
+        if target.startswith('identity-'):
+            row = next(row for row in SERVICE_IDENTITIES if target == 'identity-' + row['service'].split('.')[0])
+            cloud.policy['bindings'].append(dict(role='roles/' + row['service'].split('.')[0] + '.serviceAgent',
+                members=['serviceAccount:' + row['email']]))
+            return f"RELEASE_ENSURED_IDENTITY={row['service']} {row['email']}\n"
+        cloud.python += TRIGGERS
+        return ''
+    monkeypatch.setattr(activate, 'firebase', firebase)
+    monkeypatch.setattr(activate.bootstrap, 'operator_cloud', lambda env: cloud)
+    monkeypatch.setattr(activate, 'verify_created', lambda *args: None)
+    activate.apply(manifest, {**environment(), 'TRIGGERS_APPROVED': 'true'})
+    record = json.loads((tmp_path / '.local/release' / activate.RESULT).read_text())
+    assert record['project_bindings_added'] == ([] if runtime_exists else EXPECTED_BINDINGS(manifest)[2:])
+    assert record['service_identities_ensured'] == SERVICE_IDENTITIES
+    assert sleeps == [120], 'Automatically granted roles also need IAM propagation before creation'
+    assert len([w for w in cloud.writes if w[:2] == ('projects', 'add-iam-policy-binding')]) == int(not runtime_exists)
+
+
+def test_post_initialization_policy_change_cannot_expand_the_approved_binding_plan(offline, monkeypatch):
+    tmp_path, _ = offline
+    manifest = manifest_for()
+    cloud = Cloud(manifest)
+    runtime = EXPECTED_BINDINGS(manifest)[2]
+    cloud.policy['bindings'].append(dict(role=runtime['role'], members=[runtime['member']]))
+    (tmp_path / '.local/release' / activate.PLAN).write_text(json.dumps(activate.read_checks(manifest, cloud, stamps=False)))
+    def firebase(m, env, target):
+        assert target.startswith('identity-'), 'Policy drift must stop before creating triggers'
+        row = next(row for row in SERVICE_IDENTITIES if target == 'identity-' + row['service'].split('.')[0])
+        if target == 'identity-eventarc':
+            cloud.policy['bindings'] = [binding for binding in cloud.policy['bindings'] if binding['role'] != runtime['role']]
+        return f"RELEASE_ENSURED_IDENTITY={row['service']} {row['email']}\n"
+    monkeypatch.setattr(activate, 'firebase', firebase)
+    monkeypatch.setattr(activate.bootstrap, 'operator_cloud', lambda env: cloud)
+    with pytest.raises(ValueError, match='no automatic rollback'):
+        activate.apply(manifest, {**environment(), 'TRIGGERS_APPROVED': 'true'})
+    assert cloud.writes == []
+    record = json.loads((tmp_path / '.local/release' / activate.RESULT).read_text())
+    assert record['service_identities_ensured'] == SERVICE_IDENTITIES
+    assert record['project_bindings_added'] == []
+
+
+def test_identity_failure_records_partial_ensure_and_stops_before_any_bindings(offline, monkeypatch):
+    tmp_path, _ = offline
+    manifest = manifest_for()
+    cloud = Cloud(manifest)
+    (tmp_path / '.local/release' / activate.PLAN).write_text(json.dumps(activate.read_checks(manifest, cloud, stamps=False)))
+    order, verified, error, record = run_apply(tmp_path, monkeypatch, cloud, manifest, fail_on='identity-eventarc')
+    assert error is not None and 'SENTINEL' not in str(error)
+    assert order == [('firebase', 'identity-pubsub'), ('firebase', 'identity-eventarc')]
+    assert cloud.writes == [] and verified == []
+    assert record['service_identities_ensured'] == SERVICE_IDENTITIES[:1]
+    assert record['service_identities_attempted'] == SERVICE_IDENTITIES
+    assert record['status'] == 'incomplete-run-remove-dry-run-first'
 
 
 def test_created_triggers_must_use_the_runtime_account_and_be_invocable(monkeypatch):

@@ -49,6 +49,17 @@ Il programma non equivale alla chiusura dell'intero WS4: il primo perimetro WS4 
 **Accettazione:** 8 trigger attivi con invoker corretti; Scheduler assenti; finestra chiusa dopo prova/fallimento;
 nessun invio fuori allowlist, nessun cambiamento ai trigger di produzione. CI della nuova head obbligatoria.
 
+### Ruling di integrazione del 01/12: identita gestite Google
+
+Il dry run reale ha dimostrato che IAM GET nel progetto consumer non verifica gli account Google-managed:
+risponde404 anche per GCF/CloudBuild gia usati. Non si interpreta questo risultato come identita assente.
+Il planner propone esplicitamente le inizializzazioni Pub/Sub ed Eventarc, senza GET di esistenza o POST.
+L'eventuale apply, soltanto dopo autorizzazione del delta, inizializza esclusivamente queste due identita
+prima dei binding, verifica completamento/email, rilegge IAM e aggiunge solo binding ancora mancanti
+compresi nel piano approvato. I ruoli automatici Google non vengono registrati come aggiunte manuali.
+Tentativi e successi sono registrati, incluse interruzioni parziali. Le identita gestite persistono dopo remove.
+Questa correzione non autorizza alcuna scrittura cloud. Fonte: [tipi di service account](https://docs.cloud.google.com/iam/docs/service-account-types).
+
 ## 2. Osservabilita e costi — WS3
 
 - [ ] Riconciliare dashboard, 7 definizioni allarme, canali verificati, budget, dataset e tabelle billing.

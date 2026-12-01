@@ -931,3 +931,12 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
 - Baseline postrelease46635307749 (soloHTTP200, dopo12:21:25UTC): eventi22campioni mediana345,815ms,
   p95832,886ms e13doc/13aggregazioni mediane; acquisti7campioni825,144/2909,679ms e1385docmediani;
   soci10campioni1389,539/1531,135ms e698docmediani. Durataapp, non startup/latencybrowser; piccoli campioni.
+
+- Privacyfix c9436c2 confermato dalla stessa review:31Node indipendenti PASS, nessunP1/P2/P3 residuo.
+- Ruling su planner Google-owned registrato nel piano approvato e nel piano trigger: veri dryrun propongono
+  due inizializzazioni, apply esplicito le esegue prima dei grant, con journal dei parziali e solo grantmanuali
+  mancanti/subset approvato. Nessuna API enable, account/ruolo/progetto extra o cancellazione di identita.
+- Fix stesso task Sol integrate_staging_triggers:447Python,102Nodeconfig,9Node migration PASS;2warning
+  Google dipendenze preesistenti. RED/GREEN su simulazione readonly, SDKboundary, LRO, approvazione target,
+  ordine ensure/grant, ruoli automatici, parziali, drift IAM e propagazione. Nessun cloud dal subagent.
+  Da sottoporre a follow-up indipendente prima di nuovo preflight reale. Nessuna attivazione autorizzata.

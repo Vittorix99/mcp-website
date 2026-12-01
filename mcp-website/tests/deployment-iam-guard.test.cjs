@@ -384,59 +384,97 @@ test('trigger creation dry run reports exactly the missing bindings; the real ru
   }
 })
 
-test('trigger dry run uses real CLI prepare with API and identity reads only', async () => {
+test('trigger dry run records proposed Google-owned identities without identity reads or writes', async () => {
   const {Client} = cli('./lib/apiv2.js')
   const config = cli('./lib/configstore.js').configstore
   const prepare = cli('./lib/deploy/functions/prepare.js')
   const api = cli('./lib/ensureApiEnabled.js')
   const usage = cli('./lib/gcp/serviceusage.js')
-  const saved = {request:Client.prototype.request,get:config.get,set:config.set,
+  const saved = {request:Client.prototype.request,get:config.get,set:config.set,log:console.log,
     ensure:api.ensure,generate:usage.generateServiceIdentity}
-  let cache = {}, state = 'enabled'
-  const requests = []
+  let cache = {}, enabled = true
+  const requests = [], output = []
   config.get = key => { assert.equal(key,'apiEnablementCache'); return cache }
   config.set = (key,value) => { assert.equal(key,'apiEnablementCache'); cache = value }
+  console.log = line => output.push(line)
   Client.prototype.request = async function(options) {
     requests.push({method:options.method,path:options.path})
-    if (options.method !== 'GET') {
-      if (state === 'missing-api') throw new Error('Unexpected API write')
-      return {body:{done:true}}
-    }
-    if (options.path.includes('/services/')) return {body:{state:state === 'missing-api' ? 'DISABLED' : 'ENABLED'}}
-    assert.equal(this.opts.urlPrefix,'https://iam.googleapis.com')
-    const email = options.path.split('/').at(-1)
-    if (state === 'missing-identity') throw new Error('Identity not found')
-    return {body:{email:state === 'wrong-identity' ? 'other@example.com' : email,disabled:state === 'disabled-identity'}}
+    // Google-owned service agents are not ordinary service accounts of the consumer project.
+    if (options.method !== 'GET' || !options.path.includes('/services/')) throw new Error('Forbidden identity lookup/write')
+    return {body:{state:enabled ? 'ENABLED' : 'DISABLED'}}
   }
   const want = {requiredAPIs:{},endpoints:{'us-central1':{on_member_created:endpoint}}}
   const restore = installCliGuards(cli,manifest,{...triggerOptions,reportMissingBindings:true})
   try {
     await prepare.ensureAllRequiredAPIsEnabled(number,want)
-    assert.deepEqual(requests.filter(row => row.method !== 'GET'),[])
-    assert.deepEqual(requests.filter(row => row.path.includes('/serviceAccounts/')).map(row => row.path).sort(),[
-      `/projects/${project}/serviceAccounts/service-${number}@gcp-sa-eventarc.iam.gserviceaccount.com`,
-      `/projects/${project}/serviceAccounts/service-${number}@gcp-sa-pubsub.iam.gserviceaccount.com`,
+    assert.deepEqual(requests.filter(row => row.method !== 'GET' || row.path.includes('/serviceAccounts/')),[])
+    assert.deepEqual(output,[
+      `RELEASE_PLANNED_IDENTITY=pubsub.googleapis.com service-${number}@gcp-sa-pubsub.iam.gserviceaccount.com`,
+      `RELEASE_PLANNED_IDENTITY=eventarc.googleapis.com service-${number}@gcp-sa-eventarc.iam.gserviceaccount.com`,
     ])
-    for (const invalid of ['missing-api','missing-identity','wrong-identity','disabled-identity']) {
-      state = invalid; cache = {}; requests.length = 0
-      await assert.rejects(prepare.ensureAllRequiredAPIsEnabled(number,want))
-      assert.deepEqual(requests.filter(row => row.method !== 'GET'),[],invalid)
-    }
+    enabled = false; cache = {}; requests.length = 0
+    await assert.rejects(prepare.ensureAllRequiredAPIsEnabled(number,want))
+    assert.deepEqual(requests.filter(row => row.method !== 'GET'),[])
     await assert.rejects(usage.generateServiceIdentity('999','pubsub.googleapis.com'))
     await assert.rejects(usage.generateServiceIdentity(number,'other.googleapis.com'))
+    await assert.rejects(api.ensure('wrong-project','pubsub.googleapis.com','functions'))
+    await assert.rejects(api.ensure(number,'unexpected.googleapis.com','functions'))
   } finally {
-    restore()
+    restore(); console.log = saved.log
     Client.prototype.request = saved.request; config.get = saved.get; config.set = saved.set
   }
   assert.equal(api.ensure,saved.ensure)
   assert.equal(usage.generateServiceIdentity,saved.generate)
-  for (const options of [triggerOptions,{}]) {
-    const reset = installCliGuards(cli,options === triggerOptions ? manifest : production,options)
-    try {
-      assert.equal(api.ensure,saved.ensure)
-      assert.equal(usage.generateServiceIdentity,saved.generate)
-    } finally { reset() }
+})
+
+test('approved trigger identity initialization validates exact ServiceUsage writes and completed responses', async () => {
+  const {Client} = cli('./lib/apiv2.js')
+  const usage = cli('./lib/gcp/serviceusage.js')
+  const api = cli('./lib/ensureApiEnabled.js')
+  const poller = cli('./lib/operation-poller.js')
+  const saved = {request:Client.prototype.request,generate:usage.generateServiceIdentity,ensure:api.ensure,poll:poller.pollOperation}
+  const requests = []
+  let state = 'complete'
+  const email = `service-${number}@gcp-sa-pubsub.iam.gserviceaccount.com`
+  Client.prototype.request = async function(options) {
+    requests.push({method:options.method,path:options.path})
+    assert.equal(this.opts.urlPrefix,'https://serviceusage.googleapis.com')
+    if (options.method === 'POST') {
+      assert.equal(options.path,`projects/${number}/services/pubsub.googleapis.com:generateServiceIdentity`)
+      if (state === 'pending') return {body:{name:'operations/approved-operation',done:false}}
+      if (state === 'invalid-operation') return {body:{name:'projects/other/operations/unapproved',done:false}}
+      return {body:{done:true,...(state === 'error' ? {error:{code:403,message:'SENTINEL'}} : {}),
+        response:{email:state === 'wrong-email' ? 'other@example.com' : email}}}
+    }
+    assert.equal(options.method,'GET')
+    if (options.path.includes('/services/')) return {body:{state:'DISABLED'}}
+    assert.equal(options.path,'operations/approved-operation')
+    return {body:{done:true,response:{email}}}
   }
+  const restore = installCliGuards(cli,manifest,triggerOptions)
+  try {
+    assert.equal((await usage.generateServiceIdentity(number,'pubsub.googleapis.com')).response.email,email)
+    state = 'pending'
+    assert.equal((await usage.generateServiceIdentity(number,'pubsub.googleapis.com')).response.email,email)
+    assert.ok(requests.some(row => row.method === 'GET'))
+    for (state of ['wrong-email','error','invalid-operation']) await assert.rejects(usage.generateServiceIdentity(number,'pubsub.googleapis.com'))
+    state = 'pending'
+    poller.pollOperation = async options => {
+      assert.equal(options.masterTimeout,60000)
+      throw new Error('SDK polling timeout')
+    }
+    await assert.rejects(usage.generateServiceIdentity(number,'pubsub.googleapis.com'),/timeout/)
+    const beforeApi = requests.length
+    await assert.rejects(api.ensure(number,'pubsub.googleapis.com','functions'),/Pre-enabled API/)
+    assert.deepEqual(requests.slice(beforeApi).map(row => row.method),['GET'])
+    const before = requests.length
+    await assert.rejects(usage.generateServiceIdentity('999','pubsub.googleapis.com'))
+    await assert.rejects(usage.generateServiceIdentity(number,'unexpected.googleapis.com'))
+    await assert.rejects(api.ensure(number,'unexpected.googleapis.com','functions'))
+    assert.equal(requests.length,before)
+  } finally {restore();Client.prototype.request=saved.request;poller.pollOperation=saved.poll}
+  assert.equal(usage.generateServiceIdentity,saved.generate)
+  assert.equal(api.ensure,saved.ensure)
 })
 
 
@@ -495,4 +533,20 @@ test('trigger entry never reports malformed operator credential fragments', () =
     assert.match(result.stderr,/^RELEASE_ERROR_TYPE=SyntaxError$/m)
     assert.doesNotMatch(result.stderr,/refreshsec|SAMPLE|RELEASE_MESSAGE=|\n\s+at /)
   } finally { fs.rmSync(directory,{recursive:true,force:true}) }
+})
+
+
+test('direct identity targets require creation approval and trusted staging source', () => {
+  const {validateActivation} = require('../../scripts/deployment/firebase-triggers.cjs')
+  const m = {...manifest,sha:'a'.repeat(40),bootstrap:{operator:'owner@example.com',
+    endpoints:[{id:'on_member_created',kind:'event'}]},triggers:['on_member_created']}
+  const env = {BOOTSTRAP_OPERATOR_EMAIL:'owner@example.com',BOOTSTRAP_APPROVED_SHA:m.sha}
+  const source = {sha:m.sha,clean:true,pushed:true}
+  for (const target of ['identity-pubsub','identity-eventarc']) {
+    assert.throws(() => validateActivation(m,env,source,target),/approval/)
+    validateActivation(m,{...env,TRIGGERS_APPROVED:'true'},source,target)
+    for (const changed of [{clean:false},{pushed:false},{sha:'b'.repeat(40)}])
+      assert.throws(() => validateActivation(m,{...env,TRIGGERS_APPROVED:'true'},{...source,...changed},target))
+    assert.throws(() => validateActivation({...m,environment:'production'},{...env,TRIGGERS_APPROVED:'true'},source,target))
+  }
 })

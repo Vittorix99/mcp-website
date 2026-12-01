@@ -2,11 +2,13 @@
 """One-time creation of the 8 staging Firestore triggers, explicitly operated by the owner. Dry run by default.
 
 `create` (dry run): read-only checks, the guarded Firebase CLI dry run and the exact list of cloud changes, saved as the
-plan. `create --apply` (TRIGGERS_APPROVED=true): grants only the missing targeted project bindings (service agents and
-event receiving for the runtime account), creates only the 8 triggers from the checked-out commit, lets the runtime
+plan. `create --apply` (TRIGGERS_APPROVED=true): initializes only the Pub/Sub and Eventarc Google-owned service
+identities, grants only still-missing targeted project bindings (service agents and event receiving for the runtime
+account), creates only the 8 triggers from the checked-out commit, lets the runtime
 account invoke each of their 8 services, then verifies. `remove` (dry run) / `remove --apply`
 (TRIGGERS_REMOVAL_APPROVED=true): deletes the triggers and only the bindings this tool recorded as added.
-Never touches HTTP functions, the site, scheduled jobs, secrets or data, and is not a rollback baseline.
+Google-owned identities persist after removal. Never touches HTTP functions, the site, scheduled jobs, secrets or
+data, and is not a rollback baseline.
 """
 import argparse
 import json
@@ -39,6 +41,9 @@ GITHUB_VARIABLES = ['DEPLOY_SERVICE_ACCOUNT', 'BUILD_SERVICE_ACCOUNT', 'RUNTIME_
     'CONTACT_MESSAGES_TO_EMAIL', 'MAILERSEND_LOGO_URL']
 PLAN = 'staging-triggers-plan.json'
 RESULT = 'staging-triggers-result.json'
+SERVICE_IDENTITIES = [dict(service=service + '.googleapis.com',
+    email=f'service-{PROJECT_NUMBER}@gcp-sa-{service}.iam.gserviceaccount.com') for service in ['pubsub', 'eventarc']]
+IDENTITY_ROLLBACK = 'Google-owned service identities persist; removal does not delete them.'
 
 
 def short_name(row):
@@ -130,7 +135,8 @@ def read_checks(manifest, cloud, *, stamps):
     policy = json.loads(cloud(manifest, 'projects', 'get-iam-policy', manifest['project'], '--format=json(bindings)'))
     member = 'serviceAccount:' + manifest['identities']['RUNTIME_SERVICE_ACCOUNT']
     return dict(schema=1, project=manifest['project'], sha=manifest['sha'], backend=manifest['components']['backend'],
-        create=list(TRIGGERS), project_bindings=missing_bindings(policy, required_bindings(manifest)),
+        create=list(TRIGGERS), service_identities=SERVICE_IDENTITIES, identity_rollback=IDENTITY_ROLLBACK,
+        project_bindings=missing_bindings(policy, required_bindings(manifest)),
         service_bindings=[dict(service=service_name(name), role=INVOKER_ROLE, member=member) for name in TRIGGERS])
 
 
@@ -166,11 +172,19 @@ def reported_bindings(output):
     return [dict(role=role, member=member) for role, member in rows]
 
 
+def reported_identities(output, prefix):
+    rows = re.findall(r'^RELEASE_' + prefix + r'_IDENTITY=([a-z]+\.googleapis\.com) (service-[0-9]+@gcp-sa-[a-z]+\.iam\.gserviceaccount\.com)$', output, re.M)
+    return [dict(service=service, email=email) for service, email in rows]
+
+
 def dry_run(manifest, env, cloud):
     plan = read_checks(manifest, cloud, stamps=True)
     firebase(manifest, env, 'validate')
     # Two independent readings must agree: the project policy here, the CLI guard during its own dry run.
-    require(reported_bindings(firebase(manifest, env, 'plan')) == plan['project_bindings'],
+    output = firebase(manifest, env, 'plan')
+    require(reported_identities(output, 'PLANNED') == plan['service_identities'],
+        'CLI dry run and plan agree on the proposed identity initializations')
+    require(reported_bindings(output) == plan['project_bindings'],
         'CLI dry run and project policy agree on the missing bindings')
     return plan
 
@@ -207,14 +221,26 @@ def apply(manifest, env):
     plan = read_checks(manifest, cloud, stamps=False)
     require(json.loads((ROOT / '.local/release' / PLAN).read_text()) == plan, 'unchanged approved dry-run plan')
     record = dict(schema=1, project=manifest['project'], sha=manifest['sha'], status='started',
-        project_bindings_added=[], service_bindings_added=[])
+        project_bindings_added=[], service_bindings_added=[], service_identities_attempted=[],
+        service_identities_ensured=[], identity_rollback=IDENTITY_ROLLBACK)
     write_record(record)
     try:
-        for binding in plan['project_bindings']:
+        for identity in plan['service_identities']:
+            record['service_identities_attempted'].append(identity)
+            write_record(record)
+            output = firebase(manifest, env, 'identity-' + identity['service'].split('.')[0])
+            require(reported_identities(output, 'ENSURED') == [identity], 'completed approved service identity initialization')
+            record['service_identities_ensured'].append(identity)
+            write_record(record)
+        policy = json.loads(cloud(manifest, 'projects', 'get-iam-policy', manifest['project'], '--format=json(bindings)'))
+        pending = missing_bindings(policy, required_bindings(manifest))
+        require(all(binding in plan['project_bindings'] for binding in pending), 'post-initialization IAM stays within approved plan')
+        for binding in pending:
             cloud(manifest, 'projects', 'add-iam-policy-binding', manifest['project'], '--member', binding['member'],
                 '--role', binding['role'], '--condition=None', '--format=none')
             record['project_bindings_added'].append(binding)
             write_record(record)
+        # Initialization may have supplied the planned service-agent roles automatically.
         if plan['project_bindings']:
             time.sleep(IAM_PROPAGATION_SECONDS)
         firebase(manifest, env, 'create')
