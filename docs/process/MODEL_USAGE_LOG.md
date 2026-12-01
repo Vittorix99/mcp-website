@@ -840,3 +840,16 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
 - Benchmark finale con assert espliciti sui conteggi di tutti i50eventi e sul dettaglio piu popolato:
   PASS,100s; esito accettato. Scanner su tutti i file versionati e diff:0rilievi. Candidato pronto per CI;
   produzione ancora alla versione precedente e workflow79 fermo al gate.
+
+
+## 01/12/2026 — controllo rollout SSR
+
+- CI finale80 `46610482905` SUCCESS; merge `f0561b1`, release `46614973125` staging SUCCESS,
+  produzione WAITING (non approvata). Vecchio run79 `46483942467` annullato mentre fermo al gate,
+  previa spiegazione owner: nessuna produzione aggiornata da quel run.
+- Controllo manuale rileva SSR staging256Mi/CPU1 ACTIVE (update2026-12-01T09:51:02Z), attesi512Mi
+  precedentemente configurati fuorigit. I postcheck automatici non controllavano memoria: produzione
+  non promossa. Nuovo ramo `fix/preserve-ssr-memory` da mainf0561b1.
+- Dispatch `preserve_ssr_memory`: `gpt-6.1-sol`, high, contesto nuovo; fix circoscritto configurazione
+  generata/digest/verifica SSR e testRED/GREEN. Nessun firebase.json/topologia/IAM/cloud/deploy
+  autorizzato al task. Stato in corso, root mantiene gate produzione fermo. Token/costi non disponibili.

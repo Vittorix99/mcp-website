@@ -592,6 +592,8 @@ def test_preparation_writes_only_explicit_public_configuration(tmp_path, monkeyp
     release.write_configuration(manifest)
     config = json.loads((tmp_path / 'firebase.release.generated.json').read_text())
     assert config['hosting']['frameworksBackend']['serviceAccount'] == manifest['identities']['WEB_RUNTIME_SERVICE_ACCOUNT']
+    assert config['hosting']['frameworksBackend'].get('memory') == '512MiB'
+    assert (tmp_path / 'firebase.json').read_text() == (ROOT / 'firebase.json').read_text()
     data = (tmp_path / 'mcp-backend/functions' / ('.env.' + manifest['project'])).read_text()
     assert 'MCP_BACKEND_TREE=' in data and 'MCP_RELEASE_SHA' not in data
     assert 'PAYPAL_CLIENT_SECRET=' not in data
@@ -601,7 +603,174 @@ def test_preparation_writes_only_explicit_public_configuration(tmp_path, monkeyp
     assert all(line.startswith('NEXT_PUBLIC_') for line in web.splitlines())
     assert 'PAYPAL_CLIENT_SECRET' not in web and 'GOOGLE_APPLICATION_CREDENTIALS' not in web
     assert json.loads((tmp_path / '.local/release/config.json').read_text()) == manifest
+    # Exercise the installed SDK/CLI and identity guard that consume the generated SSR options.
+    import subprocess
+    converted = subprocess.run(['node', '-e', """
+        const {createRequire} = require('node:module');
+        const cli = createRequire(require.resolve('firebase-tools/package.json'));
+        const config = require(process.argv[1]).hosting.frameworksBackend;
+        const manifest = require(process.argv[2]);
+        const {onRequest} = require('firebase-functions/v2/https');
+        const {withBuildIdentity} = require(process.argv[3]);
+        const discovered = cli('./lib/deploy/functions/runtimes/discovery/v1alpha1.js')
+            .buildFromV1Alpha1({endpoints: {ssrsite: onRequest(config, () => {}).__endpoint}},
+                manifest.project, 'us-central1', 'nodejs22').endpoints.ssrsite;
+        const endpoint = {...discovered,
+            id: 'ssrsite', entryPoint: 'ssrsite', runtime: 'nodejs22',
+            project: manifest.project, region: 'us-central1',
+            codebase: 'firebase-frameworks-' + manifest.project};
+        const result = withBuildIdentity(endpoint, manifest,
+            cli('./lib/gcp/cloudfunctionsv2.js').functionFromEndpoint);
+        console.log(JSON.stringify(result.serviceConfig));
+    """, str(tmp_path / 'firebase.release.generated.json'), str(tmp_path / '.local/release/config.json'),
+        str(ROOT / 'scripts/deployment/cli-guards.cjs')], cwd=ROOT / 'mcp-website',
+        capture_output=True, text=True, check=True)
+    service = json.loads(converted.stdout)
+    assert service['availableMemory'] == '512Mi'
+    assert service['serviceAccountEmail'] == manifest['identities']['WEB_RUNTIME_SERVICE_ACCOUNT']
 
+
+
+@pytest.mark.parametrize('environment', ['staging', 'production'])
+def test_ssr_memory_policy_changes_site_identity_and_blocks_old_fast_baseline(monkeypatch, environment):
+    current = release.prepare(environment, inputs(environment))
+    monkeypatch.setattr(release, 'SSR_MEMORY', '256MiB', raising=False)
+    previous = release.prepare(environment, inputs(environment))
+    assert current['components']['backend'] == previous['components']['backend']
+    assert current['components']['site']['tree'] == previous['components']['site']['tree']
+    assert current['components']['site']['digest'] != previous['components']['site']['digest']
+    assert release.plan_release(current, healths(previous)) == {'backend': False, 'site': True}
+    if environment == 'production':
+        baseline = previous['components']
+        with pytest.raises(release.ValidationFailure, match='verified production baseline'):
+            release.validate_release_route(current, {
+                'RELEASE_ROUTE_MODE': 'fast',
+                'FAST_RELEASE_BACKEND_TREE': baseline['backend']['tree'],
+                'FAST_RELEASE_BACKEND_DIGEST': baseline['backend']['digest'],
+                'FAST_RELEASE_SITE_DIGEST': baseline['site']['digest'],
+            })
+
+
+def ssr_hosting_channel(manifest, **run):
+    return {'release': {'type': 'DEPLOY', 'version': {
+        'name': 'sites/' + manifest['project'] + '/versions/current',
+        'config': {'rewrites': [{'glob': '**', 'run': {
+            'serviceId': 'ssr-site', 'region': 'us-central1', **run}}]}}}}
+
+
+@pytest.mark.parametrize('memory,split,accepted', [
+    ('512Mi', False, True), ('256Mi', False, False), (None, False, False),
+    ('1Gi', False, False), ('256Mi', True, False)])
+def test_release_checks_every_active_ssr_memory_even_when_site_is_skipped(monkeypatch, memory, split, accepted):
+    manifest = release.prepare('staging', inputs())
+    monkeypatch.setattr(release, 'verify_function_releases', lambda _: None)
+    monkeypatch.setattr(release, 'verify_trigger_invokers', lambda _: None)
+    monkeypatch.setattr(release, 'smoke', lambda _, **kw: None)
+    monkeypatch.setattr(release, 'hosting', lambda *a, **kw: ssr_hosting_channel(manifest))
+    revision = 'ssr-site-00001-abc'
+    calls = []
+
+    def cloud(_, *args):
+        calls.append(args)
+        if args[:2] == ('functions', 'list'):
+            return json.dumps([dict(name='ssrsite',
+                labels={'firebase-functions-codebase': 'firebase-frameworks-' + manifest['project']},
+                serviceConfig={'service': 'ssr-site'})])
+        if args[:3] == ('run', 'services', 'describe'):
+            traffic = [{'revisionName': revision, 'percent': 100}]
+            if split:
+                traffic = [{'revisionName': 'ssr-site-00002-abc', 'percent': 50},
+                    {'revisionName': revision, 'percent': 50}]
+            return json.dumps({'status': {'traffic': traffic}})
+        if args[:3] == ('run', 'revisions', 'describe'):
+            return json.dumps(dict(metadata={'name': args[3]}, spec={'containers': [
+                {'resources': {'limits': {'memory': '512Mi' if args[3] != revision else memory}}}]}))
+        pytest.fail('Unexpected cloud operation')
+
+    monkeypatch.setattr(release, 'gcloud', cloud)
+    if accepted:
+        assert release.execute_release(manifest, {}, {'backend': False, 'site': False}) == []
+    else:
+        with pytest.raises(release.ValidationFailure, match='SSR memory'):
+            release.execute_release(manifest, {}, {'backend': False, 'site': False})
+    assert all(call[:2] in [('functions', 'list'), ('run', 'services'), ('run', 'revisions')] for call in calls)
+
+
+@pytest.mark.parametrize('inventory,traffic,revision', [
+    (False, True, True), (True, False, True), (True, True, False)])
+def test_ssr_memory_check_requires_readable_active_inventory(monkeypatch, inventory, traffic, revision):
+    manifest = release.prepare('staging', inputs())
+    records = [dict(labels={'firebase-functions-codebase': 'firebase-frameworks-' + manifest['project']},
+        serviceConfig={'service': 'ssr-site'})] if inventory else []
+    monkeypatch.setattr(release, 'cloud_functions', lambda *a, **kw: records)
+    monkeypatch.setattr(release, 'hosting', lambda *a, **kw: ssr_hosting_channel(manifest))
+    monkeypatch.setattr(release, 'gcloud', lambda _, *args: json.dumps(
+        {'status': {'traffic': [{'revisionName': 'ssr-site-00001-abc', 'percent': 100}] if traffic else []}}
+        if args[:3] == ('run', 'services', 'describe') else
+        {'metadata': {'name': 'wrong-revision' if not revision else 'ssr-site-00001-abc'}}))
+    with pytest.raises(release.ValidationFailure, match='SSR'):
+        release.verify_site_memory(manifest)
+
+
+@pytest.mark.parametrize('tag_memory,accepted', [('256Mi', False), ('512Mi', True)])
+def test_ssr_memory_checks_current_hosting_tag_and_ignores_historical_tags(monkeypatch, tag_memory, accepted):
+    manifest = release.prepare('staging', inputs())
+    monkeypatch.setattr(release, 'cloud_functions', lambda *a, **kw: [dict(
+        labels={'firebase-functions-codebase': 'firebase-frameworks-' + manifest['project']},
+        serviceConfig={'service': 'ssr-site'})])
+    monkeypatch.setattr(release, 'hosting', lambda *a, **kw: ssr_hosting_channel(manifest, tag='fh-current'))
+    checked = []
+
+    def cloud(_, *args):
+        if args[:3] == ('run', 'services', 'describe'):
+            return json.dumps({'status': {'traffic': [
+                {'revisionName': 'ssr-site-00003-abc', 'percent': 100},
+                {'revisionName': 'ssr-site-00002-abc', 'tag': 'fh-current'},
+                {'revisionName': 'ssr-site-00001-abc', 'tag': 'fh-historical'}]}})
+        assert args[:3] == ('run', 'revisions', 'describe')
+        checked.append(args[3])
+        memory = tag_memory if args[3] == 'ssr-site-00002-abc' else '512Mi'
+        if args[3] == 'ssr-site-00001-abc':
+            memory = '256Mi'
+        return json.dumps({'metadata': {'name': args[3]}, 'spec': {'containers': [
+            {'resources': {'limits': {'memory': memory}}}]}})
+
+    if accepted:
+        release.verify_site_memory(manifest, cloud=cloud)
+        assert set(checked) == {'ssr-site-00003-abc', 'ssr-site-00002-abc'}
+    else:
+        with pytest.raises(release.ValidationFailure, match='SSR memory'):
+            release.verify_site_memory(manifest, cloud=cloud)
+
+
+@pytest.mark.parametrize('problem', ['no-release', 'disabled', 'no-config', 'foreign-service', 'foreign-region', 'missing-tag'])
+def test_ssr_memory_fails_closed_when_current_hosting_rewrite_cannot_be_resolved(monkeypatch, problem):
+    manifest = release.prepare('staging', inputs())
+    channel = ssr_hosting_channel(manifest, tag='fh-current')
+    if problem == 'no-release':
+        channel = {}
+    elif problem == 'disabled':
+        channel['release']['type'] = 'SITE_DISABLE'
+    elif problem == 'no-config':
+        del channel['release']['version']['config']
+    elif problem in {'foreign-service', 'foreign-region'}:
+        run = channel['release']['version']['config']['rewrites'][0]['run']
+        run['serviceId' if problem == 'foreign-service' else 'region'] = 'unapproved'
+    seen = []
+
+    def hosting(_, path, **kw):
+        seen.append(path)
+        return channel
+
+    monkeypatch.setattr(release, 'hosting', hosting)
+    monkeypatch.setattr(release, 'cloud_functions', lambda *a, **kw: [dict(
+        labels={'firebase-functions-codebase': 'firebase-frameworks-' + manifest['project']},
+        serviceConfig={'service': 'ssr-site'})])
+    monkeypatch.setattr(release, 'gcloud', lambda *a: json.dumps({'status': {'traffic': [
+        {'revisionName': 'ssr-site-00003-abc', 'percent': 100}]}}))
+    with pytest.raises(release.ValidationFailure, match='current SSR Hosting'):
+        release.verify_site_memory(manifest)
+    assert seen == ['/channels/live']
 
 def test_preparation_refuses_developer_dotenv_without_opening_it(tmp_path, monkeypatch):
     manifest = release.prepare('staging', inputs())
@@ -1053,13 +1222,14 @@ def test_release_deploys_only_changed_components_and_always_verifies_all(monkeyp
     monkeypatch.setattr(release, 'serve_latest_revisions', lambda m, targets: calls.append(('traffic', list(targets))))
     monkeypatch.setattr(release, 'verify_function_releases', lambda m: calls.append('verify-functions'))
     monkeypatch.setattr(release, 'verify_trigger_invokers', lambda m: calls.append('verify-triggers'))
+    monkeypatch.setattr(release, 'verify_site_memory', lambda m: calls.append('verify-site-memory'), raising=False)
     monkeypatch.setattr(release, 'smoke', lambda m, **kwargs: calls.append(('smoke', kwargs.get('site_sha'))))
     assert release.execute_release(manifest, {}, changed) == deployed
     # Each target is routed to its latest revision BEFORE it is deployed (Hosting tags that revision when it releases),
     # and again afterwards; nothing is touched when nothing was deployed.
     before = [item for target in deployed for item in (('traffic', [target]), target)]
     after = [('traffic', deployed)] if deployed else []
-    assert calls == before + after + ['verify-functions', 'verify-triggers', ('smoke', manifest['sha'] if changed['site'] else None)]
+    assert calls == before + after + ['verify-functions', 'verify-triggers', 'verify-site-memory', ('smoke', manifest['sha'] if changed['site'] else None)]
 
 
 @pytest.mark.parametrize('targets,expected', [(['hosting'], ['ssr-site']), (['backend'], ['public-api']),
