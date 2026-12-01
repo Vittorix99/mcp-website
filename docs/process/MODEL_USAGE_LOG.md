@@ -906,3 +906,12 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
 - Preparazione WS3 in sola lettura: nessun canale Monitoring trovato in produzione.129record admin200
   restituiti nel campione24h (limite2000); mescola versioni prima/dopo release, non baseline di una sola versione.
   P50/p95 aggregati NON usati per attribuire benefici al nuovo codice. Campione locale .local/admin-authenticated-baseline-20261201.json.
+
+- Preflight reale a304a96 senza --apply: controllo cloud ha raggiunto il CLI; validate passa,
+  plan fallisce con diagnostica soppressa/unclassified. Nessun trigger o binding applicato.
+  Diagnosi separata sull'identita: OAuth token disponibile, email coincide con operatore ed e verificata;
+  nessun token/email grezzo stampato. Nessun reset/grant o principal alternativo.
+- Fix round dello stesso task Sol integrate_staging_triggers: riuso reportEntryFailure/installFailureReporter
+  esistenti nel CLI trigger. Test processo Node reale prima RED per categoria assente, poi GREEN con
+  exit1/categoria/senzaSENTINEL,stack,stdout.443Python/98Node PASS; nessun cloud dal subagent.
+  Candidato accettato per follow-up della stessa review indipendente, non nuova attivazione autorizzata.

@@ -5,7 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const {createRequire} = require('node:module')
 const {execFileSync} = require('node:child_process')
-const {installAdapters, limitDeployConcurrency} = require('./firebase.cjs')
+const {installAdapters, limitDeployConcurrency, installFailureReporter, reportEntryFailure} = require('./firebase.cjs')
 const {endpointSelectors, validateIdentities} = require('./cli-guards.cjs')
 const {verifyOperator} = require('./firebase-bootstrap.cjs')
 
@@ -83,9 +83,10 @@ async function main() {
   limitDeployConcurrency(cli)
   const entry = path.join(cliRoot,'lib/bin/firebase.js')
   process.argv = [process.execPath,entry,...deployArguments(manifest,root,only,operation)]
+  installFailureReporter(cli)
   require(entry)
 }
 if (require.main === module) {
-  main().catch(() => { console.error('Guarded staging trigger activation failed; diagnostics withheld'); process.exit(1) })
+  main().catch(error => { reportEntryFailure(error); process.exit(1) })
 }
 module.exports = {validateActivation, approvedTriggers, deployArguments}

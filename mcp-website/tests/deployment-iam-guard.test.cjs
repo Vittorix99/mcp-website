@@ -438,3 +438,18 @@ test('trigger dry run uses real CLI prepare with API and identity reads only', a
     } finally { reset() }
   }
 })
+
+
+test('trigger entry reports safe failure type before authentication without exposing invalid configuration', () => {
+  const {spawnSync} = require('node:child_process')
+  const entry = require.resolve('../../scripts/deployment/firebase-triggers.cjs')
+  const result = spawnSync(process.execPath, [entry, 'plan'], {
+    env:{MCP_RELEASE_CONFIG:'/SENTINEL-private-config',BOOTSTRAP_OPERATOR_ADC:'/SENTINEL-private-credential'},
+    encoding:'utf8',timeout:10000,
+  })
+  assert.equal(result.error, undefined)
+  assert.equal(result.status, 1)
+  assert.equal(result.stdout, '')
+  assert.match(result.stderr, /^RELEASE_ERROR_TYPE=Error$/m)
+  assert.doesNotMatch(result.stderr, /SENTINEL|\n\s+at /)
+})
