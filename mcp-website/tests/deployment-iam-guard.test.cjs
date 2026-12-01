@@ -453,3 +453,46 @@ test('trigger entry reports safe failure type before authentication without expo
   assert.match(result.stderr, /^RELEASE_ERROR_TYPE=Error$/m)
   assert.doesNotMatch(result.stderr, /SENTINEL|\n\s+at /)
 })
+
+
+test('trigger entry never reports malformed operator credential fragments', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const {spawnSync} = require('node:child_process')
+  const entry = require.resolve('../../scripts/deployment/firebase-triggers.cjs')
+  const root = path.resolve(path.dirname(entry),'../..')
+  const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'trigger-diagnostics-'))
+  const preload = path.join(directory,'synthetic.cjs')
+  const config = path.join(root,'.local/release/config.json')
+  const adc = path.join(directory,'synthetic-adc.json')
+  const profile = path.join(root,'.local/release/operator-synthetic')
+  const synthetic = {...manifest,sha:'a'.repeat(40),bootstrap:{operator:'owner@example.com',
+    endpoints:[{id:'on_member_created',kind:'event'}]},triggers:['on_member_created']}
+  // Intercept only synthetic inputs; no real checkout state, credential, or authentication is read.
+  fs.writeFileSync(preload, `
+    const fs = require('node:fs')
+    const read = fs.readFileSync, stat = fs.lstatSync, list = fs.readdirSync
+    fs.readFileSync = (file,...args) => file === ${JSON.stringify(config)} ? ${JSON.stringify(JSON.stringify(synthetic))} :
+      file === ${JSON.stringify(adc)} ? 'refreshsecretSAMPLEabcdefghijklmnopqrstuvwxyz' : read(file,...args)
+    fs.lstatSync = (file,...args) => file === ${JSON.stringify(adc)} ?
+      {isFile:()=>true,isSymbolicLink:()=>false,mode:0o600,uid:process.getuid()} : stat(file,...args)
+    fs.readdirSync = (file,...args) => file === ${JSON.stringify(profile)} ? [] : list(file,...args)
+    require('node:child_process').execFileSync = (command,args) => {
+      if (command !== 'git') throw new Error('Unexpected external command')
+      if (args[0] === 'rev-parse') return 'a'.repeat(40)
+      if (args[0] === 'status') return ''
+      if (args[0] === 'branch') return 'origin/synthetic'
+      throw new Error('Unexpected git query')
+    }
+  `)
+  try {
+    const result = spawnSync(process.execPath,['--require',preload,entry,'plan'],{encoding:'utf8',timeout:10000,
+      env:{MCP_RELEASE_CONFIG:config,BOOTSTRAP_OPERATOR_ADC:adc,GOOGLE_APPLICATION_CREDENTIALS:adc,
+        XDG_CONFIG_HOME:profile,BOOTSTRAP_OPERATOR_EMAIL:'owner@example.com',BOOTSTRAP_APPROVED_SHA:'a'.repeat(40)}})
+    assert.equal(result.error,undefined)
+    assert.equal(result.status,1)
+    assert.equal(result.stdout,'')
+    assert.match(result.stderr,/^RELEASE_ERROR_TYPE=SyntaxError$/m)
+    assert.doesNotMatch(result.stderr,/refreshsec|SAMPLE|RELEASE_MESSAGE=|\n\s+at /)
+  } finally { fs.rmSync(directory,{recursive:true,force:true}) }
+})

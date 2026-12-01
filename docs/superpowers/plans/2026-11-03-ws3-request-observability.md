@@ -253,3 +253,23 @@ dei costi: [catalogo risorse, Osservabilità e costi](../../operations/ENVIRONME
 Evidenze locali del 30/11: `test_monitoring_definitions.py` 24 casi; `scripts/tests` 286 PASS (Node 22);
 `scripts/test-unit.sh` 1455 PASS; scanner segreti 0 rilievi; `--check` sulla produzione: filtri accettati; definizioni
 conformi allo schema pubblico dell'API. Revisione indipendente non eseguita.
+
+
+## Riconciliazione del 01/12/2026
+
+Sola lettura: dashboard `MCP - Operazioni` presente, zero allarmi e canali; dataset `billing_export`
+presente ma vuoto. La console Billing conferma Standard usage cost disattivato. Destinatario notifiche
+scelto dall'owner, mantenuto fuori git. Non sono state create risorse o cambiate impostazioni.
+
+Dopo il completamento della release46635307749 (12:21:25UTC), campione HTTP200 limitato1000record:
+39record restituiti. Durate dell'app e contatori, non misure browser o startup:
+
+| Endpoint | Campioni | p50 ms | p95 ms | Doc mediani | Aggregazioni mediane |
+|---|---:|---:|---:|---:|---:|
+| admin_get_all_events |22|345,815|832,886|13|13|
+| get_all_purchases |7|825,144|2909,679|1385|0|
+| get_memberships |10|1389,539|1531,135|698|0|
+
+I campioni sono piccoli e possono contenere filtri diversi. Non rappresentano SLA o confronti causali
+prima/dopo. Record e riepilogo locali in `.local/admin-authenticated-after-release-46635307749.json`
+e `.local/admin-authenticated-after-release-summary.json`; nessun dato anagrafico nel documento.

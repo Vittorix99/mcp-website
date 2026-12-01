@@ -100,8 +100,8 @@ function maskedMessage(error) {
   return lines.slice(0, 3).join(' | ').slice(0, 400) || undefined
 }
 
-function reportEntryFailure(error) {
-  const message = maskedMessage(error)
+function reportEntryFailure(error, {includeMessage = true} = {}) {
+  const message = includeMessage ? maskedMessage(error) : undefined
   if (message) console.error(`RELEASE_MESSAGE=${message}`)
   const details = guardDetails(error)
   if (details.guard) console.error(`RELEASE_GUARD=${details.guard}`)
@@ -122,11 +122,11 @@ function reportEntryFailure(error) {
   console.error('Guarded Firebase release failed; arbitrary diagnostics withheld')
 }
 
-function installFailureReporter(cli) {
+function installFailureReporter(cli, options = {}) {
   const client = cli('./lib/index.js')
   const original = client.errorOut
   client.errorOut = function(error) {
-    reportEntryFailure(error)
+    reportEntryFailure(error, options)
     return original.call(this,error)
   }
   return () => {client.errorOut=original}

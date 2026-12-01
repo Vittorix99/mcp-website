@@ -259,3 +259,40 @@ test('release build removes the stale .next first and aborts the deploy when the
   }
   assert.deepEqual(calls.slice(0,2),[['remove','/synthetic/project/mcp-website/.next'],['spawn','node']])
 })
+
+
+test('operator reporter option suppresses arbitrary messages through CLI error handling', () => {
+  const fs = require('node:fs')
+  const path = require('node:path')
+  const {installFailureReporter} = require('../../scripts/deployment/firebase.cjs')
+  const directory = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'operator-reporter-'))
+  const config = path.join(directory,'config.json')
+  fs.writeFileSync(config,JSON.stringify({environment:'staging'}))
+  const saved = {error:console.error,config:process.env.MCP_RELEASE_CONFIG}
+  const output = []
+  const error = Object.assign(new SyntaxError('refreshsec SENTINEL'),{status:403,
+    cause:Object.assign(new Error('Missing permissions on configured service account; owner provisioning required'),
+      {cause:new Error('Permission run.services.get denied SENTINEL')}),
+    response:{url:'https://cloudfunctions.googleapis.com/v2/projects/private/functions/privateName'}})
+  let handled
+  const client = {errorOut:received => {handled=received}}
+  console.error = line => output.push(line)
+  process.env.MCP_RELEASE_CONFIG = config
+  const restore = installFailureReporter(() => client,{includeMessage:false})
+  try {
+    client.errorOut(error)
+    assert.equal(handled,error)
+    assert.ok(output.includes('RELEASE_ERROR_TYPE=SyntaxError'))
+    assert.ok(output.includes('RELEASE_PERMISSIONS=run.services.get'))
+    assert.ok(output.includes('RELEASE_SDK_STATUS=403'))
+    assert.ok(output.includes('RELEASE_GUARD=Missing permissions on configured service account; owner provisioning required'))
+    assert.ok(output.includes('RELEASE_API_TARGET=cloudfunctions.googleapis.com/v2/projects/*/functions/*'))
+    assert.doesNotMatch(output.join('\n'),/refreshsec|SENTINEL|RELEASE_MESSAGE=/)
+  } finally {
+    restore()
+    console.error=saved.error
+    if (saved.config === undefined) delete process.env.MCP_RELEASE_CONFIG
+    else process.env.MCP_RELEASE_CONFIG=saved.config
+    fs.rmSync(directory,{recursive:true,force:true})
+  }
+})

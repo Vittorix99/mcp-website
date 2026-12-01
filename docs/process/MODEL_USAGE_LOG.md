@@ -915,3 +915,19 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
   esistenti nel CLI trigger. Test processo Node reale prima RED per categoria assente, poi GREEN con
   exit1/categoria/senzaSENTINEL,stack,stdout.443Python/98Node PASS; nessun cloud dal subagent.
   Candidato accettato per follow-up della stessa review indipendente, non nuova attivazione autorizzata.
+
+- Follow-up review ha riprodotto P2 privacy nel nuovo reporter: JSON.parse su ADC sintetico malformato
+  tronca il testo a10caratteri e puo eludere la maschera16caratteri. Accettato; nessun ADC reale malformato
+  utilizzato o esposto. FixroundSol: includeMessage:false per catch eCLIhook operatore; default pipeline
+  invariato. RED/GREEN childreale+hook;100Node e204Python mirati PASS. Da confermare con follow-upreview.
+- Diagnosi reale faseplan: API IAMspecifica progetto risponde404 agli agent Google-managed. Risponde404
+  anche agli agent GCF/CloudBuild gia usati, quindi NON prova che PubSub sia assente. gcloud usa wildcard
+  e risponde403, con ambiguita documentata. Correzione della precedente ipotesi 'account mancante':
+  esistenza non determinata. Nessuna identita generata o IAM cambiato; Sol sta verificando contrattoSDK
+  e comportamento corretto di un planner realmente readonly prima di proporre modifiche.
+- WS3riconciliato01/12: dashboardMCP-Operazioni presente,0allarmi/0canali, billing_export senza tabelle.
+  BrowserChrome lettura: Standardusagecost DISABLED (ancheDetailed/Pricingdisabled), nessuna impostazione
+  modificata. Ownerha scelto destinatario allarmi, salvato solo in.local privata e non in git.
+- Baseline postrelease46635307749 (soloHTTP200, dopo12:21:25UTC): eventi22campioni mediana345,815ms,
+  p95832,886ms e13doc/13aggregazioni mediane; acquisti7campioni825,144/2909,679ms e1385docmediani;
+  soci10campioni1389,539/1531,135ms e698docmediani. Durataapp, non startup/latencybrowser; piccoli campioni.

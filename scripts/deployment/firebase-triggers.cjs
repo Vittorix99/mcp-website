@@ -83,10 +83,10 @@ async function main() {
   limitDeployConcurrency(cli)
   const entry = path.join(cliRoot,'lib/bin/firebase.js')
   process.argv = [process.execPath,entry,...deployArguments(manifest,root,only,operation)]
-  installFailureReporter(cli)
+  installFailureReporter(cli,{includeMessage:false})
   require(entry)
 }
 if (require.main === module) {
-  main().catch(error => { reportEntryFailure(error); process.exit(1) })
+  main().catch(error => { reportEntryFailure(error,{includeMessage:false}); process.exit(1) })
 }
 module.exports = {validateActivation, approvedTriggers, deployArguments}
