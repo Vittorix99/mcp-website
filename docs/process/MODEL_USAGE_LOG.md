@@ -833,3 +833,10 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
   soci elenco4000->3200documenti applicando anno. Tempi locali non equivalgono a latenza cloud o costi.
 - Conteggio finale blocco:3 incarichi Sol (2 implementazione/diagnosi,1review),1Luna; task counts soltanto,
   token/costi non disponibili. Nessuna produzione ancora modificata da questo blocco.
+
+- Follow-up stesso reviewer: `f998878` P2 risolto,4 Node indipendenti PASS, benchmark assertions e diff
+  controllati, nessun P1/P2/P3 residuo. Verdetto accettato dal coordinatore; nessun ulteriore incarico.
+
+- Benchmark finale con assert espliciti sui conteggi di tutti i50eventi e sul dettaglio piu popolato:
+  PASS,100s; esito accettato. Scanner su tutti i file versionati e diff:0rilievi. Candidato pronto per CI;
+  produzione ancora alla versione precedente e workflow79 fermo al gate.

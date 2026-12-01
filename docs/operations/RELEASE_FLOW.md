@@ -7,7 +7,7 @@ produzione segue dopo staging e richiede l'approvazione di una persona. Dettagli
 
 ## Policy approvata per le modalità di rilascio (30/11/2026)
 
-Regole approvate dall'owner; implementazione sul ramo `feat/deterministic-release-routing`, ancora da revisionare e unire. Nessun percorso nuovo è attivo finché questa PR separata non viene unita.
+Regole approvate dall'owner; implementazione sul ramo `feat/deterministic-release-routing`, revisionata e integrata con il blocco prestazioni admin nella #80. Il primo rollout segue il percorso normale. Nessun percorso nuovo è attivo finché la PR non viene unita.
 La pipeline attiva e la PR #79 mantengono staging → approvazione → produzione.
 
 | Condizione | Percorso |
@@ -30,7 +30,7 @@ La pipeline attiva e la PR #79 mantengono staging → approvazione → produzion
 - No-deploy limitato ai file non distribuiti: documentazione e `scripts/tests/`. I test sotto le sorgenti backend/sito restano normali finché fanno parte delle identità/pacchetti attuali. L'allowlist rapida iniziale copre CSS espliciti, immagini raster e font pubblici; esclude codice, SVG/HTML e configurazioni.
 - `.github/workflows/release.yml`: dopo il gate CI instrada `none`, `normal`, `fast`; `emergency` è richiedibile solo con dispatch deploy dell'owner, SHA fissato dalla run e motivazione. Gli avvii manuali ordinari restano normali per applicare anche cambi di configurazione fuori git.
 - Riutilizza `deploy-environment.yml`; la produzione richiede sempre il suo environment protetto. Il percorso rapido verifica i digest della configurazione contro il manifest di riferimento prima dell'autenticazione cloud e rifiuta un piano che includa backend o rotazione segreti. Nessun nuovo grant o ambiente cloud.
-- Test RED/GREEN del classificatore, dei guard rapidi e della matrice di esecuzione del workflow: gate fallito/annullato, staging saltato intenzionalmente o fallito, modifiche pregresse nascoste, configurazione cambiata, owner/emergenza e input non validi. Una review Sol high finale del blocco, poi PR separata dalla #79; nessun merge/deploy incluso nell'implementazione.
+- Test RED/GREEN del classificatore, dei guard rapidi e della matrice di esecuzione del workflow: gate fallito/annullato, staging saltato intenzionalmente o fallito, modifiche pregresse nascoste, configurazione cambiata, owner/emergenza e input non validi. Una review Sol high finale del blocco, poi PR inizialmente separata dalla #79. Il 01/12 l'owner ha approvato il candidato integrato #80 (routing e prestazioni admin) e un unico rilascio normale con le correzioni #79 gia su main.
 
 ### Uso dei percorsi
 
