@@ -31,11 +31,12 @@ def run_isolated(program, target=None):
     assert result.returncode == 0, result.stderr[-4000:]
 
 
-@pytest.mark.parametrize("target,module,service,repository", [
-    ("admin_get_all_events", "api.admin.events_api", "events_service", "event_repository"),
-    ("get_all_purchases", "api.admin.purchases_api", "purchases_service", "purchase_repository"),
+@pytest.mark.parametrize("target,module,service,repository,reader", [
+    ("admin_get_all_events", "api.admin.events_api", "events_service", "event_repository", "stream_models"),
+    ("get_all_purchases", "api.admin.purchases_api", "purchases_service", "purchase_repository", "stream_models"),
+    ("get_memberships", "api.admin.members_api", "memberships_service", "membership_repository", "list"),
 ])
-def test_first_admin_read_does_not_load_write_providers(target, module, service, repository):
+def test_first_admin_read_does_not_load_write_providers(target, module, service, repository, reader):
     run_isolated(f'''
 import importlib, importlib.abc, sys
 blocked = ("mailersend", "paypalserversdk", "weasyprint", "reportlab")
@@ -48,7 +49,7 @@ from firebase_admin import auth
 from flask import Flask, request
 api = importlib.import_module({module!r})
 repository = getattr(getattr(api, {service!r}), {repository!r})
-repository.stream_models = lambda: []
+setattr(repository, {reader!r}, lambda: [])
 auth.verify_id_token = lambda token: {{"admin": True, "uid": "admin-import-test"}}
 app = Flask("admin-import-test")
 with app.test_request_context("/", headers={{"Authorization": "Bearer test"}}):
