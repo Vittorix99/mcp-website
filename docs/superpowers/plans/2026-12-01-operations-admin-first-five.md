@@ -1,6 +1,7 @@
 # Primi cinque blocchi operativi e admin — piano integrato
 
-**Stato:** bozza da approvare; nessuna implementazione o scrittura cloud inclusa nella preparazione.
+**Stato:** approvato dall’owner il 01/12/2026 in chat: «va bene il piano mi convince, procediamo».
+Approvazione del lavoro tecnico; restano i gate specifici descritti sotto.
 **Richiesta:** owner, 01/12/2026: affrontare i primi cinque task della coda con using-superpowers e ai-native-sdlc.
 **Obiettivo:** staging rappresentativo, rilasci rapidi riallineati, admin misurato e progressivamente paginato,
 osservabilita verificata e confini backend piu chiari, mantenendo i contratti esistenti.
