@@ -307,6 +307,7 @@ Due aperture reali (13:46 e 14:24 UTC), tutte le funzioni a freddo, dai log di r
 | 13:46 | 6,55 s | 6,63 / 7,25 s | 14,4 s |
 | 14:24 | 6,67 s | 7,66 / 7,23 s | 14,9 s |
 
-`loadOne` in `hooks/useAdminMemberships.js` avvia acquisti ed eventi solo dopo i dati base: due attese a freddo in
-serie. Avviare le tre richieste insieme, mostrando comunque prima i dati base, porterebbe il totale a freddo verso la
-richiesta piu lenta (7-8 s stimati, non misurati). Proposta non implementata, da coordinare con WS9.
+Alla misura, `loadOne` in `hooks/useAdminMemberships.js` avviava acquisti ed eventi solo dopo i dati base: due attese a
+freddo in serie. Ora le tre richieste partono insieme e i dati base compaiono comunque per primi
+(`tests/admin-member-loading.test.cjs`). Il totale a freddo dovrebbe avvicinarsi alla richiesta piu lenta (7-8 s
+stimati): da rimisurare dopo il rilascio. Coordinato con WS9 il 01/12, nessun conflitto.
