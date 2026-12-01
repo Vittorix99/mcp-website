@@ -115,9 +115,11 @@ Owner-approved on 2026-11-09. These rules refine the lean workflow above.
 - Default CI monitoring belongs to the owner: provide the run/PR link and ask
   only for the final result or failed step. Do not poll CI repeatedly unless
   the owner explicitly asks for live monitoring. Never report pending CI as passed.
-- At a completed checkpoint, prefer a fresh chat with a handoff of at most
-  300 words: worktree/branch, commits/PR dependencies, evidence and next scope.
-  Do not copy the conversation or reread the complete repository/history.
+- At a completed checkpoint, prefer a fresh chat with a handoff covering
+  worktree/branch, commits/PR dependencies, evidence, pending actions and
+  authorizations, and next scope. It may exceed 300 words when the work needs
+  it (owner, 2026-12-01). Reference existing artifacts instead of repeating
+  them. Do not copy the conversation or reread the complete repository/history.
 - Read relevant file ranges and concise tool results. Reuse valid evidence and
   previously read skill instructions; avoid repeated broad scans and recaps.
 - Prefer Standard speed; Fast requires an explicit owner choice. A project
