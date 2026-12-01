@@ -151,3 +151,22 @@ test("a slower previous member never overwrites the current one", async () => {
 
   assert.deepEqual(render().selected, { id: "m2", purchases: [{ id: "purchase-m2" }], events: [] })
 })
+
+test("late purchases of a previous member never reach the current one", async () => {
+  const { render, call } = await mountHook()
+  const first = render().loadOne("m1")
+  call("base", "m1").resolve({ id: "m1" })
+  await settle()
+
+  const second = render().loadOne("m2")
+  call("base", "m2").resolve({ id: "m2" })
+  call("purchases", "m2").resolve([{ id: "purchase-m2" }])
+  call("events", "m2").resolve([])
+  await second
+
+  call("purchases", "m1").resolve([{ id: "purchase-m1" }])
+  call("events", "m1").resolve([{ id: "event-m1" }])
+  await first
+
+  assert.deepEqual(render().selected, { id: "m2", purchases: [{ id: "purchase-m2" }], events: [] })
+})
