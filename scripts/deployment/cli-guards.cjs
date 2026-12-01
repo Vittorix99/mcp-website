@@ -116,13 +116,14 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
   requireCondition(!createTriggers || (!bootstrap && !migrate && !httpUpdatesOnly && manifest.environment === 'staging' &&
     eventFunctions.length > 0 && JSON.stringify([...approvedFunctions].sort()) === JSON.stringify([...eventFunctions].sort())),
   'Trigger creation requires staging and an approved trigger inventory')
-  requireCondition(eventFunctions.length === 0 || ((httpUpdatesOnly || createTriggers) && manifest.environment === 'staging' &&
+  requireCondition(eventFunctions.length === 0 || ((httpUpdatesOnly || createTriggers || migrate) &&
+    manifest.environment === 'staging' &&
     eventFunctions.every(id => FUNCTION_ID.test(id) && approvedFunctions.includes(id)) &&
     new Set(eventFunctions).size === eventFunctions.length), 'Event functions require an approved staging inventory')
   // Reporting instead of refusing is only for the trigger creation dry run, which cannot write anything.
   requireCondition(!reportMissingBindings || createTriggers, 'Binding report requires the trigger creation dry run')
   requireCondition(!bootstrap || manifest.environment === 'staging', 'Bootstrap requires staging')
-  // One-time owner migration: update the existing approved HTTP functions in place, never create or delete.
+  // One-time owner migration: update the existing approved functions in place, never create or delete.
   requireCondition(!migrate || (!bootstrap && manifest.environment === 'staging'), 'Migration requires staging and excludes bootstrap')
   requireCondition(!httpUpdatesOnly || (!bootstrap && !migrate && manifest.environment === 'staging' &&
     approvedFunctions.length > 0 && approvedFunctions.every(id => /^[a-z][a-z0-9_-]{0,62}$/.test(id)) &&
@@ -243,7 +244,7 @@ function installCliGuards(cli, manifest, {bootstrap = false, migrate = false, ht
     }
   }
   // Staging never runs scheduled jobs: they would act on their own on the test data.
-  if (httpUpdatesOnly || createTriggers) {
+  if (httpUpdatesOnly || createTriggers || migrate) {
     scheduler.createOrReplaceJob = async () => { throw new Error('Unapproved scheduler job on staging') }
   }
   if (productionMigration) {

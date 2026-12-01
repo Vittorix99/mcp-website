@@ -287,17 +287,40 @@ test('ordinary staging updates approved triggers in place but never creates, del
   } finally { restore(); stub.restore() }
 })
 
-test('event functions are a staging-only option of the ordinary release and the trigger creation', () => {
+test('the staging migration updates approved triggers in place but never creates, deletes or schedules', async () => {
+  const {migrationProfile} = require('../../scripts/deployment/firebase-migrate.cjs')
+  const {guards} = migrationProfile(cli,[{id:'get_event',kind:'http'},{id:'on_member_created',kind:'event'},
+    {id:'cleanup',kind:'schedule'}])
+  assert.deepEqual(guards,{migrate:true,approvedFunctions:['get_event','on_member_created'],
+    eventFunctions:['on_member_created']})
+  const stub = stubWrites()
+  const restore = installCliGuards(cli,manifest,guards)
+  try {
+    stub.functions.functionFromEndpoint(httpEndpoint())
+    stub.functions.functionFromEndpoint(endpoint)
+    const {eventTrigger, ...noTrigger} = endpoint
+    assert.throws(() => stub.functions.functionFromEndpoint({...noTrigger,scheduleTrigger:{}}),/HTTP/)
+    assert.throws(() => stub.functions.functionFromEndpoint({...endpoint,id:'on_other',entryPoint:'on_other'}),/approved triggers|Unapproved/)
+    await stub.functions.updateFunction({name:functionName('on_member_created')})
+    await assert.rejects(stub.functions.createFunction({name:functionName('on_member_created')}),/updates existing functions only/)
+    await assert.rejects(stub.functions.deleteFunction(functionName('on_member_created')),/deletion/)
+    await assert.rejects(stub.scheduler.createOrReplaceJob({name:'projects/x/locations/us-central1/jobs/y'}),/scheduler/)
+    assert.deepEqual(stub.writes,[['update',functionName('on_member_created')]])
+  } finally { restore(); stub.restore() }
+})
+
+test('event functions are a staging-only option of the release, the trigger creation and the migration', () => {
   for (const options of [{eventFunctions:['on_member_created']},
     {bootstrap:true,approvedFunctions:['on_member_created'],eventFunctions:['on_member_created']},
-    {migrate:true,approvedFunctions:['on_member_created'],eventFunctions:['on_member_created']},
+    {migrate:true,approvedFunctions:['get_event'],eventFunctions:['on_member_created']},
     {httpUpdatesOnly:true,approvedFunctions:['get_event'],eventFunctions:['on_member_created']},
     {httpUpdatesOnly:true,approvedFunctions:['Bad-Id'],eventFunctions:['Bad-Id']},
     {httpUpdatesOnly:true,approvedFunctions:['get_event'],reportMissingBindings:true}]) {
     assert.throws(() => installCliGuards(cli,manifest,options))
   }
   for (const options of [{eventFunctions:['on_member_created'],approvedFunctions:['on_member_created']},
-    {createTriggers:true,approvedFunctions:['on_member_created'],eventFunctions:['on_member_created']}]) {
+    {createTriggers:true,approvedFunctions:['on_member_created'],eventFunctions:['on_member_created']},
+    {migrate:true,approvedFunctions:['on_member_created'],eventFunctions:['on_member_created']}]) {
     assert.throws(() => installCliGuards(cli,production,options))
   }
 })

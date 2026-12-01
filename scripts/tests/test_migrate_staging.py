@@ -1,6 +1,7 @@
 """Offline staging-migration boundaries; no owner credentials, cloud calls or deployment."""
 import json
 from pathlib import Path
+import subprocess
 import sys
 
 import pytest
@@ -17,7 +18,7 @@ def manifest_for(env):
     return migrate.bootstrap.prepare(env, ENDPOINTS)
 
 
-def functions(manifest, python=('get_event',), site=1):
+def functions(manifest, python=('get_event', 'on_member'), site=1):
     build = f"projects/{manifest['project']}/serviceAccounts/" + manifest['identities']['BUILD_SERVICE_ACCOUNT']
     rows = [dict(name=f"projects/{manifest['project']}/locations/us-central1/functions/{name}",
         labels={'firebase-functions-codebase': 'python_codebase'}, buildConfig={'serviceAccount': build},
@@ -29,12 +30,13 @@ def functions(manifest, python=('get_event',), site=1):
     return rows
 
 
-def test_existing_inventory_must_match_the_approved_http_and_ssr_set():
+def test_existing_inventory_must_match_the_approved_http_trigger_and_ssr_set():
     manifest = manifest_for(environment())
     hosting = {'releases': [{'type': 'DEPLOY'}]}
     migrate.validate_existing_inventory(manifest, functions(manifest), hosting)
     for rows, release_info in [(functions(manifest, python=()), hosting),                    # nothing deployed yet
-                               (functions(manifest, python=('get_event', 'extra')), hosting),  # unknown function
+                               (functions(manifest, python=('get_event',)), hosting),      # a trigger is missing
+                               (functions(manifest, python=('get_event', 'on_member', 'extra')), hosting),  # unknown
                                (functions(manifest, site=0), hosting),                       # no SSR
                                (functions(manifest, site=2), hosting),                       # two SSR
                                (functions(manifest), {}), (functions(manifest), {'releases': []})]:
@@ -52,7 +54,7 @@ def test_apply_needs_its_own_explicit_approval(monkeypatch):
             migrate.apply(manifest, {**env, **approvals})
 
 
-def run_apply(tmp_path, monkeypatch, *, fail_on=None):
+def run_apply(tmp_path, monkeypatch, *, fail_on=None, invocable=(1, 1)):
     env = {**environment(), 'MIGRATION_APPROVED': 'true', 'BOOTSTRAP_OPERATOR_ADC': '/synthetic/private-adc.json'}
     manifest = manifest_for(env)
     scratch = tmp_path / '.local/release'
@@ -69,6 +71,9 @@ def run_apply(tmp_path, monkeypatch, *, fail_on=None):
     monkeypatch.setattr(migrate.release, 'hosting', lambda *a, **k: {'releases': [{'type': 'DEPLOY'}]})
     monkeypatch.setattr(migrate.release, 'write_configuration', lambda *a: None)
     calls, verifications = [], []
+    counts = iter(invocable)
+    monkeypatch.setattr(migrate.release, 'verify_trigger_invokers',
+        lambda *a, **k: verifications.append('triggers') or next(counts))
     real_command = migrate.release.command
 
     def command(args, **kwargs):
@@ -88,7 +93,8 @@ def run_apply(tmp_path, monkeypatch, *, fail_on=None):
         error = None
     except ValueError as raised:
         error = raised
-    return calls, verifications, error, json.loads((scratch / 'migration-result.json').read_text()), scratch
+    record = scratch / 'migration-result.json'
+    return calls, verifications, error, json.loads(record.read_text()) if record.exists() else None, scratch
 
 
 def test_apply_updates_backend_then_site_and_verifies_each_phase_with_the_existing_ssr(tmp_path, monkeypatch):
@@ -96,7 +102,9 @@ def test_apply_updates_backend_then_site_and_verifies_each_phase_with_the_existi
     assert error is None
     assert calls == ['validate', 'backend', 'hosting']
     # Identities are checked before the first update (stamps differ until then), then after each phase.
-    assert verifications == [{'web': 1, 'stamps': False}, {'web': 1}, {'hosting': True, 'web': 1}]
+    kinds = {'kinds': ('http', 'event')}
+    assert verifications == [{'web': 1, 'stamps': False, **kinds}, 'triggers', {'web': 1, **kinds}, 'triggers',
+                             {'hosting': True, 'web': 1, **kinds}]
     assert result['status'] == 'migrated-not-a-rollback-baseline'
     assert set(result) == {'schema', 'project', 'sha', 'components', 'status'}
     assert list(scratch.glob('operator-*')) == []
@@ -105,8 +113,30 @@ def test_apply_updates_backend_then_site_and_verifies_each_phase_with_the_existi
 def test_failed_phase_stops_without_retry_rollback_or_leaking_diagnostics(tmp_path, monkeypatch):
     calls, verifications, error, result, _ = run_apply(tmp_path, monkeypatch, fail_on='backend')
     assert 'SENTINEL' not in str(error) and 'no automatic rollback or retry' in str(error)
-    assert calls == ['validate', 'backend'] and verifications == [{'web': 1, 'stamps': False}]
+    assert calls == ['validate', 'backend']
+    assert verifications == [{'web': 1, 'stamps': False, 'kinds': ('http', 'event')}, 'triggers']
     assert result['status'] == 'incomplete-owner-investigation-required'
+
+
+def test_a_trigger_that_cannot_be_invoked_after_the_backend_update_stops_before_the_site(tmp_path, monkeypatch):
+    calls, _, error, result, _ = run_apply(tmp_path, monkeypatch, invocable=(1, 0))
+    assert error is not None and calls == ['validate', 'backend']
+    assert result['status'] == 'incomplete-owner-investigation-required'
+
+
+def test_a_missing_trigger_stops_before_the_first_update(tmp_path, monkeypatch):
+    calls, _, error, result, _ = run_apply(tmp_path, monkeypatch, invocable=(0,))
+    assert 'every trigger present and invocable' in str(error) and calls == [] and result is None
+
+
+def test_real_code_selects_every_http_function_and_trigger_with_the_pinned_cli():
+    endpoints = migrate.bootstrap.discover_endpoints()
+    result = subprocess.run(['node', str(ROOT / 'scripts/deployment/firebase-migrate.cjs'), 'selectors'],
+        input=json.dumps(endpoints), capture_output=True, text=True)
+    assert result.returncode == 0
+    expected = sorted(row['id'] for row in endpoints if row['kind'] in ('http', 'event'))
+    assert result.stdout.strip() == ','.join('functions:python_codebase:' + name for name in expected)
+    assert sum(row['kind'] == 'event' for row in endpoints) == 8
 
 
 def test_registry_retention_must_not_be_able_to_delete_images_during_migration():
@@ -128,9 +158,10 @@ def test_registry_retention_must_not_be_able_to_delete_images_during_migration()
 def test_identities_are_checked_before_the_first_update(tmp_path, monkeypatch):
     manifest = manifest_for(environment())
     good = functions(manifest)
-    migrate.bootstrap.verify_deployed(manifest, lambda *a: json.dumps(good), web=1, stamps=False)
-    wrong_runtime = [{**good[0], 'serviceConfig': {'serviceAccountEmail': 'other@x.iam.gserviceaccount.com'}}, good[1]]
-    wrong_build = [{**good[0], 'buildConfig': {}}, good[1]]
+    check = dict(web=1, stamps=False, kinds=('http', 'event'))
+    migrate.bootstrap.verify_deployed(manifest, lambda *a: json.dumps(good), **check)
+    wrong_runtime = [{**good[0], 'serviceConfig': {'serviceAccountEmail': 'other@x.iam.gserviceaccount.com'}}, *good[1:]]
+    wrong_build = [{**good[0], 'buildConfig': {}}, *good[1:]]
     for rows in [wrong_runtime, wrong_build]:
         with pytest.raises(ValueError):
-            migrate.bootstrap.verify_deployed(manifest, lambda *a: json.dumps(rows), web=1, stamps=False)
+            migrate.bootstrap.verify_deployed(manifest, lambda *a: json.dumps(rows), **check)
