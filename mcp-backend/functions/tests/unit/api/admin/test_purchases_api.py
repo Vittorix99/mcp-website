@@ -137,3 +137,22 @@ def test_delete_purchase_happy_path(monkeypatch):
     )
     assert status == 200
     assert resp == {"message": "Purchase deleted", "id": "pur-1"}
+
+
+def test_purchase_listing_passes_event_filter(monkeypatch):
+    def get_all(event_id=None):
+        if event_id != "event-1":
+            raise AssertionError("Missing event scope")
+        return []
+    monkeypatch.setattr(purchases_api, "purchases_service", types.SimpleNamespace(get_all=get_all))
+    resp, status = unwrap_response(purchases_api.get_all_purchases(DummyRequest(method="GET", args={"event_id": "event-1"})))
+    assert (status, resp) == (200, [])
+
+
+def test_purchase_listing_rejects_empty_event_filter(monkeypatch):
+    def forbidden():
+        raise AssertionError("Invalid filter must not start a full scan")
+    monkeypatch.setattr(purchases_api, "purchases_service", types.SimpleNamespace(get_all=forbidden))
+    resp, status = unwrap_response(purchases_api.get_all_purchases(DummyRequest(method="GET", args={"event_id": "  "})))
+    assert status == 400
+    assert resp["error"] == "Invalid request data"

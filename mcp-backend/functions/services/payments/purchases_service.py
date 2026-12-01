@@ -16,11 +16,10 @@ class PurchasesService:
         self.logger = logging.getLogger("PurchasesService")
         self.purchase_repository = purchase_repository or PurchaseRepository()
 
-    def get_all(self) -> List[PurchaseDTO]:
-        return [
-            purchase_to_response(model)
-            for model in self.purchase_repository.stream_models()
-        ]
+    def get_all(self, event_id: Optional[str] = None) -> List[PurchaseDTO]:
+        models = (self.purchase_repository.list_models_by_event(event_id) if event_id
+                  else self.purchase_repository.stream_models())
+        return [purchase_to_response(model) for model in models]
 
     def get_by_id(
         self,

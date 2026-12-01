@@ -1,13 +1,24 @@
-from .event_payment_service import EventPaymentService, capture_order_event_service, create_order_event_service
-from .discount_code_admin_service import DiscountCodeAdminService
-from .discount_code_service import DiscountCodeService
-from .purchases_service import PurchasesService
+"""Load service exports on demand so purchase reads do not import checkout providers."""
+from importlib import import_module
 
-__all__ = [
-    "DiscountCodeAdminService",
-    "DiscountCodeService",
-    "EventPaymentService",
-    "capture_order_event_service",
-    "create_order_event_service",
-    "PurchasesService",
-]
+_EXPORT_MODULES = {
+    "DiscountCodeAdminService": ".discount_code_admin_service",
+    "DiscountCodeService": ".discount_code_service",
+    "EventPaymentService": ".event_payment_service",
+    "capture_order_event_service": ".event_payment_service",
+    "create_order_event_service": ".event_payment_service",
+    "PurchasesService": ".purchases_service",
+}
+__all__ = list(_EXPORT_MODULES)
+
+
+def __getattr__(name):
+    if name not in _EXPORT_MODULES:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(import_module(_EXPORT_MODULES[name], __name__), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__():
+    return sorted(set(globals()) | set(__all__))

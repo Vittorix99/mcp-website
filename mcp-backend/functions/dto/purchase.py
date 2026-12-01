@@ -23,6 +23,10 @@ class PurchaseApiBaseDTO(BaseModel):
     )
 
 
+class PurchaseListQueryDTO(PurchaseApiBaseDTO):
+    event_id: Optional[str] = Field(default=None, min_length=1)
+
+
 class PurchaseLookupQueryDTO(PurchaseApiBaseDTO):
     id: Optional[str] = Field(default=None, validation_alias=AliasChoices("id", "purchase_id"))
     slug: Optional[str] = None

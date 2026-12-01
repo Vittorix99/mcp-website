@@ -85,7 +85,7 @@ export default function DiscountCodeDetailsPage() {
 
     const targetEventId = codeRes.eventId || codeRes.event_id
     const [purchaseRes, participantRes] = await Promise.all([
-      getAllPurchases(),
+      getAllPurchases(targetEventId),
       targetEventId ? getParticipantsByEvent(targetEventId) : Promise.resolve([]),
     ])
     setPurchases(Array.isArray(purchaseRes) ? purchaseRes : [])

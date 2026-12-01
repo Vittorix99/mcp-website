@@ -5,6 +5,7 @@ from api.decorators import admin_endpoint
 from dto.purchase import (
     CreatePurchaseRequestDTO,
     PurchaseIdRequestDTO,
+    PurchaseListQueryDTO,
     PurchaseLookupQueryDTO,
     UpdatePurchaseStatusRequestDTO,
 )
@@ -18,8 +19,11 @@ purchases_service = PurchasesService()
 @admin_endpoint(methods=("GET",))
 def get_all_purchases(req):
     try:
-        payload = purchases_service.get_all()
+        dto = PurchaseListQueryDTO.model_validate(dict(req.args or {}))
+        payload = purchases_service.get_all(event_id=dto.event_id) if dto.event_id else purchases_service.get_all()
         return jsonify([purchase.to_payload() for purchase in payload]), 200
+    except PydanticValidationError as err:
+        return handle_pydantic_error(err)
     except Exception as err:
         return handle_service_error(err)
 

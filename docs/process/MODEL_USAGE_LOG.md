@@ -787,3 +787,34 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
 
 - Chiusura del blocco precedente: #79 ha ottenuto verify SUCCESS sullo SHA `f01cf4f`; merge normale autorizzato eseguito in `fd2fd33d`, avviando Release main `46483942467`. Nessuna approvazione produzione eseguita. Integrato main nel ramo routing, conservando entrambi i registri nel solo conflitto di documentazione; nuova automazione ancora non attiva.
 - Prova di sola lettura del nuovo baseline reader: manifest autentico della run produzione `46441097157`, SHA `10d8e04f`, corrispondente alle due identità live; nessuna mutazione cloud. Dopo integrazione main: tooling 405 PASS, unit 1495 PASS (1 warning HarfBuzz preesistente); Node config 87 PASS riutilizzabili perché main non ha modificato sito/tooling Node. Diff feature senza errori whitespace e scanner segreti 0 rilievi.
+
+
+## 01/12/2026 — ripresa review indipendente del routing
+
+- Verifica coordinatore: PR #80 head `bd9222e`, CI verify SUCCESS (run `46484526294`), ancora draft. Rilascio #79 `46483942467`: staging e production-gate SUCCESS, produzione waiting; nessuna approvazione produzione data. Health produzione backend/sito `ok`, backend ancora quello della precedente produzione.
+- Dispatch `release_routing_final_review`: `gpt-6.1-sol`, reasoning high, contesto nuovo, review finale in sola lettura/test offline di `fd2fd33d..bd9222e`. Nuovo tentativo nel giorno successivo al limite di quota, senza scegliere modelli alternativi; perimetro e ownership dei soli test/letture comunicati, nessun cloud o mutazione applicativa autorizzati al reviewer. Stato: concluso e accettato dal coordinatore. Review indipendente di `bd9222e` rispetto a `fd2fd33`: nessun P1/P2/P3; 270 test focalizzati PASS e diff check pulito. Nessuna modifica applicativa o cloud eseguita dal reviewer. Il controllo SSR a 512 Mi resta da eseguire al prossimo deploy del sito.
+- Conteggio di questo seguito: 1 incarico Sol di review concluso e accettato, 0 Luna. Token/costi non disponibili dalla telemetria dell'host.
+
+
+## 01/12/2026 — prestazioni admin, candidato integrato
+
+- Blocco approvato owner: eventi/dettaglio/soci, regressioni, poi unico workflow normale con #79 e #80.
+- Dispatch `admin_events_performance`: `gpt-6.1-sol`, high, contesto nuovo; conteggi eventi/repository e test,
+  preservando dati e semantica. In corso; nessuna modifica cloud o configurazione autorizzata al task.
+- Dispatch `admin_startup_diagnosis`: `gpt-6.1-sol`, high, contesto nuovo; prima diagnosi import isolati,
+  poi ownership circoscritta a package __init__ e test subprocess per lazy export compatibili. In corso.
+- Dispatch `admin_scoped_frontend`: `gpt-6-luna`, medium, contesto nuovo; chiamate frontend filtrate per
+  evento/anno e regressioni URL, comportamento specificato, nessuna mutazione di pagamenti. In corso.
+- Coordinatore: filtro acquisti lato backend e compatibilita legacy, prove su emulatore e integrazione.
+- Conteggio iniziale: 2 incarichi Sol, 1 Luna. Token/costi non disponibili dalla telemetria host.
+
+- Luna: ricevuto e accettato dal coordinatore il diff frontend; RED URL senza filtro riprodotto,
+  GREEN 3 test Node22 e contratti126ref/130export validi. Test URL eseguono servizi reali con trasporto
+  sostituito; componenti JSX compilati, effetti React non eseguiti nel test. Prova end-to-end del filtro
+  lato API tramite Firestore emulato nel blocco coordinatore.
+- Sol eventi: ricevuto il conteggio nativo, review coordinatore accettata come candidato;8 RED e33 GREEN
+  dichiarati dal task, prova emulatore ancora da integrare. Fallback errore->0 preesistente conservato;
+  chiamanti limitati a list/detail admin, nessun uso in capacita/pagamenti.
+- Sol import: ricevuti due package lazy exports e regressioni subprocess; review coordinatore accettata
+  come candidato.4 nuovi test GREEN; il run concorrente del task ha intercettato3 test acquisti ancora RED
+  prima dell'implementazione root, da rivalidare nel blocco integrato.
