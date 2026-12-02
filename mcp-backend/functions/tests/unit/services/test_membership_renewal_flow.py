@@ -125,6 +125,9 @@ class _DummyMembershipRepo:
         self.created = []
         self.attended = []
 
+    def find_by_phone(self, phone):
+        return self.existing if self.existing and self.existing.phone == phone else None
+
     def find_by_email(self, email):
         if self.existing and self.existing.email == email:
             return self.existing
