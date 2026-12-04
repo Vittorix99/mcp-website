@@ -92,6 +92,14 @@ export function useAdminMemberships(options = {}) {
     // token per evitare race conditions se l'utente cambia membership velocemente
     const reqId = ++loadOneReqRef.current;
 
+    // Acquisti ed eventi partono subito: ogni richiesta e una funzione separata,
+    // e in serie si pagherebbero due avvii a freddo.
+    const extras = Promise.all([
+      getMembershipPurchases(membershipId),
+      getMembershipEvents(membershipId),
+    ]);
+    extras.catch(() => {}); // gestito nella fase 2, che salta se la base fallisce
+
     // Fase 1: carica dati base (con loading globale)
     setLoading(true);
     try {
@@ -120,13 +128,10 @@ export function useAdminMemberships(options = {}) {
       setLoading(false); // fine fase 1
     }
 
-    // Fase 2: carica acquisti ed eventi in background (senza bloccare la UI)
+    // Fase 2: mostra acquisti ed eventi quando arrivano (senza bloccare la UI)
     setExtrasLoading(true);
     try {
-      const [purchases, events] = await Promise.all([
-        getMembershipPurchases(membershipId),
-        getMembershipEvents(membershipId),
-      ]);
+      const [purchases, events] = await extras;
 
       // evita update se nel frattempo è stato lanciato un altro loadOne
       if (reqId !== loadOneReqRef.current) return;

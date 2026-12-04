@@ -273,3 +273,41 @@ Dopo il completamento della release46635307749 (12:21:25UTC), campione HTTP200 l
 I campioni sono piccoli e possono contenere filtri diversi. Non rappresentano SLA o confronti causali
 prima/dopo. Record e riepilogo locali in `.local/admin-authenticated-after-release-46635307749.json`
 e `.local/admin-authenticated-after-release-summary.json`; nessun dato anagrafico nel documento.
+
+## Misura con traffico reale del 01/12/2026 (produzione)
+
+Finestra: dal termine del rilascio 46635307749 (12:21:25 UTC) alle 17:23 UTC circa; 337 record applicativi (324 risposte
+200, 1 201, 7 400, 5 401), tutti abbinati al log di richiesta Cloud Run per istanza, stato, metodo e orario di fine.
+Solo risposte 2xx. **Prima** = prima richiesta registrata da quell'istanza; **app** = `duration_ms` dell'handler;
+**totale** = latenza del log di piattaforma. Millisecondi, percentili nearest-rank.
+
+| Funzione | Prime | App p50 | Totale p50 | Totale max | Calde | App p50 | App p95 | Letture p50 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `get_memberships` | 5 | 513 | 5243 | 5496 | 14 | 1488 | 1979 | 698 |
+| `get_all_purchases` | 5 | 825 | 4045 | 5822 | 7 | 2764 | 3241 | 1385 |
+| `admin_get_all_events` | 5 | 752 | 3297 | 4858 | 29 | 330 | 651 | 13 |
+| `create_order_event` | 1 | 1926 | 11202 | 11202 | 0 | — | — | 55 |
+| `capture_order_event` | 1 | 3382 | 12422 | 12422 | 0 | — | — | 177 |
+| `get_next_event` | 8 | 204 | 5251 | 16301 | 30 | 87 | 194 | 13 |
+| `get_setting` | 15 | 147 | 6182 | 13366 | 25 | 63 | 207 | 1 |
+
+- Sulla prima richiesta la maggior parte dell'attesa precede l'handler (avvio istanza; 154 log di avvio nella finestra).
+  La quota dovuta agli import in cloud non e stata isolata.
+- A caldo le liste complete restano le piu lente: acquisti circa 2,8 s, soci circa 1,5 s.
+- Un solo campione per i due passi del checkout (11-12 s): indizio da confermare, non una statistica.
+- Limiti: campioni piccoli, filtri diversi tra le richieste, preflight `OPTIONS` non analizzati, tempi di rete e browser
+  esclusi. Analisi eseguita con uno script temporaneo non versionato.
+
+### Pagina del singolo socio
+
+Due aperture reali (13:46 e 14:24 UTC), tutte le funzioni a freddo, dai log di richiesta:
+
+| Apertura | `get_membership` | poi, in parallelo: acquisti / eventi | Dal primo GET all'ultima risposta |
+|---|---:|---:|---:|
+| 13:46 | 6,55 s | 6,63 / 7,25 s | 14,4 s |
+| 14:24 | 6,67 s | 7,66 / 7,23 s | 14,9 s |
+
+Alla misura, `loadOne` in `hooks/useAdminMemberships.js` avviava acquisti ed eventi solo dopo i dati base: due attese a
+freddo in serie. Ora le tre richieste partono insieme e i dati base compaiono comunque per primi
+(`tests/admin-member-loading.test.cjs`). Il totale a freddo dovrebbe avvicinarsi alla richiesta piu lenta (7-8 s
+stimati): da rimisurare dopo il rilascio. Coordinato con WS9 il 01/12, nessun conflitto.

@@ -241,6 +241,7 @@ class EventPaymentService:
             validation_result,
         )
         membership_lookup_payload = self._membership_lookup_to_payloads(membership_lookup)
+        self._assert_member_contacts_free(membership_targets)
 
         if membership_targets:
             membership_fee = self._get_membership_fee()
@@ -357,7 +358,34 @@ class EventPaymentService:
                 logger.exception("Unable to release checkout capacity after order creation failure")
             raise
 
+    _PHONE_OF_ANOTHER_CARD = (
+        "Il numero di telefono è già associato a una tessera registrata con un'altra email. "
+        "Usa l'email della tessera oppure contattaci."
+    )
+
+    def _assert_member_contacts_free(self, targets) -> None:
+        """A card created or renewed by this order cannot take a phone that belongs to another card.
+
+        Creating the card enforces this after the irreversible PayPal capture (membership_integrity), so checking
+        only by email at checkout left customers charged with no ticket. A renewal keeps the phone already stored
+        on the card, so it only matters when that phone is empty (prepare_renewal then copies the buyer's phone).
+        """
+        for person in targets or []:
+            phone = normalize_phone(person.phone)
+            if not phone:
+                continue
+            email = normalize_email(person.email)
+            own = self.membership_repository.find_by_email(email) if email else None
+            if own and own.phone:
+                continue
+            holder = self.membership_repository.find_by_phone(phone)
+            if holder and (not own or holder.id != own.id):
+                err = ValidationError("validation_error")
+                err.details = [self._PHONE_OF_ANOTHER_CARD]
+                raise err
+
     def _validate_memberships_before_capture(self, order: EventOrder) -> None:
+        self._assert_member_contacts_free(self._participants_from_payload(order.membership_targets or []))
         if order.purchase_mode not in (
                 EventPurchaseAccessType.ONLY_MEMBERS, EventPurchaseAccessType.ONLY_ALREADY_REGISTERED_MEMBERS):
             return

@@ -944,3 +944,14 @@ coordinatore su richiesta owner;nessuna stima token/costi disponibile.
 - Follow-up finale review_staging_triggers_current su23e0675:195Python/33Node indipendenti PASS,
   nessunP1/P2/P3; preparazione codice accettata. Reale completamento dryrun/IAM/inizializzazioni/attivazione
   restano non provati e non autorizzati. Primo blocco non chiuso; job email-tests ancora assente.
+
+## Claude Code, 01/12/2026: backend restructuring, blocchi 2 e 3
+
+Due incarichi delegati.
+
+- Agente `web-fetch` (modello predefinito dell'host): lettura della guida Google sul billing export. Concluso; esito
+  usato per confermare che la guida documenta solo l'attivazione da console.
+- `[Sonnet]` high: unica review indipendente del blocco `28e926f..2dde5eb`, sola lettura. Conclusa: nessun P1/P2; 1513
+  test backend passati nella review; due P3. Corretto il test mancante sui risultati tardivi di acquisti ed eventi
+  (fallisce senza la protezione, 7/7 con la protezione). Accettato come limite il secondo: un errore di import
+  dell'SDK diverso da `ImportError` emergerebbe al primo invio invece che all'avvio.

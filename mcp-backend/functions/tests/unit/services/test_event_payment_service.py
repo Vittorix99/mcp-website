@@ -113,6 +113,9 @@ class _DummyMembershipRepo:
     def find_by_email(self, email):
         return self.models_by_email.get(email)
 
+    def find_by_phone(self, phone):
+        return getattr(self, "models_by_phone", {}).get(phone)
+
     def update_from_model(self, membership_id, dto):
         self.updated.append((membership_id, dto))
 
@@ -806,3 +809,95 @@ def test_cleanup_winner_prevents_provider_capture(monkeypatch):
     monkeypatch.setattr(service, 'capture_paypal_order', lambda _: pytest.fail('Provider called after cleanup removed order'))
     with pytest.raises(NotFoundError):
         service.capture_order_event(OrderCaptureDTO(order_id='order-1'))
+
+
+def _buyer_with_phone_of_another_card():
+    """A buyer with a new email whose phone already belongs to a card registered with another email."""
+    buyer = CheckoutParticipantDTO(
+        name="Luigi",
+        surname="Verdi",
+        email="nuova@example.com",
+        phone="+390000000001",
+        birthdate="01-01-1990",
+    )
+    card = Membership(id="mem-9", name="Luigi", surname="Verdi", email="vecchia@example.com", phone="+390000000001")
+    return buyer, {"+390000000001": card}
+
+
+def test_create_order_event_rejects_phone_of_another_card_before_any_payment(monkeypatch):
+    """The phone belongs to a card with another email: stop before PayPal, the seat hold and the stored order."""
+    service = _make_service()
+    event = Event(title="Test", date="13-02-2026", price=10, fee=1, purchase_mode=EventPurchaseAccessType.ONLY_MEMBERS)
+    service.event_repository = _DummyEventRepo(model=event)
+    service.membership_settings_repository = _DummyMembershipSettingsRepo(fee=20.0)
+    buyer, service.membership_repository.models_by_phone = _buyer_with_phone_of_another_card()
+    monkeypatch.setattr("services.payments.event_payment_service.run_basic_checks",
+                        lambda *args, **kwargs: ParticipantCheckResult())
+    reserved = []
+    service.capacity_repository.reserve = lambda *args, **kwargs: reserved.append(args) or "token"
+    monkeypatch.setattr(service, "_get_paypal_gateway", lambda: pytest.fail("PayPal must not be called"))
+
+    with pytest.raises(ValidationError) as caught:
+        service.create_order_event(PreOrderDTO(cart=[PreOrderCartItemDTO(eventId="evt-1", participants=[buyer])]))
+
+    assert any("telefono" in line.lower() for line in caught.value.details)
+    assert "vecchia@example.com" not in str(caught.value.details), "The other member's email must not be disclosed"
+    assert reserved == []
+    assert service.order_repository.saved == []
+
+
+def test_capture_order_event_rejects_phone_of_another_card_before_paypal(monkeypatch):
+    """An order stored before the card appeared must still be stopped before the irreversible capture."""
+    service = _make_service()
+    future_date = (datetime.datetime.now() + datetime.timedelta(days=1)).strftime("%d-%m-%Y")
+    service.event_repository = _DummyEventRepo(model=Event(title="Test", date=future_date, start_time="23:00", end_time="05:00"))
+    buyer, service.membership_repository.models_by_phone = _buyer_with_phone_of_another_card()
+    order = EventOrder(
+        order_id="order-1", order_status="CREATED", purchase_type=PurchaseTypes.EVENT, cart=[{"eventId": "evt-1"}],
+        total=11.0, reference_id="evt-1", event_meta={}, event_id="evt-1", participants=[buyer.to_payload()],
+        event_price=10.0, event_fee=1.0, membership_targets=[buyer.to_payload()], membership_fee=10.0,
+        purchase_mode=EventPurchaseAccessType.ONLY_MEMBERS, capacity_reservation_id="token",
+    )
+    service.order_repository = _DummyOrderRepo(order_data=order.to_firestore(include_none=True))
+    capture_calls = []
+    monkeypatch.setattr(service, "capture_paypal_order", lambda order_id: capture_calls.append(order_id))
+
+    with pytest.raises(ValidationError) as caught:
+        service.capture_order_event(OrderCaptureDTO(order_id="order-1"))
+
+    assert any("telefono" in line.lower() for line in caught.value.details)
+    assert capture_calls == []
+    assert service.order_repository.captured_updates == []
+
+
+@pytest.mark.parametrize("own_card, other_card_phone, blocked", [
+    # Renewal: the card keeps its own phone, so a phone typed in the form never reaches another card.
+    (Membership(id="mem-1", email="mario@example.com", phone="+390000000000"), "+390000000000", False),
+    (Membership(id="mem-1", email="mario@example.com", phone="+390000000009"), "+390000000000", False),
+    # Renewal of a card without phone: the buyer's phone would be copied onto it, so another holder blocks it.
+    (Membership(id="mem-1", email="mario@example.com", phone=""), "+390000000000", True),
+    # New card: any holder of the phone blocks, whatever the case of the stored email.
+    (None, "+390000000000", True),
+])
+def test_member_contact_check_only_blocks_cards_that_would_take_the_phone(own_card, other_card_phone, blocked):
+    service = _make_service()
+    if own_card:
+        service.membership_repository.models_by_email = {"mario@example.com": own_card}
+    holder = Membership(id="mem-9", email="Altra@Example.COM", phone=other_card_phone)
+    service.membership_repository.models_by_phone = {other_card_phone: holder}
+    if own_card and own_card.phone == other_card_phone:
+        service.membership_repository.models_by_phone = {other_card_phone: own_card}
+
+    if blocked:
+        with pytest.raises(ValidationError):
+            service._assert_member_contacts_free([_participant()])
+    else:
+        service._assert_member_contacts_free([_participant()])
+
+
+def test_member_contact_check_ignores_a_free_or_missing_phone():
+    service = _make_service()
+    buyer = _participant()
+    service._assert_member_contacts_free([buyer])  # nobody holds the phone
+    service._assert_member_contacts_free([CheckoutParticipantDTO.model_construct(
+        name="A", surname="B", email="a@example.com", phone="", birthdate="01-01-1990")])
