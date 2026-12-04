@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """One-time staging migration to per-component identity, explicitly operated by the owner.
 
-Updates the existing HTTP functions and the SSR site in place with personal operator credentials, as a
+Updates the existing HTTP functions, Firestore triggers and SSR site in place with personal operator credentials, as a
 documented exception to the OIDC release. It never creates or deletes and is not a rollback baseline.
 """
 import argparse
@@ -20,24 +20,30 @@ require = release.require
 
 
 def validate_existing_inventory(manifest, functions, hosting):
-    """The migration only applies to the exact environment the bootstrap created."""
+    """The migration only applies to staging as released: HTTP functions, Firestore triggers and one SSR site."""
     codebase = lambda row: row.get('labels', {}).get('firebase-functions-codebase')
     python = {row['name'].rsplit('/', 1)[-1] for row in functions if codebase(row) == 'python_codebase'}
     site = [row for row in functions if codebase(row) == 'firebase-frameworks-' + manifest['project']]
-    expected = {row['id'] for row in manifest['bootstrap']['endpoints'] if row['kind'] == 'http'}
+    expected = {row['id'] for row in manifest['bootstrap']['endpoints'] if row['kind'] in release.STAGING_KINDS}
     require(python == expected and len(site) == 1 and len(functions) == len(python) + len(site),
-        'existing staging inventory matches the approved HTTP and SSR set')
+        'existing staging inventory matches the approved HTTP, trigger and SSR set')
     require(isinstance(hosting, dict) and bool(hosting.get('releases')), 'existing Hosting release')
 
 
 def validate_migration_retention(repository, name):
-    """No image may be deleted while 130 functions are being replaced; dry run and keep-only policies are fine."""
+    """No image may be deleted while the functions are being replaced; dry run and keep-only policies are fine."""
     policies = list(repository.get('cleanupPolicies', {}).values())
     require(repository.get('name') == name and
         (repository.get('labels', {}).get('firebase-functions-cleanup-opted-out') == 'true' or
          (bool(policies) and (repository.get('cleanupPolicyDryRun') is True or
                               all(policy.get('action') != 'DELETE' for policy in policies)))),
         'artifact retention that cannot delete images during migration')
+
+
+def verify_triggers(manifest, cloud):
+    """Each trigger must exist and let its own account invoke it: otherwise events are refused without any error."""
+    expected = sum(row['kind'] == 'event' for row in manifest['bootstrap']['endpoints'])
+    require(release.verify_trigger_invokers(manifest, cloud=cloud) == expected, 'every trigger present and invocable')
 
 
 def apply(manifest, env):
@@ -57,7 +63,8 @@ def apply(manifest, env):
         '--location', release.REGION, '--format=json(name,labels,cleanupPolicies,cleanupPolicyDryRun)'))
     validate_migration_retention(repository,
         'projects/' + manifest['project'] + '/locations/' + release.REGION + '/repositories/gcf-artifacts')
-    bootstrap.verify_deployed(manifest, cloud, web=1, stamps=False)
+    bootstrap.verify_deployed(manifest, cloud, web=1, stamps=False, kinds=release.STAGING_KINDS)
+    verify_triggers(manifest, cloud)
     release.write_configuration(manifest)
     scratch = ROOT / '.local/release'
     base = bootstrap.operator_environment(env)
@@ -79,9 +86,10 @@ def apply(manifest, env):
     record.write_text(json.dumps(result) + '\n')
     try:
         firebase('backend')
-        bootstrap.verify_deployed(manifest, cloud, web=1)
+        bootstrap.verify_deployed(manifest, cloud, web=1, kinds=release.STAGING_KINDS)
+        verify_triggers(manifest, cloud)  # a migration can move a trigger to another account
         firebase('hosting')
-        bootstrap.verify_deployed(manifest, cloud, hosting=True, web=1)
+        bootstrap.verify_deployed(manifest, cloud, hosting=True, web=1, kinds=release.STAGING_KINDS)
     except Exception:
         result['status'] = 'incomplete-owner-investigation-required'
         record.write_text(json.dumps(result) + '\n')
@@ -97,10 +105,10 @@ def main():
     manifest = bootstrap.prepare(os.environ, bootstrap.discover_endpoints())
     bootstrap.source_check(os.environ)
     # Validate against the real pinned CLI selector, without authenticating or deploying.
-    result = subprocess.run(['node', str(ROOT / 'scripts/deployment/firebase-bootstrap.cjs'), 'selectors'],
+    result = subprocess.run(['node', str(ROOT / 'scripts/deployment/firebase-migrate.cjs'), 'selectors'],
         cwd=ROOT, env=bootstrap.operator_environment(os.environ),
         input=json.dumps(manifest['bootstrap']['endpoints']), text=True, capture_output=True)
-    require(result.returncode == 0, 'exact pinned CLI HTTP selector')
+    require(result.returncode == 0, 'exact pinned CLI migration selector')
     plan = ROOT / '.local/release/migration-plan.json'
     if args.operation == 'prepare':
         plan.parent.mkdir(parents=True, exist_ok=True, mode=0o700)

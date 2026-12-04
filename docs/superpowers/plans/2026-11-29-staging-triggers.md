@@ -103,8 +103,8 @@ con CI verde. Poi prova a secco, approvazione, `create --apply` dal commit della
 - Gli snapshot presi prima dell'attivazione (130 servizi) non servono piu per il rollback manuale (inventario diverso,
   rifiuto); idem gli snapshot successivi dopo un `remove`. Il primo snapshot utile e quello del rilascio del merge.
 - Rientro completo: `remove` (prima a secco), poi subito il revert della PR. Stessa finestra: nessun rilascio in mezzo.
-- **Da fare prima del prossimo ri-baseline di staging:** `migrate_staging.py` accetta ancora solo 130 HTTP + SSR e con i
-  trigger presenti si rifiuta (sicuro). Va esteso agli 8 trigger, oppure i trigger vanno rimossi e ricreati.
+- Ri-baseline di staging: `migrate_staging.py` esteso agli 8 trigger il 01/12/2026 (aggiornamento sul posto, verifica
+  degli invoker prima e dopo il backend). Non ancora eseguito contro staging in questa forma.
 
 ## Interruttore dei test email nella pipeline (richiesto dal proprietario)
 

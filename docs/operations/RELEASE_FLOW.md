@@ -162,8 +162,8 @@ TRIGGERS_APPROVED=true .venv/bin/python scripts/deployment/activate_staging_trig
   mcp-website-dev-39539 --quiet` e `gcloud projects remove-iam-policy-binding ... --condition=None`.
 - Il rollback del traffico non ripristina i trigger Eventarc: e accettabile solo perche i filtri vengono dai file di
   topologia, esclusi dai rilasci automatici. Gli snapshot di prima dell'attivazione non valgono piu per il rollback manuale.
-- Ri-baseline di staging: `migrate_staging.py` non conosce ancora i trigger e con trigger presenti si rifiuta; va esteso
-  prima del prossimo ri-baseline (oppure rimuovere e ricreare i trigger).
+- Ri-baseline di staging: `migrate_staging.py` aggiorna sul posto anche gli 8 trigger (dal 01/12/2026, non ancora
+  eseguito in questa forma); un trigger mancante o non invocabile lo ferma.
 
 Il controllo iniziale `actAs` del CLI fissato viene indirizzato agli account dedicati
 build/runtime/SSR del manifest, con verifica del progetto e risultato strettamente positivo.
@@ -199,9 +199,10 @@ ordinario via OIDC.
 - Strumento: `scripts/deployment/migrate_staging.py` (`prepare`, `apply`) + `firebase-migrate.cjs`.
 - Protezioni: solo staging; commit pulito di `origin/main` approvato; operatore con OAuth personale verificato;
   `MIGRATION_APPROVED=true` (consenso distinto da quelli del bootstrap); l'inventario cloud deve coincidere
-  esattamente con le 130 funzioni HTTP + 1 SSR create dal bootstrap.
-- Può solo **aggiornare** le funzioni approvate: creare, cancellare, trigger e scheduler sono rifiutati dalle guardie;
-  concorrenza 3. Fasi: backend, verifica di tutti gli stamp, sito, verifica con smoke.
+  esattamente con le funzioni HTTP, gli 8 trigger e il sito SSR del codice (un trigger mancante la ferma).
+- Può solo **aggiornare** le funzioni HTTP e i trigger Firestore esistenti: creare, cancellare e scheduler sono rifiutati
+  dalle guardie; concorrenza 3. Fasi: backend, verifica di tutti gli stamp e che ogni trigger possa invocare il suo
+  servizio (controllo ripetuto anche prima del primo aggiornamento), sito, verifica con smoke.
 - Prima del primo aggiornamento controlla anche identità di build/runtime delle funzioni e la retention del registro
   (nessuna policy che possa cancellare immagini, salvo dry run); non può scrivere IAM dei segreti.
 - Va eseguita da un checkout pulito di `origin/main` con le proprie dipendenze installate (`npm ci`), non da un
@@ -285,8 +286,8 @@ Secondo caso, il 30/11/2026: la memoria del sito a 512 MiB (`firebase.json`) ha 
 snapshot, senza modifiche. La riga e stata ritirata: rientra nel prossimo ri-baseline, insieme alle altre di topologia.
 
 Procedura: un aggiornamento sul posto con le credenziali dell'operatore, che ristampa l'identita di ogni funzione al nuovo commit.
-- Staging: `scripts/deployment/migrate_staging.py prepare|apply` (130 funzioni HTTP + sito, `MIGRATION_APPROVED=true`).
-  Con i trigger attivi si rifiuta finche non viene esteso (vedi "Attivazione dei trigger su staging").
+- Staging: `scripts/deployment/migrate_staging.py prepare|apply` (funzioni HTTP, 8 trigger e sito,
+  `MIGRATION_APPROVED=true`). Esteso ai trigger il 01/12/2026, non ancora eseguito in questa forma.
 - Produzione: `scripts/deployment/migrate_production.py check|apply --update-only` (tutte le funzioni esistono: nessuna creazione),
   stessi controlli e consensi della migrazione, `PRODUCTION_MIGRATION_APPROVED=true`. Prima `check` (sola lettura).
 - Regola: raggruppare le modifiche di topologia in un solo ri-baseline per ambiente.
