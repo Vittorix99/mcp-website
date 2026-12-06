@@ -5,6 +5,10 @@ import requests
 from config.runtime_settings import ProviderMode, RuntimeConfigurationError, get_provider_settings
 
 
+class GenderServiceUnavailable(Exception):
+    """The provider could not answer (network, timeout, rate limit, bad reply): not the same as an unknown name."""
+
+
 class GenderLookupProtocol(Protocol):
     def lookup(self, name: str) -> tuple[str, float]: ...
 
@@ -40,8 +44,8 @@ class HttpGenderLookup:
             response.raise_for_status()
             data = response.json() or {}
             return data.get("gender") or "N/A", round(float(data.get("probability") or 0), 2)
-        except (requests.RequestException, TypeError, ValueError):
-            return "N/A", 0.0
+        except (requests.RequestException, TypeError, ValueError) as exc:
+            raise GenderServiceUnavailable(type(exc).__name__) from exc
 
 
 def build_gender_lookup(settings=None) -> GenderLookupProtocol:

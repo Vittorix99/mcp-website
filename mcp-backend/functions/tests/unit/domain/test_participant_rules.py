@@ -124,3 +124,63 @@ def test_identity_check_ignores_a_buyer_who_uses_the_card_email():
     result = _check_identity([_member()], EventPurchaseAccessType.ONLY_MEMBERS, email="vecchia@example.com")
 
     assert _ALREADY_MEMBER not in result.errors
+
+
+# --- only-females check: a gender service outage must never block a payment -------------------------------------
+
+from services.gender.gender_service import GenderServiceUnavailable
+
+_ONLY_FEMALES_ERROR = "Non è possibile acquistare la partecipazione all'evento al momento"
+
+
+class _Lookup:
+    def __init__(self, outcomes):
+        self.outcomes = list(outcomes)
+        self.calls = 0
+
+    def lookup(self, _name):
+        self.calls += 1
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+
+def _only_females(monkeypatch, outcomes, name="Giulia"):
+    monkeypatch.setattr("domain.participant_rules._GENDER_CACHE", {})
+    lookup = _Lookup(outcomes)
+    monkeypatch.setattr("domain.participant_rules.build_gender_lookup", lambda: lookup)
+    person = SimpleNamespace(name=name, surname="Rossi", email="g@example.com", phone="+390000000000",
+                             birthdate="01-01-1990")
+    check = lambda: run_basic_checks(  # noqa: E731
+        "evt-1", [person], Event(title="Test", date="13-02-2026", only_females=True),
+        participant_repository=_NoParticipants(), membership_repository=_NoMembers())
+    return check, lookup
+
+
+def test_only_females_accepts_when_gender_service_is_unavailable(monkeypatch):
+    check, _ = _only_females(monkeypatch, [GenderServiceUnavailable("429")])
+
+    assert _ONLY_FEMALES_ERROR not in check().errors
+
+
+def test_only_females_still_rejects_unknown_name(monkeypatch):
+    check, _ = _only_females(monkeypatch, [("N/A", 0.0)], name="Xyzzy")
+
+    assert _ONLY_FEMALES_ERROR in check().errors
+
+
+def test_only_females_still_rejects_male_and_accepts_female(monkeypatch):
+    check, _ = _only_females(monkeypatch, [("male", 0.99)], name="Mario")
+    assert _ONLY_FEMALES_ERROR in check().errors
+
+    check, _ = _only_females(monkeypatch, [("female", 0.99)])
+    assert _ONLY_FEMALES_ERROR not in check().errors
+
+
+def test_gender_outage_is_not_cached(monkeypatch):
+    check, lookup = _only_females(monkeypatch, [GenderServiceUnavailable("429"), ("male", 0.99)], name="Mario")
+
+    assert _ONLY_FEMALES_ERROR not in check().errors      # outage: accepted
+    assert _ONLY_FEMALES_ERROR in check().errors          # service back: real answer, not a cached "N/A"
+    assert lookup.calls == 2

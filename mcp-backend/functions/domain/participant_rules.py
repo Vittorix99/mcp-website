@@ -47,7 +47,12 @@ def _normalize_text(value: str) -> str:
     return " ".join(s.split())
 
 
-def _get_gender_cached(name: str):
+def _get_gender_cached(name: str) -> Optional[Tuple[str, float]]:
+    """Gender of the first name, or None when the service could not answer.
+
+    An unknown name is a real answer ("N/A") and is cached. An outage is not: it is never cached, so one
+    rate-limit hit cannot turn a name into "unknown" for the life of the instance.
+    """
     key = (name or "").strip().split(" ")[0].lower()
     if not key:
         return ("N/A", 0.0)
@@ -55,12 +60,11 @@ def _get_gender_cached(name: str):
         return _GENDER_CACHE[key]
     try:
         gender, prob = build_gender_lookup().lookup(key)
-        _GENDER_CACHE[key] = (gender, round(prob, 2))
-        return _GENDER_CACHE[key]
     except Exception:
-        logger.warning("Non-critical gender enrichment unavailable")
-        _GENDER_CACHE[key] = ("N/A", 0.0)
-        return _GENDER_CACHE[key]
+        logger.warning("Gender service unavailable: the only-females check is skipped for this participant")
+        return None
+    _GENDER_CACHE[key] = (gender, round(prob, 2))
+    return _GENDER_CACHE[key]
 
 
 # Generic on purpose: it must not confirm to a stranger that a phone number belongs to a card.
@@ -176,8 +180,9 @@ def run_basic_checks(
         seen_phones.add(phone)
 
         if only_females:
-            gender, _ = _get_gender_cached(name)
-            if gender != "female":
+            answer = _get_gender_cached(name)
+            # No answer means the service is down: this check must never block a payment.
+            if answer is not None and answer[0] != "female":
                 non_females.append(f"{name} {surname} <{email or phone}>")
 
     if under21:
