@@ -18,7 +18,7 @@ from paypalserversdk.paypal_serversdk_client import PaypalServersdkClient
 from domain.membership_rules import (
     build_renewal_record, is_membership_active, membership_matches_year, membership_years_from_renewals,
 )
-from domain.participant_rules import run_basic_checks
+from domain.participant_rules import assert_member_contacts_free, run_basic_checks
 from domain.registration_rules import checkout_keys
 from dto.preorder import (
     CheckoutParticipantDTO,
@@ -358,31 +358,8 @@ class EventPaymentService:
                 logger.exception("Unable to release checkout capacity after order creation failure")
             raise
 
-    _PHONE_OF_ANOTHER_CARD = (
-        "Il numero di telefono è già associato a una tessera registrata con un'altra email. "
-        "Usa l'email della tessera oppure contattaci."
-    )
-
     def _assert_member_contacts_free(self, targets) -> None:
-        """A card created or renewed by this order cannot take a phone that belongs to another card.
-
-        Creating the card enforces this after the irreversible PayPal capture (membership_integrity), so checking
-        only by email at checkout left customers charged with no ticket. A renewal keeps the phone already stored
-        on the card, so it only matters when that phone is empty (prepare_renewal then copies the buyer's phone).
-        """
-        for person in targets or []:
-            phone = normalize_phone(person.phone)
-            if not phone:
-                continue
-            email = normalize_email(person.email)
-            own = self.membership_repository.find_by_email(email) if email else None
-            if own and own.phone:
-                continue
-            holder = self.membership_repository.find_by_phone(phone)
-            if holder and (not own or holder.id != own.id):
-                err = ValidationError("validation_error")
-                err.details = [self._PHONE_OF_ANOTHER_CARD]
-                raise err
+        assert_member_contacts_free(targets, self.membership_repository)
 
     def _validate_memberships_before_capture(self, order: EventOrder) -> None:
         self._assert_member_contacts_free(self._participants_from_payload(order.membership_targets or []))

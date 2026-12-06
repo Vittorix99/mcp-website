@@ -6,6 +6,7 @@ from typing import Dict, List, Optional, Protocol, Set, Tuple, Union
 
 from services.gender.gender_service import build_gender_lookup
 from domain.membership_rules import is_membership_active, membership_matches_year
+from errors.service_errors import ValidationError
 from interfaces.repositories import MembershipRepositoryProtocol, ParticipantRepositoryProtocol
 from models import Event, EventPurchaseAccessType, Membership
 from repositories.membership_repository import MembershipRepository
@@ -60,6 +61,35 @@ def _get_gender_cached(name: str):
         logger.warning("Non-critical gender enrichment unavailable")
         _GENDER_CACHE[key] = ("N/A", 0.0)
         return _GENDER_CACHE[key]
+
+
+# Generic on purpose: it must not confirm to a stranger that a phone number belongs to a card.
+CONTACT_PROBLEM = (
+    "Non è possibile procedere con questi contatti. "
+    "Se sei già socio usa l'email della tessera, altrimenti contattaci."
+)
+
+
+def assert_member_contacts_free(targets, membership_repository: MembershipRepositoryProtocol) -> None:
+    """A card created or renewed by this order cannot take a phone that belongs to another card.
+
+    Creating the card enforces this after the irreversible PayPal capture (membership_integrity), so checking
+    only by email at checkout left customers charged with no ticket. A renewal keeps the phone already stored
+    on the card, so it only matters when that phone is empty (prepare_renewal then copies the buyer's phone).
+    """
+    for person in targets or []:
+        phone = normalize_phone(person.phone)
+        if not phone:
+            continue
+        email = normalize_email(person.email)
+        own = membership_repository.find_by_email(email) if email else None
+        if own and own.phone:
+            continue
+        holder = membership_repository.find_by_phone(phone)
+        if holder and (not own or holder.id != own.id):
+            err = ValidationError("validation_error")
+            err.details = [CONTACT_PROBLEM]
+            raise err
 
 
 def _is_valid_member(member: Membership, today: Optional[datetime] = None) -> bool:

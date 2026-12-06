@@ -502,3 +502,55 @@ def test_check_participants_happy_path(monkeypatch):
     payload = service.check_participants("evt-1", [_checkout_dto()])
 
     assert payload.valid is True
+
+
+_CONTACT_PROBLEM = (
+    "Non è possibile procedere con questi contatti. "
+    "Se sei già socio usa l'email della tessera, altrimenti contattaci."
+)
+
+
+def _members_only_service(monkeypatch, mode, result=None):
+    service = _make_service()
+    service.event_repository = _DummyEventRepo(
+        model=Event(title="Test", date="13-02-2026", purchase_mode=mode)
+    )
+    monkeypatch.setattr(
+        "services.events.participants_service.run_basic_checks",
+        lambda *args, **kwargs: result or ParticipantCheckResult(),
+    )
+    return service
+
+
+def test_check_participants_rejects_phone_of_another_card_before_payment(monkeypatch):
+    # Un acquisto che crea la tessera non puo' usare il telefono di un'altra tessera.
+    service = _members_only_service(monkeypatch, EventPurchaseAccessType.ONLY_MEMBERS)
+    service.membership_repository.by_phone["+390000000000"] = Membership(
+        id="mem-9", email="altra@example.com", phone="+390000000000"
+    )
+
+    with pytest.raises(ValidationError) as exc:
+        service.check_participants("evt-1", [_checkout_dto()])
+
+    assert exc.value.details == [_CONTACT_PROBLEM]
+
+
+def test_check_participants_phone_check_skips_events_without_new_cards(monkeypatch):
+    service = _members_only_service(monkeypatch, EventPurchaseAccessType.PUBLIC)
+    service.membership_repository.by_phone["+390000000000"] = Membership(
+        id="mem-9", email="altra@example.com", phone="+390000000000"
+    )
+
+    assert service.check_participants("evt-1", [_checkout_dto()]).valid is True
+
+
+def test_check_participants_phone_check_skips_existing_members(monkeypatch):
+    own = Membership(id="mem-1", email="mario@example.com", phone="+390000000000")
+    service = _members_only_service(
+        monkeypatch,
+        EventPurchaseAccessType.ONLY_MEMBERS,
+        ParticipantCheckResult(membership_docs={"mario@example.com": own}),
+    )
+    service.membership_repository.by_phone["+390000000000"] = own
+
+    assert service.check_participants("evt-1", [_checkout_dto()]).valid is True
