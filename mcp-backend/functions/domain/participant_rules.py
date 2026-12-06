@@ -11,7 +11,7 @@ from interfaces.repositories import MembershipRepositoryProtocol, ParticipantRep
 from models import Event, EventPurchaseAccessType, Membership
 from repositories.membership_repository import MembershipRepository
 from repositories.participant_repository import ParticipantRepository
-from utils.events_utils import is_Under_21, is_minor, normalize_email, normalize_phone
+from utils.events_utils import is_Under_21, is_minor, normalize_email, normalize_phone, suggest_email_fix
 
 
 logger = logging.getLogger("ParticipantRules")
@@ -137,6 +137,10 @@ def run_basic_checks(
             if "Dati mancanti per alcuni partecipanti: email, telefono o data di nascita." not in result.errors:
                 result.errors.append("Dati mancanti per alcuni partecipanti: email, telefono o data di nascita.")
             continue
+
+        suggested = suggest_email_fix(email)
+        if suggested:
+            result.errors.append(f"L'email {email} sembra contenere un refuso: intendevi {suggested}?")
 
         if is_minor(birth) and "Uno o più partecipanti non sono maggiorenni." not in result.errors:
             result.errors.append("Uno o più partecipanti non sono maggiorenni.")
