@@ -92,6 +92,21 @@ def assert_member_contacts_free(targets, membership_repository: MembershipReposi
             raise err
 
 
+ALREADY_MEMBER = "Risulti già tesserato: per acquistare questo biglietto usa l'email della tua tessera."
+_CARD_MODES = (EventPurchaseAccessType.ONLY_MEMBERS, EventPurchaseAccessType.ONLY_ALREADY_REGISTERED_MEMBERS)
+
+
+def _same_person_has_card(name, surname, birthdate, membership_repository) -> bool:
+    """Same name, surname and birth date as an existing card: very likely the same member under another email."""
+    wanted = (_normalize_text(name), _normalize_text(surname))
+    if not all(wanted) or not birthdate:
+        return False
+    return any(
+        (_normalize_text(member.name), _normalize_text(member.surname)) == wanted
+        for member in membership_repository.list_by_birthdate(birthdate)
+    )
+
+
 def _is_valid_member(member: Membership, today: Optional[datetime] = None) -> bool:
     if today is None:
         today = datetime.now(timezone.utc)
@@ -218,6 +233,11 @@ def run_basic_checks(
                 else:
                     is_member = True
                     label = f"{member_model.name.strip()} {member_model.surname.strip()} <{email}>".strip()
+
+        if (not member_model and event_data.purchase_mode in _CARD_MODES
+                and _same_person_has_card(name, surname, participant.birthdate, membership_repository)
+                and ALREADY_MEMBER not in result.errors):
+            result.errors.append(ALREADY_MEMBER)
 
         if is_member and member_model:
             result.members.append(label)

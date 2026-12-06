@@ -71,6 +71,13 @@ class MembershipRepository(BaseRepository[Membership]):
             return None
         return self._model_from_snapshot(docs[0])
 
+    def list_by_birthdate(self, birthdate: str) -> List[Membership]:
+        """Cards born on that date, a handful at most: callers compare name and surname themselves."""
+        if not birthdate:
+            return []
+        docs = self.collection.where(filter=FieldFilter("birthdate", "==", birthdate)).limit(50).get()
+        return [self._model_from_snapshot(doc) for doc in docs]
+
     def create(self, membership: Membership) -> str:
         return self.create_from_model(membership)
 

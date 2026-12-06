@@ -114,6 +114,9 @@ class MembershipRepositoryProtocol(Protocol):
     def find_by_phone(self, phone: str) -> Optional[Membership]:
         ...
 
+    def list_by_birthdate(self, birthdate: str) -> List[Membership]:
+        ...
+
     def create(self, membership: Membership) -> str:
         ...
 
