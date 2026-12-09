@@ -476,3 +476,23 @@ test("settings: both payload shapes, values keep their type", async () => {
   assert.ok(m.fromInput("{", { a: 1 }).error)
   assert.deepEqual(m.fromInput("ciao", "x"), { value: "ciao" })
 })
+
+test("radio: date conversion, season and episode payloads, uploads", async () => {
+  const m = await load("lib/admin-next/radio.js")
+  assert.equal(m.toDateInputValue("2026-03-04T10:00:00Z"), "2026-03-04")
+  assert.equal(m.toDateInputValue("04-03-2026"), "2026-03-04")
+  assert.equal(m.toDateInputValue({ seconds: 86400 }), "1970-01-02")
+  assert.equal(m.toDateInputValue(null), "")
+  assert.deepEqual(Object.keys(m.validateSeason({ name: " ", year: "1" })).sort(), ["name", "year"])
+  assert.deepEqual(m.seasonPayload({ name: " S1 ", year: "2026", description: "  " }), { name: "S1", year: 2026 })
+  assert.deepEqual(m.seasonPayload({ name: "S1", year: "2026", description: "d" }), { name: "S1", year: 2026, description: "d" })
+  assert.deepEqual(Object.keys(m.validateEpisode({ soundcloudUrl: "x", seasonId: "", episodeNumber: "0" }, { creating: true })).sort(), ["episodeNumber", "seasonId", "soundcloudUrl"])
+  assert.deepEqual(m.validateEpisode({ seasonId: "s", episodeNumber: "3" }, { creating: false }), {})
+  const f = { soundcloudUrl: " https://soundcloud.com/a ", seasonId: "s", episodeNumber: "3", description: " ", recordedAt: "" }
+  const videos = [{ url: "u1", progress: 100 }, { url: null, error: "x", progress: 0 }]
+  assert.deepEqual(m.episodePayload(f, { creating: true, videos, artwork: { url: "a", progress: 100 } }), { soundcloudUrl: "https://soundcloud.com/a", seasonId: "s", episodeNumber: 3, description: null, videoUrls: ["u1"], customArtworkUrl: "a", recordedAt: null })
+  assert.equal("recordedAt" in m.episodePayload(f, { creating: false }), false)
+  assert.equal(m.isUploading([{ url: null, progress: 40 }], null), true)
+  assert.equal(m.isUploading([{ url: null, progress: 40, error: "x" }], null), false)
+  assert.equal(m.filterEpisodes([{ seasonId: "a" }, { seasonId: "b" }], "a").length, 1)
+})
