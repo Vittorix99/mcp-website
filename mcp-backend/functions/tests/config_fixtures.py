@@ -2,7 +2,7 @@
 
 
 def cloud_environment(environment):
-    return {
+    env = {
         "MCP_ENV": environment,
         "PAYPAL_CLIENT_ID": "fake-public-client",
         "PAYPAL_CLIENT_SECRET": "fake-private-secret",
@@ -12,3 +12,7 @@ def cloud_environment(environment):
         "SOUNDCLOUD_CLIENT_ID": "fake-radio-client",
         "SOUNDCLOUD_CLIENT_SECRET": "fake-radio-secret",
     }
+    if environment == "production":
+        # Production runs the real gender provider (environment_catalog.json); staging uses the fake.
+        env["GENDER_API_KEY"] = "fake-gender-key"
+    return env

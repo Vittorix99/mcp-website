@@ -35,7 +35,7 @@
       "allowed_origins": ["https://musiconnectingpeople.com", "https://mcp-website-2a1ad.web.app"],
       "credential_mode": "adc",
       "emulators": {},
-      "providers": {"paypal": "live", "mail": "live", "sender": "disabled", "pass2u": "live", "gender": "disabled", "soundcloud": "live"}
+      "providers": {"paypal": "live", "mail": "live", "sender": "disabled", "pass2u": "live", "gender": "live", "soundcloud": "live"}
     }
   }
 }
