@@ -100,14 +100,14 @@ export function MembershipPanel({ id, refreshKey = 0, onClose, onEdit, onChanged
             </section>
             <section className="an-box" aria-label="Acquisti">
               <h3 style={{ fontSize: "1rem" }}>Acquisti ({purchases.length})</h3>
-              {purchasesFailed ? <p role="alert">Acquisti: non disponibili, riprova.</p> : purchases.length ? purchases.map((p) => (
+              {purchasesFailed ? <p className="an-note" role="alert">Acquisti: non disponibili, riprova.</p> : purchases.length ? purchases.map((p) => (
                 <p key={p.id ?? p.transaction_id}>{TYPE[p.type] ?? p.type ?? "—"} · {p.amount_total != null ? formatEuro(Number(p.amount_total)) : "—"} · {day(p.timestamp)}{" "}
                   {p.id ? <Link href={`/admin-next/purchases?q=${encodeURIComponent(p.id)}`}>apri</Link> : null}</p>
               )) : <p>Nessun acquisto.</p>}
             </section>
             <section className="an-box" aria-label="Eventi partecipati">
               <h3 style={{ fontSize: "1rem" }}>Eventi partecipati ({events.length})</h3>
-              {eventsFailed ? <p role="alert">Eventi: non disponibili, riprova.</p> : events.length ? events.map((e) => (
+              {eventsFailed ? <p className="an-note" role="alert">Eventi: non disponibili, riprova.</p> : events.length ? events.map((e) => (
                 <p key={e.id}><Link href={`/admin-next/events/${e.id}`}>{e.title}</Link> · {e.date ?? "—"}</p>
               )) : <p>Nessun evento.</p>}
             </section>

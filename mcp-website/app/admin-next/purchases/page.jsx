@@ -172,7 +172,7 @@ function PurchasesScreen() {
             <section aria-labelledby="an-linked-h">
               <h2 id="an-linked-h">Partecipanti collegati</h2>
               {linkedFailed ? (
-                <p role="alert">Non sono riuscito a leggere i partecipanti collegati. <button type="button" className="an-btn" onClick={() => setLinkedRetry((v) => v + 1)}>Riprova</button></p>
+                <p className="an-note" role="alert">Non sono riuscito a leggere i partecipanti collegati. <button type="button" className="an-btn" onClick={() => setLinkedRetry((v) => v + 1)}>Riprova</button></p>
               ) : linked === null ? <p>Carico…</p> : linked.length === 0 ? <p>Nessun partecipante collegato a questo acquisto.</p> : (
                 <ul className="an-list">{linked.map((p) => <li key={p.id} className="an-card"><span className="an-card-main an-cell-main"><b>{p.name} {p.surname}</b><small>{p.email}</small></span></li>)}</ul>
               )}
