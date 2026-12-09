@@ -960,4 +960,6 @@ Due incarichi delegati.
 
 | Modello | Incarico delegato | Effort | Stato ed evidenza |
 |---|---|---|---|
-| Sonnet 5.5 (Claude Code) | `ws9_admin_next_review`: review indipendente in sola lettura di acquisti, tessere, newsletter, eventi | high | In corso al 2026-12-09; esito da registrare dopo l'accettazione |
+| Sonnet 5.5 (Claude Code) | `ws9_admin_next_review`: review indipendente in sola lettura di acquisti, tessere, newsletter, eventi (perimetro Task 3) | high | Concluso e accettato: approvato, 0 Critical/0 Important/2 Minor |
+| Sonnet 5.5 (Claude Code) | `ws9_admin_next_final_review`: review indipendente in sola lettura di tutto il ramo `feat/ws9-admin-next` (5febb85..3befac8) | high | Concluso e accettato: pronto "con correzioni" (ready to merge with fixes), 0 Critical/3 Important/8 Minor |
+| Claude Code (Sonnet 5, sottoagente diretto, nessuna delega) | Giro di fix sui rilievi della review finale: 2 Important e 8 Minor corretti (1 Important, le email omaggio, parcheggiato come workstream separato); test e fix aggiunti a `tests/admin-next-logic.test.cjs` | n/d (implementazione diretta, non delega Luna/Sol) | Concluso: `node --test tests/admin-next-logic.test.cjs` 39/39 PASS, eslint `app/admin-next components/admin-next` 0 errori/1 warning preesistente, `npm run test:config` 150/151 (unico fallimento noto e preesistente, `deployment-iam-guard.test.cjs:519`) |
