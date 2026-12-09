@@ -1093,7 +1093,7 @@ Non esiste al momento una API admin pubblicata per consultarli. La scelta attual
 | Pacchetto | Versione | Scopo |
 |---|---|---|
 | `firebase-admin` | 6.2.0 | Firebase SDK |
-| `firebase-functions` | 0.4.3 | Cloud Functions |
+| `firebase-functions` | 0.5.0 | Cloud Functions |
 | `google-auth` | 2.22.0 | Auth Google |
 | `pydantic[email]` | >=2.0,<3.0 | DTO request/response e validazione payload |
 | `mailersend` | latest | Invio email transazionale |
