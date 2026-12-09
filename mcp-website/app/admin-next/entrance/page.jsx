@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { PageHeader } from "@/components/admin-next/PageHeader"
-import { EmptyState, LoadingList } from "@/components/admin-next/States"
+import { EmptyState, ErrorState, LoadingList } from "@/components/admin-next/States"
 import { EventPicker } from "@/components/admin-next/EventPicker"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
 import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
@@ -146,21 +146,31 @@ function LocationBox({ eventId, participants, send, job }) {
   const [data, setData] = useState(EMPTY_LOCATION)
   const [published, setPublished] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [togglingPublished, setTogglingPublished] = useState(false)
   const [note, setNote] = useState("")
   const [confirm, setConfirm] = useState(false)
   const running = job.status === "running"
 
-  useEffect(() => {
+  const load = useCallback(() => {
     let live = true
     setLoading(true)
+    setFailed(false)
+    // Reset first: an event switch must never keep showing the previous event's
+    // address/published state while the new one is loading or if it fails to load.
+    setData(EMPTY_LOCATION)
+    setPublished(false)
     safeFetch(`${endpoints.admin.events.getLocation}?event_id=${eventId}`, "GET").then((res) => {
-      if (!live || res?.error) return
+      if (!live) return
+      if (res?.error) { setFailed(true); return }
       setData(normalizeLocation(res))
       setPublished(Boolean(res.published))
-    }).catch(() => {}).finally(() => live && setLoading(false))
+    }).catch(() => { if (live) setFailed(true) }).finally(() => live && setLoading(false))
     return () => { live = false }
   }, [eventId])
+
+  useEffect(() => load(), [load])
 
   const set = (k) => (e) => setData((d) => ({ ...d, [k]: e.target.value }))
 
@@ -175,9 +185,12 @@ function LocationBox({ eventId, participants, send, job }) {
   }
 
   async function togglePublished(next) {
-    const res = await safeFetch(endpoints.admin.events.toggleLocationPublished, "PATCH", { event_id: eventId, published: next })
-    if (res?.error) return setError(res.error)
-    setPublished(next)
+    setTogglingPublished(true)
+    try {
+      const res = await safeFetch(endpoints.admin.events.toggleLocationPublished, "PATCH", { event_id: eventId, published: next })
+      if (res?.error) return setError(res.error)
+      setPublished(next)
+    } finally { setTogglingPublished(false) }
   }
 
   const toSend = participants.filter((p) => !p.location_sent && p.payment_method !== "omaggio").length
@@ -185,14 +198,14 @@ function LocationBox({ eventId, participants, send, job }) {
   return (
     <section className="an-box an-form" id="posizione" aria-labelledby="an-loc-h">
       <h2 id="an-loc-h" className="wide">Posizione</h2>
-      {loading ? <p className="wide">Carico…</p> : (
+      {failed ? <div className="wide"><ErrorState onRetry={load}>La posizione non si è caricata.</ErrorState></div> : loading ? <p className="wide">Carico…</p> : (
         <>
           <label className="an-field"><span>Nome del posto</span><input value={data.label} onChange={set("label")} /></label>
           <label className="an-field"><span>Indirizzo preciso</span><input value={data.address} onChange={set("address")} /></label>
           <label className="an-field"><span>Link a Google Maps</span><input value={data.maps_url} onChange={set("maps_url")} /></label>
           <label className="an-field"><span>Link per la mappa incorporata</span><input value={data.maps_embed_url} onChange={set("maps_embed_url")} /></label>
           <label className="an-field wide"><span>Messaggio nell&apos;email</span><textarea className="an-input" rows={3} value={data.message} onChange={set("message")} /></label>
-          <label className="an-check wide"><input type="checkbox" checked={published} onChange={(e) => togglePublished(e.target.checked)} /> Posizione pubblicata (visibile ai soci)</label>
+          <label className="an-check wide"><input type="checkbox" checked={published} disabled={togglingPublished} onChange={(e) => togglePublished(e.target.checked)} /> Posizione pubblicata (visibile ai soci)</label>
           <div className="an-actions wide">
             <button type="button" className="an-btn" disabled={saving} onClick={save}>{saving ? "Salvo…" : "Salva posizione"}</button>
             {note ? <span role="status">{note}</span> : null}
