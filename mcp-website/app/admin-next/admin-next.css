@@ -193,3 +193,14 @@ a.an-num:hover, button.an-num:hover { background: var(--an-white); }
 .an-main a:not(.an-btn):not(.an-num) { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; font-weight: 700; }
 .an-night .an-btn.primary { border-color: var(--an-ink); }
 .an-section > h2 { margin-bottom: 8px; }
+
+/* two columns (Ingressi e posizione) */
+.an-split { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.an-stack { display: grid; gap: 22px; min-width: 0; }
+.an-box { background: var(--an-white); border-top: 2px solid var(--an-ink); padding: 16px; display: grid; gap: 14px; }
+.an-box.an-form { display: grid; }
+.an-url { background: var(--an-paper); padding: 10px; overflow-wrap: anywhere; font-family: ui-monospace, Menlo, monospace; font-size: .875rem; }
+.an-tokens progress { width: 100%; height: 14px; accent-color: var(--an-green); }
+.an-tokens textarea.an-input { min-height: 88px; resize: vertical; }
+.an-list > li.an-card { border-bottom: 1px solid var(--an-line); }
+@media (max-width: 899px) { .an-split { grid-template-columns: minmax(0, 1fr); } }

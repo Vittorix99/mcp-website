@@ -24,6 +24,7 @@ export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onS
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
+  const [submitError, setSubmitError] = useState("")
   const [cards, setCards] = useState([])
   const [cardQuery, setCardQuery] = useState("")
   const locked = editing && isLinked(initial)
@@ -31,6 +32,7 @@ export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onS
   useEffect(() => {
     if (!open) return
     setErrors({})
+    setSubmitError("")
     setCardQuery("")
     setForm(editing ? { ...EMPTY, ...initial, price: initial.price ?? "", send_ticket_on_create: false } : { ...EMPTY, price: defaultPrice ?? "" })
   }, [open, editing, initial, defaultPrice])
@@ -59,9 +61,12 @@ export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onS
     setErrors(found)
     if (Object.keys(found).length) return
     setBusy(true)
+    setSubmitError("")
     try {
       await onSubmit(form)
       onOpenChange(false)
+    } catch (err) {
+      setSubmitError(err?.message || "Salvataggio non riuscito.")
     } finally {
       setBusy(false)
     }
@@ -111,6 +116,7 @@ export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onS
               <label className="an-check wide"><input type="checkbox" checked={Boolean(form.riduzione)} onChange={set("riduzione")} /> Riduzione</label>
               {!editing ? <label className="an-check wide"><input type="checkbox" checked={Boolean(form.send_ticket_on_create)} onChange={set("send_ticket_on_create")} /> Invia il biglietto al salvataggio</label> : null}
             </div>
+            {submitError ? <p className="an-note" role="alert" style={{ border: "2px solid var(--an-red)", background: "var(--an-white)", fontWeight: 700 }}>{submitError}</p> : null}
             <div className="an-actions">
               <button type="submit" className="an-btn primary" disabled={busy}>{busy ? "Salvo…" : "Salva"}</button>
               <button type="button" className="an-btn" disabled={busy} onClick={() => onOpenChange(false)}>Annulla</button>

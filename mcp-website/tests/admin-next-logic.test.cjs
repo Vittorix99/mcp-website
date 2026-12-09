@@ -242,3 +242,45 @@ test("ticketState: sent, pending, or skipped (gift or added without sending)", a
   assert.equal(ticketState({ payment_method: "omaggio" }), "skipped")
   assert.equal(ticketState({ payment_method: "omaggio", ticket_sent: true }), "sent")
 })
+
+test("scan link: stored for 12 hours, expired or broken values are ignored", async () => {
+  const m = await load("lib/admin-next/entrance.js")
+  const now = Date.UTC(2026, 11, 9, 20, 0)
+  const packed = m.packScanToken("tok1", "https://site.test/", now)
+  assert.equal(packed.scan_url, "https://site.test/scan/tok1")
+  assert.equal(Date.parse(packed.expires_at) - now, 12 * 3600 * 1000)
+  const ok = m.readScanToken(JSON.stringify(packed), now + 3600 * 1000)
+  assert.equal(ok.token, "tok1")
+  assert.equal(ok.url, "https://site.test/scan/tok1")
+  assert.equal(m.readScanToken(JSON.stringify(packed), now + 13 * 3600 * 1000), null)
+  for (const bad of ["", "{", "null", JSON.stringify({ token: "x" }), JSON.stringify({ token: "x", scan_url: "u", expires_at: "nope" })]) {
+    assert.equal(m.readScanToken(bad, now), null)
+  }
+  assert.equal(m.scanTokenKey("e1"), "mcp_scan_token_e1")
+})
+
+test("check-in list: missing first, by surname, searchable, route by card", async () => {
+  const m = await load("lib/admin-next/entrance.js")
+  const people = [
+    { id: 1, name: "Zoe", surname: "Alfa", entered: true },
+    { id: 2, name: "Ann", surname: "Zeta" },
+    { id: 3, name: "Bob", surname: "Beta", membershipId: "m1" },
+  ]
+  assert.deepEqual(m.checkinList(people).map((p) => p.id), [3, 2])
+  assert.deepEqual(m.checkinList(people, { onlyMissing: false }).map((p) => p.id), [3, 2, 1])
+  assert.deepEqual(m.checkinList(people, { onlyMissing: false, query: "zoe" }).map((p) => p.id), [1])
+  assert.equal(m.entryRoute(people[2]), "membership")
+  assert.equal(m.entryRoute(people[1]), "participant")
+  assert.equal(m.canSendLocation({ address: "  " }), false)
+  assert.equal(m.canSendLocation({ address: "Via Roma 1" }), true)
+  assert.deepEqual(m.normalizeLocation({ label: 5, extra: "x" }), { label: "5", maps_url: "", maps_embed_url: "", address: "", message: "" })
+})
+
+test("unwrap: passes results through and throws the server message on { error }", async () => {
+  const { unwrap } = await load("lib/admin-next/api.js")
+  assert.deepEqual(unwrap({ ok: 1 }), { ok: 1 })
+  assert.equal(unwrap(undefined), undefined)
+  assert.throws(() => unwrap({ error: "Missing payment_method" }), /Missing payment_method/)
+  assert.throws(() => unwrap({ error: "Invalid request data", details: [{ message: "email non valida" }] }), /Invalid request data: email non valida/)
+  assert.throws(() => unwrap({ error: { code: 1 } }, "Fallito"), /Fallito/)
+})

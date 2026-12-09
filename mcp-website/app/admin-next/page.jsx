@@ -13,7 +13,7 @@ import { useSelectedEvent } from "@/hooks/use-selected-event"
 import { getAllPurchases } from "@/services/admin/purchases"
 import { capacityRatio, formatEuro } from "@/lib/admin-next/format"
 import { formatEventDate } from "@/lib/admin-next/events"
-import { attention, enteredCount, manualReceived, paymentLabel, sortNewestFirst, splitParticipants, ticketState } from "@/lib/admin-next/participants"
+import { attention, enteredCount, manualReceived, paymentLabel, sortNewestFirst, ticketState } from "@/lib/admin-next/participants"
 import { purchaseStatus } from "@/lib/admin-next/purchase-status"
 
 const q = (id) => `?event=${encodeURIComponent(id)}`
@@ -43,7 +43,6 @@ function SerataScreen() {
     return () => { cancelled = true }
   }, [event?.id, retry])
 
-  const { regular } = useMemo(() => splitParticipants(participants), [participants])
   const todo = useMemo(() => attention(participants), [participants])
   const latest = useMemo(() => sortNewestFirst(participants).slice(0, 5), [participants])
 
@@ -81,7 +80,7 @@ function SerataScreen() {
             <span className="sub">Venduti</span>
             <strong>{sold}{capacity ? ` / ${capacity}` : ""}</strong>
             {capacity ? <div className="an-bar" role="img" aria-label={`${Math.round(capacityRatio(sold, capacity) * 100)}% della capienza`}><i style={{ width: `${capacityRatio(sold, capacity) * 100}%` }} /></div> : null}
-            <span className="sub">Entrati: <b>{enteredCount(regular)}</b></span>
+            <span className="sub">Entrati: <b>{enteredCount(participants)}</b></span>
           </div>
           <div className="an-num">
             <span className="sub">Incasso online (netto)</span>

@@ -14,6 +14,8 @@ import { EventPicker } from "@/components/admin-next/EventPicker"
 import { ParticipantForm } from "@/components/admin-next/ParticipantForm"
 import { useAdminEvents } from "@/hooks/useAdminEvents"
 import { useAdminParticipants } from "@/hooks/useAdminParticipants"
+import { createParticipant, deleteParticipant, sendLocationToParticipant, sendTicketToParticipant, updateParticipant } from "@/services/admin/participants"
+import { unwrap } from "@/lib/admin-next/api"
 import { useAdminFilters } from "@/hooks/use-admin-filters"
 import { useSelectedEvent } from "@/hooks/use-selected-event"
 import { exportParticipantsToExcel } from "@/lib/excel"
@@ -56,7 +58,7 @@ function ParticipantsScreen() {
   const { event, select } = useSelectedEvent(events)
   const eventId = event?.id
   const params = useSearchParams()
-  const { participants, loading, create, update, remove, sendTicket } = useAdminParticipants(eventId)
+  const { participants, loading, loadAll } = useAdminParticipants(eventId)
   const { filters, update: setFilters, reset } = useAdminFilters("participants", PARTICIPANT_FILTER_DEFAULTS)
 
   const [showFilters, setShowFilters] = useState(false)
@@ -89,16 +91,32 @@ function ParticipantsScreen() {
   async function save(values) {
     if (form.initial) {
       const diff = participantDiff(form.initial, values)
-      if (Object.keys(diff).length) await update(form.initial.id, diff)
+      if (Object.keys(diff).length) unwrap(await updateParticipant(form.initial.id, { ...diff, event_id: eventId }))
     } else {
-      const { send_ticket_on_create, ...rest } = values
-      await create({ ...rest, price: rest.price === "" ? null : Number(rest.price), send_ticket_on_create, ticket_sent: false, location_sent: false })
+      const { membershipId, ...rest } = values
+      unwrap(await createParticipant({ ...rest, price: rest.price === "" ? null : Number(rest.price), ticket_sent: false, location_sent: false, event_id: eventId }))
     }
+    await loadAll()
   }
 
   async function ticket(p) {
     setSending(true)
-    try { await sendTicket(p.id) } finally { setSending(false) }
+    try {
+      unwrap(await sendTicketToParticipant(p.id, eventId))
+      await loadAll()
+    } catch (e) {
+      window.dispatchEvent(new CustomEvent("errorToast", { detail: e.message }))
+    } finally { setSending(false) }
+  }
+
+  async function location(p) {
+    setSending(true)
+    try {
+      unwrap(await sendLocationToParticipant({ eventId, participantId: p.id }))
+      await loadAll()
+    } catch (e) {
+      window.dispatchEvent(new CustomEvent("errorToast", { detail: e.message }))
+    } finally { setSending(false) }
   }
 
   const exportMenu = (
@@ -188,6 +206,7 @@ function ParticipantsScreen() {
             </div>
             <div className="an-actions">
               <button type="button" className="an-btn primary" disabled={sending} onClick={() => ticket(current)}>{current.ticket_sent ? "Reinvia il biglietto" : "Invia il biglietto"}</button>
+              <button type="button" className="an-btn" disabled={sending} onClick={() => location(current)}>{current.location_sent ? "Reinvia la posizione" : "Invia la posizione"}</button>
               <button type="button" className="an-btn" onClick={() => setForm({ open: true, initial: current })}>Modifica</button>
               <button type="button" className="an-btn danger" onClick={() => setConfirmDelete(true)}>Elimina…</button>
             </div>
@@ -201,7 +220,7 @@ function ParticipantsScreen() {
         title="Eliminare il partecipante?"
         danger
         confirmLabel="Elimina"
-        onConfirm={async () => { await remove(current.id); setSelected(null) }}
+        onConfirm={async () => { unwrap(await deleteParticipant(current.id, { event_id: eventId })); await loadAll(); setSelected(null) }}
       >
         <p>L&apos;eliminazione è definitiva. Il sistema la rifiuta se la persona ha pagato, ha un acquisto collegato o è già entrata.</p>
       </ConfirmDialog>
