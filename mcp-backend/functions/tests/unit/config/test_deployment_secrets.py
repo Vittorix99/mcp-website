@@ -234,3 +234,16 @@ def test_http_missing_provider_credentials_prevents_handler_side_effect(monkeypa
     assert result.get_json() == {'error': 'Service configuration unavailable'}
     validation.assert_called_once_with('mail')
     writes.assert_not_called()
+
+
+@pytest.mark.parametrize('function_name', ['check_participants', 'create_order_event'])
+def test_checkout_functions_that_look_up_gender_get_the_gender_secret(monkeypatch, function_name):
+    """check_participants and create_order_event run the only-females check, which asks the gender provider."""
+    from types import SimpleNamespace
+    from config import function_secrets
+    live = runtime.ProviderMode.LIVE
+    providers = SimpleNamespace(paypal=live, mail=live, pass2u=live, soundcloud=live, gender=live)
+    monkeypatch.setattr(function_secrets, 'get_runtime_policy', lambda: SimpleNamespace(providers=providers))
+    assert 'GENDER_API_KEY' in {s.name for s in function_secrets.secrets_for_function(function_name)}
+    providers.gender = runtime.ProviderMode.DISABLED
+    assert 'GENDER_API_KEY' not in {s.name for s in function_secrets.secrets_for_function(function_name)}

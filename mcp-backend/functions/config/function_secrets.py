@@ -20,7 +20,8 @@ _SECRET_NAMES = {
 }
 
 FUNCTION_PROVIDERS = {
-    'create_order_event': ('paypal',),
+    'check_participants': ('gender',),
+    'create_order_event': ('paypal', 'gender'),
     'capture_order_event': ('paypal', 'pass2u', 'mail'),
     'recover_order_event': ('paypal', 'pass2u'),
     'create_membership': ('pass2u', 'mail'),
