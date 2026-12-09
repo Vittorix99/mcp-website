@@ -315,3 +315,62 @@ test("formatDateTime: Italian day-first, dash for bad values", async () => {
   assert.match(formatDateTime("2026-12-05T10:30:00"), /^05\/12\/2026,? 10:30$/)
   for (const bad of [undefined, "", "nope"]) assert.equal(formatDateTime(bad), "—")
 })
+
+test("event form: stored event to form and back, only changed fields on edit", async () => {
+  const m = await load("lib/admin-next/event-form.js")
+  const ev = { title: "Notte", date: "12-12-2026", startTime: "23:00", price: 10, fee: 1, maxParticipants: 120, lineup: ["A", "B"], status: "active", purchase_mode: "only members", onlyFemales: false, external_link: "https://x.it" }
+  const form = m.eventToForm(ev)
+  assert.equal(form.date, "2026-12-12")
+  assert.equal(form.lineup, "A\nB")
+  assert.equal(form.purchaseMode, "ONLY_MEMBERS")
+  assert.equal(form.price, "10")
+  assert.equal(m.fromInputDate("2026-12-12"), "12-12-2026")
+  assert.equal(m.toInputDate("nope"), "")
+
+  assert.deepEqual(m.formToPayload({ ...form, price: "12.5", lineup: "A\n\n C ", date: "2026-12-13" }, form), { price: 12.5, lineup: ["A", "C"], date: "13-12-2026" })
+  assert.deepEqual(m.formToPayload(form, form), {})
+  const created = m.formToPayload({ ...m.EMPTY_EVENT, title: "N", date: "2026-01-02", startTime: "22:00", price: "", maxParticipants: "50" })
+  assert.equal(created.price, null)
+  assert.equal(created.maxParticipants, 50)
+  assert.equal(created.date, "02-01-2026")
+})
+
+test("event form: required fields, numbers and the external link", async () => {
+  const m = await load("lib/admin-next/event-form.js")
+  assert.deepEqual(m.validateEvent({ ...m.EMPTY_EVENT, title: "N", date: "2026-01-02", startTime: "22:00" }), {})
+  assert.deepEqual(Object.keys(m.validateEvent({ ...m.EMPTY_EVENT, price: "-1", fee: "x", maxParticipants: "1.5", external_link: "ftp://x" })).sort(),
+    ["date", "external_link", "fee", "maxParticipants", "price", "startTime", "title"])
+  assert.equal(m.validateEvent({ ...m.EMPTY_EVENT, title: "N", date: "2026-01-02", startTime: "22:00", external_link: "https://ok.it/a" }).external_link, undefined)
+})
+
+test("discount codes: description, usage, validation, payload, CSV", async () => {
+  const m = await load("lib/admin-next/discount-codes.js")
+  assert.equal(m.describeDiscount({ discountType: "PERCENTAGE", discountValue: 20 }), "−20%")
+  assert.equal(m.describeDiscount({ discount_type: "FIXED", discount_value: 5 }), "−5 €")
+  assert.equal(m.describeDiscount({ discountType: "FIXED_PRICE", discountValue: 8 }), "Prezzo finale 8 €")
+  assert.equal(m.describeDiscount({}), "—")
+  assert.deepEqual(m.usage({ usedCount: 3, maxUses: 3 }), { used: 3, max: 3, left: 0, exhausted: true })
+  assert.deepEqual(m.usage({ used_count: 1, max_uses: 5 }), { used: 1, max: 5, left: 4, exhausted: false })
+  assert.equal(m.isActive({ is_active: true }), true)
+
+  const ok = { ...m.EMPTY_DISCOUNT, code: "mcp20", discountValue: "20" }
+  assert.deepEqual(m.validateDiscount(ok), {})
+  assert.deepEqual(Object.keys(m.validateDiscount({ ...ok, code: "a b", discountValue: "150", maxUses: "0" })).sort(), ["code", "discountValue", "maxUses"])
+  assert.ok(m.validateDiscount({ ...ok, discountType: "FIXED", discountValue: "150" }).discountValue === undefined)
+  assert.ok(m.validateDiscount({ ...ok, restriction: "email", restrictedEmail: "x" }).restrictedEmail)
+  assert.ok(m.validateDiscount({ ...ok, restriction: "membership" }).restrictedMembershipId)
+  assert.deepEqual(m.buildDiscountPayload({ ...ok, restriction: "email", restrictedEmail: " A@B.it " }), { code: "MCP20", discountType: "PERCENTAGE", discountValue: 20, maxUses: 1, restrictedEmail: "a@b.it" })
+  assert.equal(m.toCsv([["a", 'b,"c"'], ["x\ny", 1]]), 'a,"b,""c"""\n"x\ny",1')
+})
+
+test("guide: reorder keeps order numbers, edits and removals", async () => {
+  const m = await load("lib/admin-next/guide.js")
+  const a = m.newSection(0, "a"), b = m.newSection(1, "b"), c = m.newSection(2, "c")
+  const moved = m.moveSection([a, b, c], 2, 0)
+  assert.deepEqual(moved.map((s) => [s.id, s.order]), [["c", 0], ["a", 1], ["b", 2]])
+  assert.equal(m.moveSection([a, b], 0, 5).length, 2)
+  assert.deepEqual(m.removeSection(moved, 1).map((s) => [s.id, s.order]), [["c", 0], ["b", 1]])
+  assert.equal(m.updateSection([a, b], 1, { title: "T" })[1].title, "T")
+  assert.deepEqual(m.sortSections([{ id: "x", order: 5 }, { id: "y", order: 1 }]).map((s) => s.id), ["y", "x"])
+  assert.deepEqual(m.emptySections([{ title: "", content: " " }, { title: "ok" }, { content: "x" }]), [1])
+})
