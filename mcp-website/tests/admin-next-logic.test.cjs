@@ -601,3 +601,43 @@ test("analytics: clock, funnel, tiers, bands and anomalies", async () => {
   assert.equal(m.genderSplitText({ male: 1, female: 2 }), "Maschi 1 · Femmine 2 · Non indicato 0")
   assert.equal(m.yearOptions(new Date(2026, 5, 1)).join(), "2026,2025,2024")
 })
+
+test("manual purchase: amount, validation, payload and recognition", async () => {
+  const m = await load("lib/admin-next/manual-purchase.js")
+  assert.equal(m.parseAmount("12,5"), "12.50")
+  assert.equal(m.parseAmount(" 0 "), "0.00")
+  assert.equal(m.parseAmount("12.345"), null)
+  assert.equal(m.parseAmount("-1"), null)
+  assert.equal(m.parseAmount(""), null)
+  assert.equal(m.parseAmount("1e3"), null)
+
+  assert.deepEqual(Object.keys(m.validateManualPurchase(m.EMPTY_MANUAL_PURCHASE)).sort(), ["amount", "event_id", "payer_email", "payer_name", "payer_surname"])
+  const ok = { payer_name: " Anna ", payer_surname: "Test", payer_email: " Anna@Gmail.com ", amount: "10", event_id: "e1", when: "" }
+  assert.deepEqual(m.validateManualPurchase(ok), {})
+  assert.ok(m.validateManualPurchase({ ...ok, when: "boh" }).when)
+
+  const now = new Date("2026-12-09T10:00:00Z")
+  const p = m.manualPurchasePayload(ok, "abc123", now)
+  assert.equal(p.payer_name, "Anna")
+  assert.equal(p.payer_email, "anna@gmail.com")
+  assert.equal(p.amount_total, "10.00")
+  assert.equal(p.order_id, "MANUAL-abc123")
+  assert.equal(p.transaction_id, "MANUAL-abc123")
+  assert.equal(p.timestamp, now.toISOString())
+  assert.equal(p.capture_status, "MANUAL")
+  assert.equal(p.ref_id, "e1")
+  assert.equal(p.event_id, "e1")
+  assert.equal(p.participants_count, 0)
+  assert.equal(p.event_purchase_type, "PUBLIC")
+  assert.equal("paypal_fee" in p, false)
+  assert.equal(m.manualPurchasePayload({ ...ok, when: "2026-12-01T20:30" }, "x", now).timestamp, new Date("2026-12-01T20:30").toISOString())
+
+  assert.equal(m.isManualPurchase(p), true)
+  assert.equal(m.isManualPurchase({ order_id: "5O190127TN364715T", payment_method: "paypal" }), false)
+  assert.equal(m.isManualPurchase({ payment_method: "Manual" }), true)
+
+  assert.ok(m.validateOrderId(""))
+  assert.ok(m.validateOrderId("a b"))
+  assert.ok(m.validateOrderId("abc"))
+  assert.equal(m.validateOrderId(" 5O190127TN364715T "), "")
+})

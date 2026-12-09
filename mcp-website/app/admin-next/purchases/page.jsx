@@ -10,6 +10,7 @@ import { StatusLabel } from "@/components/admin-next/StatusLabel"
 import { EmptyState, ErrorState, LoadingList } from "@/components/admin-next/States"
 import { DetailPanel, Facts } from "@/components/admin-next/DetailPanel"
 import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
+import { ManualPurchaseSheet, RecoverOrderSheet } from "@/components/admin-next/PurchaseForms"
 import { useAdminEvents } from "@/hooks/useAdminEvents"
 import { useAdminFilters } from "@/hooks/use-admin-filters"
 import { getAllPurchases, updatePurchaseStatus } from "@/services/admin/purchases"
@@ -17,6 +18,7 @@ import { getParticipantsByEvent } from "@/services/admin/participants"
 import { unwrap } from "@/lib/admin-next/api"
 import { formatDateTime, formatEuro } from "@/lib/admin-next/format"
 import { paginate } from "@/lib/admin-next/list"
+import { isManualPurchase } from "@/lib/admin-next/manual-purchase"
 import { PURCHASE_STATUSES, purchaseStatus } from "@/lib/admin-next/purchase-status"
 import { PURCHASE_FILTER_DEFAULTS, filterPurchases, findById, totals } from "@/lib/admin-next/purchases"
 
@@ -34,6 +36,8 @@ function PurchasesScreen() {
   const [nextStatus, setNextStatus] = useState("")
   const [confirm, setConfirm] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
+  const [manualOpen, setManualOpen] = useState(false)
+  const [recoverOpen, setRecoverOpen] = useState(false)
 
   const load = useCallback(async () => {
     setFailed(false)
@@ -76,7 +80,7 @@ function PurchasesScreen() {
   }, [current?.id, current?.ref_id, current?.status])
 
   const columns = [
-    { key: "payer", label: "Cliente", primary: true, render: (p) => `${p.payer_name ?? ""} ${p.payer_surname ?? ""}`.trim() || "—" },
+    { key: "payer", label: "Cliente", primary: true, render: (p) => (<>{`${p.payer_name ?? ""} ${p.payer_surname ?? ""}`.trim() || "—"}{isManualPurchase(p) ? <> <StatusLabel tone="info">A mano</StatusLabel></> : null}</>) },
     { key: "event", label: "Evento", render: (p) => titles[p.ref_id] ?? p.ref_id ?? "—" },
     { key: "when", label: "Data", render: (p) => formatDateTime(p.timestamp) },
     { key: "status", label: "Stato", render: (p) => { const s = purchaseStatus(p.status); return <StatusLabel tone={s.tone}>{s.label}</StatusLabel> } },
@@ -88,7 +92,10 @@ function PurchasesScreen() {
 
   return (
     <>
-      <PageHeader title="Acquisti" description={`${purchases.length} acquisti in tutto`} />
+      <PageHeader title="Acquisti" description={`${purchases.length} acquisti in tutto`} actions={<>
+        <button type="button" className="an-btn" onClick={() => setRecoverOpen(true)}>Recupera ordine</button>
+        <button type="button" className="an-btn primary" onClick={() => setManualOpen(true)}>Nuovo acquisto</button>
+      </>} />
 
       <dl className="an-figures" aria-label="Totali dell'elenco filtrato (solo acquisti validi)">
         <div><dt>Lordo</dt><dd>{formatEuro(sum.gross)}</dd></div>
@@ -150,7 +157,7 @@ function PurchasesScreen() {
               ["Email", current.payer_email], ["Data", formatDateTime(current.timestamp)],
               ["Importo lordo", eur(current.amount_total)], ["Commissione PayPal", eur(current.paypal_fee)], ["Netto", eur(current.net_amount)],
               ["Evento", titles[current.ref_id] ?? current.ref_id], ["Metodo", current.payment_method], ["Tipo", current.type],
-              ["ID acquisto", current.id], ["ID transazione", current.transaction_id], ["ID ordine", current.order_id],
+              ["Origine", isManualPurchase(current) ? "Inserito a mano" : "Sito / PayPal"], ["ID acquisto", current.id], ["ID transazione", current.transaction_id], ["ID ordine", current.order_id],
             ]} />
             <div className="an-link-row">
               {current.ref_id ? <Link href={`/admin-next/events?event=${encodeURIComponent(current.ref_id)}`}>Vai all&apos;evento</Link> : null}
@@ -175,6 +182,9 @@ function PurchasesScreen() {
           </>
         ) : null}
       </DetailPanel>
+
+      <ManualPurchaseSheet open={manualOpen} onOpenChange={setManualOpen} events={events} onCreated={load} />
+      <RecoverOrderSheet open={recoverOpen} onOpenChange={setRecoverOpen} onRecovered={load} />
 
       <ConfirmDialog
         open={confirm}

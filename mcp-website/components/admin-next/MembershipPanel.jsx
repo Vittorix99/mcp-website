@@ -6,7 +6,7 @@ import { DetailPanel, Facts } from "@/components/admin-next/DetailPanel"
 import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
 import { ErrorState } from "@/components/admin-next/States"
-import { createWalletPass, deleteMembership, getMembershipById, getMembershipEvents, getMembershipPurchases, renewMembership, sendMembershipCard } from "@/services/admin/memberships"
+import { createWalletPass, deleteMembership, getMembershipById, getMembershipEvents, getMembershipPurchases, invalidateWalletPass, renewMembership, sendMembershipCard } from "@/services/admin/memberships"
 import { unwrap } from "@/lib/admin-next/api"
 import { formatEuro } from "@/lib/admin-next/format"
 import { isValid } from "@/lib/admin-next/memberships"
@@ -75,7 +75,8 @@ export function MembershipPanel({ id, refreshKey = 0, onClose, onEdit, onChanged
               {member.purchase_id ? <Link className="an-btn" href={`/admin-next/purchases?q=${encodeURIComponent(member.purchase_id)}`}>Vai all&apos;acquisto</Link> : null}
             </div>
             {member.wallet_url ? (
-              <p><a href={member.wallet_url} target="_blank" rel="noreferrer">Apri il wallet</a>{member.wallet_pass_id ? <small> ({member.wallet_pass_id})</small> : null}</p>
+              <p><a href={member.wallet_url} target="_blank" rel="noreferrer">Apri il wallet</a>{member.wallet_pass_id ? <small> ({member.wallet_pass_id})</small> : null}{" "}
+                <button type="button" className="an-btn danger" disabled={Boolean(busy)} onClick={() => setConfirm("wallet-off")}>Invalida wallet pass</button></p>
             ) : (
               <div className="an-note">
                 <b>Wallet pass non creato.</b>{" "}
@@ -111,6 +112,10 @@ export function MembershipPanel({ id, refreshKey = 0, onClose, onEdit, onChanged
       <ConfirmDialog open={confirm === "renew"} onOpenChange={(o) => !o && setConfirm("")} title="Rinnovare il tesseramento?" confirmLabel="Rinnova"
         onConfirm={async () => { unwrap(await renewMembership(id)); setNote("Rinnovo completato."); await load(); await onChanged?.() }}>
         Il socio viene rinnovato per l&apos;anno corrente.
+      </ConfirmDialog>
+      <ConfirmDialog open={confirm === "wallet-off"} onOpenChange={(o) => !o && setConfirm("")} title="Invalidare il wallet pass?" danger confirmLabel="Invalida pass"
+        onConfirm={async () => { const res = unwrap(await invalidateWalletPass(id)); setNote(res?.message || "Wallet pass invalidato."); await load(); await onChanged?.() }}>
+        Il pass nel wallet del socio smette di funzionare e il link viene tolto dalla scheda. Puoi crearne uno nuovo dopo.
       </ConfirmDialog>
       <ConfirmDialog open={confirm === "delete"} onOpenChange={(o) => !o && setConfirm("")} title="Eliminare il socio?" danger confirmLabel="Elimina socio"
         onConfirm={async () => { unwrap(await deleteMembership(id)); await onChanged?.(); onClose() }}>
