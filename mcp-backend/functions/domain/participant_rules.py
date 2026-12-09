@@ -6,11 +6,12 @@ from typing import Dict, List, Optional, Protocol, Set, Tuple, Union
 
 from services.gender.gender_service import build_gender_lookup
 from domain.membership_rules import is_membership_active, membership_matches_year
+from errors.service_errors import ValidationError
 from interfaces.repositories import MembershipRepositoryProtocol, ParticipantRepositoryProtocol
 from models import Event, EventPurchaseAccessType, Membership
 from repositories.membership_repository import MembershipRepository
 from repositories.participant_repository import ParticipantRepository
-from utils.events_utils import is_Under_21, is_minor, normalize_email, normalize_phone
+from utils.events_utils import is_Under_21, is_minor, normalize_email, normalize_phone, suggest_email_fix
 
 
 logger = logging.getLogger("ParticipantRules")
@@ -46,7 +47,12 @@ def _normalize_text(value: str) -> str:
     return " ".join(s.split())
 
 
-def _get_gender_cached(name: str):
+def _get_gender_cached(name: str) -> Optional[Tuple[str, float]]:
+    """Gender of the first name, or None when the service could not answer.
+
+    An unknown name is a real answer ("N/A") and is cached. An outage is not: it is never cached, so one
+    rate-limit hit cannot turn a name into "unknown" for the life of the instance.
+    """
     key = (name or "").strip().split(" ")[0].lower()
     if not key:
         return ("N/A", 0.0)
@@ -54,12 +60,55 @@ def _get_gender_cached(name: str):
         return _GENDER_CACHE[key]
     try:
         gender, prob = build_gender_lookup().lookup(key)
-        _GENDER_CACHE[key] = (gender, round(prob, 2))
-        return _GENDER_CACHE[key]
     except Exception:
-        logger.warning("Non-critical gender enrichment unavailable")
-        _GENDER_CACHE[key] = ("N/A", 0.0)
-        return _GENDER_CACHE[key]
+        logger.warning("Gender service unavailable: the only-females check is skipped for this participant")
+        return None
+    _GENDER_CACHE[key] = (gender, round(prob, 2))
+    return _GENDER_CACHE[key]
+
+
+# Generic on purpose: it must not confirm to a stranger that a phone number belongs to a card.
+CONTACT_PROBLEM = (
+    "Non è possibile procedere con questi contatti. "
+    "Se sei già socio usa l'email della tessera, altrimenti contattaci."
+)
+
+
+def assert_member_contacts_free(targets, membership_repository: MembershipRepositoryProtocol) -> None:
+    """A card created or renewed by this order cannot take a phone that belongs to another card.
+
+    Creating the card enforces this after the irreversible PayPal capture (membership_integrity), so checking
+    only by email at checkout left customers charged with no ticket. A renewal keeps the phone already stored
+    on the card, so it only matters when that phone is empty (prepare_renewal then copies the buyer's phone).
+    """
+    for person in targets or []:
+        phone = normalize_phone(person.phone)
+        if not phone:
+            continue
+        email = normalize_email(person.email)
+        own = membership_repository.find_by_email(email) if email else None
+        if own and own.phone:
+            continue
+        holder = membership_repository.find_by_phone(phone)
+        if holder and (not own or holder.id != own.id):
+            err = ValidationError("validation_error")
+            err.details = [CONTACT_PROBLEM]
+            raise err
+
+
+ALREADY_MEMBER = "Risulti già tesserato: per acquistare questo biglietto usa l'email della tua tessera."
+_CARD_MODES = (EventPurchaseAccessType.ONLY_MEMBERS, EventPurchaseAccessType.ONLY_ALREADY_REGISTERED_MEMBERS)
+
+
+def _same_person_has_card(name, surname, birthdate, membership_repository) -> bool:
+    """Same name, surname and birth date as an existing card: very likely the same member under another email."""
+    wanted = (_normalize_text(name), _normalize_text(surname))
+    if not all(wanted) or not birthdate:
+        return False
+    return any(
+        (_normalize_text(member.name), _normalize_text(member.surname)) == wanted
+        for member in membership_repository.list_by_birthdate(birthdate)
+    )
 
 
 def _is_valid_member(member: Membership, today: Optional[datetime] = None) -> bool:
@@ -108,6 +157,10 @@ def run_basic_checks(
                 result.errors.append("Dati mancanti per alcuni partecipanti: email, telefono o data di nascita.")
             continue
 
+        suggested = suggest_email_fix(email)
+        if suggested:
+            result.errors.append(f"L'email {email} sembra contenere un refuso: intendevi {suggested}?")
+
         if is_minor(birth) and "Uno o più partecipanti non sono maggiorenni." not in result.errors:
             result.errors.append("Uno o più partecipanti non sono maggiorenni.")
 
@@ -127,8 +180,9 @@ def run_basic_checks(
         seen_phones.add(phone)
 
         if only_females:
-            gender, _ = _get_gender_cached(name)
-            if gender != "female":
+            answer = _get_gender_cached(name)
+            # No answer means the service is down: this check must never block a payment.
+            if answer is not None and answer[0] != "female":
                 non_females.append(f"{name} {surname} <{email or phone}>")
 
     if under21:
@@ -184,6 +238,11 @@ def run_basic_checks(
                 else:
                     is_member = True
                     label = f"{member_model.name.strip()} {member_model.surname.strip()} <{email}>".strip()
+
+        if (not member_model and event_data.purchase_mode in _CARD_MODES
+                and _same_person_has_card(name, surname, participant.birthdate, membership_repository)
+                and ALREADY_MEMBER not in result.errors):
+            result.errors.append(ALREADY_MEMBER)
 
         if is_member and member_model:
             result.members.append(label)

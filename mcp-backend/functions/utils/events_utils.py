@@ -135,6 +135,50 @@ def validate_email_format(email: str) -> bool:
     return bool(EMAIL_REGEX.match(str(email).strip().lower()))
 
 
+# Common mailbox providers: real TLDs, and the misspellings of the provider name seen in practice.
+_PROVIDER_TLDS = {
+    "gmail": ("com",), "hotmail": ("com", "it"), "outlook": ("com", "it"), "yahoo": ("com", "it"),
+    "icloud": ("com",), "libero": ("it",), "virgilio": ("it",), "live": ("it", "com"),
+    "tiscali": ("it",), "alice": ("it",), "fastwebnet": ("it",),
+}
+_PROVIDER_TYPOS = {
+    "gmail": ("gmial", "gmal", "gmai", "gamil", "gmaill", "gnail", "gmeil"),
+    "hotmail": ("hotmial", "hotmal", "homail", "hotmai", "hotmaill", "hotnail"),
+    "outlook": ("outlok", "outloock", "outllok", "outlock"),
+    "yahoo": ("yaho", "yahooo", "yhoo", "yahou"),
+    "icloud": ("iclod", "icoud", "iclould", "icluod"),
+    "libero": ("libro", "liberro", "lebero"),
+    "virgilio": ("virgillio", "virgilo"),
+    "tiscali": ("tiscalli", "tisacli"),
+}
+_TLD_TYPOS = {"con": "com", "cmo": "com", "vom": "com", "coom": "com", "comm": "com", "ocm": "com",
+              "itt": "it", "ir": "it", "ot": "it", "iy": "it"}
+
+
+def suggest_email_fix(email: str) -> Optional[str]:
+    """Return the corrected address when its domain is a known misspelling of a common provider, else None.
+
+    Only listed misspellings are flagged, so a real but unusual domain is never rejected.
+    """
+    value = str(email or "").strip().lower()
+    local, sep, domain = value.partition("@")
+    labels = domain.split(".")
+    if not sep or not local or len(labels) != 2:
+        return None
+    base, tld = labels
+    provider = next((p for p, typos in _PROVIDER_TYPOS.items() if base == p or base in typos), None)
+    if provider is None and base in _PROVIDER_TLDS:
+        provider = base
+    if provider is None:
+        return None
+    tlds = _PROVIDER_TLDS[provider]
+    fixed_tld = _TLD_TYPOS.get(tld, tld)
+    if fixed_tld not in tlds and tld in _TLD_TYPOS:
+        fixed_tld = tlds[0]
+    fixed = f"{local}@{provider}.{fixed_tld}"
+    return fixed if fixed != value else None
+
+
 def ensure_event_is_active(event_data: Union[Event, Dict[str, Any]]):
     """
     Blocca gli acquisti per eventi sold_out, coming_soon o terminati.

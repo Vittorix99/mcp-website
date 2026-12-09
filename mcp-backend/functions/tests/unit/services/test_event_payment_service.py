@@ -10,7 +10,7 @@ from dto import CheckoutParticipantDTO, OrderCaptureDTO, PreOrderCartItemDTO, Pr
 from models import Event, EventOrder, EventPurchaseAccessType, Membership, MembershipRef, PurchaseTypes
 from services.payments.event_payment_service import EventPaymentService
 from errors.service_errors import ConflictError, ExternalServiceError, NotFoundError, ValidationError
-from domain.participant_rules import ParticipantCheckResult
+from domain.participant_rules import CONTACT_PROBLEM, ParticipantCheckResult
 
 
 class _DummyOrdersController:
@@ -840,7 +840,8 @@ def test_create_order_event_rejects_phone_of_another_card_before_any_payment(mon
     with pytest.raises(ValidationError) as caught:
         service.create_order_event(PreOrderDTO(cart=[PreOrderCartItemDTO(eventId="evt-1", participants=[buyer])]))
 
-    assert any("telefono" in line.lower() for line in caught.value.details)
+    assert caught.value.details == [CONTACT_PROBLEM]
+    assert not any("telefono" in line.lower() for line in caught.value.details), "Must not confirm the phone is registered"
     assert "vecchia@example.com" not in str(caught.value.details), "The other member's email must not be disclosed"
     assert reserved == []
     assert service.order_repository.saved == []
@@ -865,7 +866,8 @@ def test_capture_order_event_rejects_phone_of_another_card_before_paypal(monkeyp
     with pytest.raises(ValidationError) as caught:
         service.capture_order_event(OrderCaptureDTO(order_id="order-1"))
 
-    assert any("telefono" in line.lower() for line in caught.value.details)
+    assert caught.value.details == [CONTACT_PROBLEM]
+    assert not any("telefono" in line.lower() for line in caught.value.details), "Must not confirm the phone is registered"
     assert capture_calls == []
     assert service.order_repository.captured_updates == []
 
