@@ -1,0 +1,123 @@
+"use client"
+
+import { useEffect, useMemo, useState } from "react"
+import * as Dialog from "@radix-ui/react-dialog"
+import { getMemberships } from "@/services/admin/memberships"
+import { matchesQuery } from "@/lib/admin-next/list"
+import { LINKED_LOCKED, PAYMENT_OPTIONS, isLinked, maskBirthdate, validateParticipant } from "@/lib/admin-next/participants"
+
+const EMPTY = { name: "", surname: "", email: "", phone: "", birthdate: "", gender: "", price: "", payment_method: "", riduzione: false, send_ticket_on_create: true }
+
+function Field({ label, error, children }) {
+  return (
+    <label className="an-field">
+      <span>{label}</span>
+      {children}
+      {error ? <span className="an-err" role="alert">{error}</span> : null}
+    </label>
+  )
+}
+
+// Add or edit one participant. `initial` set = edit. Adding can start from a membership card.
+export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onSubmit }) {
+  const editing = Boolean(initial)
+  const [form, setForm] = useState(EMPTY)
+  const [errors, setErrors] = useState({})
+  const [busy, setBusy] = useState(false)
+  const [cards, setCards] = useState([])
+  const [cardQuery, setCardQuery] = useState("")
+  const locked = editing && isLinked(initial)
+
+  useEffect(() => {
+    if (!open) return
+    setErrors({})
+    setCardQuery("")
+    setForm(editing ? { ...EMPTY, ...initial, price: initial.price ?? "", send_ticket_on_create: false } : { ...EMPTY, price: defaultPrice ?? "" })
+  }, [open, editing, initial, defaultPrice])
+
+  useEffect(() => {
+    if (!open || editing || cards.length) return
+    getMemberships().then((res) => { if (Array.isArray(res)) setCards(res) }).catch(() => {})
+  }, [open, editing, cards.length])
+
+  const matches = useMemo(
+    () => (cardQuery.trim() ? cards.filter((c) => matchesQuery({ ...c, full: `${c.name ?? ""} ${c.surname ?? ""}` }, cardQuery, ["full", "email"])).slice(0, 6) : []),
+    [cards, cardQuery],
+  )
+
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.type === "checkbox" ? e.target.checked : e.target.value }))
+  const lock = (key) => locked && LINKED_LOCKED.includes(key)
+
+  function pickCard(card) {
+    setForm((f) => ({ ...f, name: card.name ?? "", surname: card.surname ?? "", email: card.email ?? "", phone: card.phone ?? "", birthdate: card.birthdate ?? "", membership_id: card.id }))
+    setCardQuery("")
+  }
+
+  async function submit(e) {
+    e.preventDefault()
+    const found = validateParticipant(form, { creating: !editing })
+    setErrors(found)
+    if (Object.keys(found).length) return
+    setBusy(true)
+    try {
+      await onSubmit(form)
+      onOpenChange(false)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="an-tokens an-overlay" />
+        <Dialog.Content className="an-tokens an-panel" aria-describedby={undefined}>
+          <div className="an-sheet-head">
+            <Dialog.Title asChild><h2>{editing ? "Modifica partecipante" : "Aggiungi partecipante"}</h2></Dialog.Title>
+            <Dialog.Close className="an-btn" disabled={busy}>Chiudi</Dialog.Close>
+          </div>
+          <form className="an-sheet-body" onSubmit={submit} noValidate>
+            {!editing ? (
+              <div className="an-field">
+                <span>Parti da una tessera (facoltativo)</span>
+                <input type="search" value={cardQuery} onChange={(e) => setCardQuery(e.target.value)} placeholder="Nome o email del socio" />
+                {matches.length ? (
+                  <ul className="an-list" aria-label="Soci trovati">
+                    {matches.map((c) => (
+                      <li key={c.id}><button type="button" className="an-card" onClick={() => pickCard(c)}><b>{c.name} {c.surname}</b><small>{c.email}</small></button></li>
+                    ))}
+                  </ul>
+                ) : null}
+                {form.membership_id ? <small>Collegato alla tessera di {form.name} {form.surname}.</small> : null}
+              </div>
+            ) : null}
+            {locked ? <p className="an-note">Nome, contatti e data di nascita vengono dalla tessera e non si modificano qui.</p> : null}
+            <div className="an-form">
+              <Field label="Nome" error={errors.name}><input value={form.name} onChange={set("name")} disabled={lock("name")} aria-invalid={Boolean(errors.name)} autoComplete="off" /></Field>
+              <Field label="Cognome" error={errors.surname}><input value={form.surname} onChange={set("surname")} disabled={lock("surname")} aria-invalid={Boolean(errors.surname)} autoComplete="off" /></Field>
+              <div className="wide"><Field label="Email" error={errors.email}><input type="email" value={form.email} onChange={set("email")} disabled={lock("email")} aria-invalid={Boolean(errors.email)} autoComplete="off" /></Field></div>
+              <Field label="Telefono"><input type="tel" value={form.phone} onChange={set("phone")} disabled={lock("phone")} autoComplete="off" /></Field>
+              <Field label="Data di nascita" error={errors.birthdate}><input inputMode="numeric" placeholder="GG-MM-AAAA" value={form.birthdate} onChange={(e) => setForm((f) => ({ ...f, birthdate: maskBirthdate(e.target.value) }))} disabled={lock("birthdate")} aria-invalid={Boolean(errors.birthdate)} /></Field>
+              <Field label="Genere">
+                <select value={form.gender} onChange={set("gender")}><option value="">Non indicato</option><option value="male">Maschio</option><option value="female">Femmina</option></select>
+              </Field>
+              <Field label="Importo (€)" error={errors.price}><input type="number" min="0" step="0.01" value={form.price} onChange={set("price")} aria-invalid={Boolean(errors.price)} /></Field>
+              <div className="wide"><Field label="Metodo di pagamento" error={errors.payment_method}>
+                <select value={form.payment_method} onChange={set("payment_method")} aria-invalid={Boolean(errors.payment_method)}>
+                  <option value="">Scegli…</option>
+                  {PAYMENT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </Field></div>
+              <label className="an-check wide"><input type="checkbox" checked={Boolean(form.riduzione)} onChange={set("riduzione")} /> Riduzione</label>
+              {!editing ? <label className="an-check wide"><input type="checkbox" checked={Boolean(form.send_ticket_on_create)} onChange={set("send_ticket_on_create")} /> Invia il biglietto al salvataggio</label> : null}
+            </div>
+            <div className="an-actions">
+              <button type="submit" className="an-btn primary" disabled={busy}>{busy ? "Salvo…" : "Salva"}</button>
+              <button type="button" className="an-btn" disabled={busy} onClick={() => onOpenChange(false)}>Annulla</button>
+            </div>
+          </form>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

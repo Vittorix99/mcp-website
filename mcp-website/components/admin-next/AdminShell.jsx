@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { logout } from "@/config/firebase"
@@ -10,6 +11,19 @@ import "@/app/admin-next/admin-next.css"
 export function AdminShell({ children }) {
   const pathname = usePathname()
   const { user } = useUser()
+  const [toast, setToast] = useState("")
+
+  // Errors raised by the data hooks arrive as an "errorToast" window event.
+  useEffect(() => {
+    const onError = (e) => e.detail && setToast(String(e.detail))
+    window.addEventListener("errorToast", onError)
+    return () => window.removeEventListener("errorToast", onError)
+  }, [])
+  useEffect(() => {
+    if (!toast) return undefined
+    const t = setTimeout(() => setToast(""), 6000)
+    return () => clearTimeout(t)
+  }, [toast])
 
   return (
     <div className="an-tokens an-frame">
@@ -35,6 +49,11 @@ export function AdminShell({ children }) {
       <main id="an-main" className="an-main" tabIndex={-1}>
         {children}
       </main>
+
+      <div className="an-toast" role="alert" hidden={!toast}>
+        <span>{toast}</span>
+        <button type="button" className="an-btn quiet" onClick={() => setToast("")}>Chiudi</button>
+      </div>
 
       <nav className="an-tabbar" aria-label="Admin (telefono)">
         <ul>

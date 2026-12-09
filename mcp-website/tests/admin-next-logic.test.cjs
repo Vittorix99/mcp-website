@@ -138,3 +138,107 @@ test("confirmationMatches: exact after trim, empty expected never confirms", asy
   assert.equal(confirmationMatches("", ""), false)
   assert.equal(confirmationMatches(undefined, undefined), false)
 })
+
+test("events: DD-MM-YYYY parsing is strict", async () => {
+  const { parseEventDate } = await load("lib/admin-next/events.js")
+  assert.equal(parseEventDate("12-12-2026").getMonth(), 11)
+  for (const bad of ["31-02-2026", "2026-12-12", "12/12/2026", "", null, 5]) assert.equal(parseEventDate(bad), null)
+})
+
+test("events: opens on the nearest upcoming event, else the latest past, else nothing", async () => {
+  const { pickCurrentEvent } = await load("lib/admin-next/events.js")
+  const now = new Date(2026, 11, 9, 15, 0)
+  const ev = (id, date) => ({ id, date })
+  const mix = [ev("old", "01-11-2026"), ev("far", "31-12-2026"), ev("today", "09-12-2026"), ev("soon", "15-12-2026"), ev("bad", "x")]
+  assert.deepEqual(pickCurrentEvent(mix, now), { event: ev("today", "09-12-2026"), kind: "next" })
+  assert.equal(pickCurrentEvent([ev("a", "01-01-2026"), ev("b", "01-03-2026")], now).event.id, "b")
+  assert.equal(pickCurrentEvent([ev("a", "01-01-2026")], now).kind, "last")
+  assert.deepEqual(pickCurrentEvent([], now), { event: null, kind: null })
+  assert.deepEqual(pickCurrentEvent(undefined, now), { event: null, kind: null })
+})
+
+test("participants: filters keep today's behaviour and put gift tickets behind a toggle", async () => {
+  const { filterParticipants, PARTICIPANT_FILTER_DEFAULTS: D } = await load("lib/admin-next/participants.js")
+  const list = [
+    { id: 1, name: "Giulia", surname: "Rossi", email: "g@x.test", gender: "female", payment_method: "website", membershipId: "m1", location_sent: true },
+    { id: 2, name: "Marco", surname: "Bianchi", email: "m@x.test", gender: "maschio", payment_method: "cash", riduzione: true },
+    { id: 3, name: "Sara", surname: "Conti", email: "s@x.test", payment_method: "omaggio" },
+  ]
+  const ids = (f) => filterParticipants(list, { ...D, ...f }).map((p) => p.id)
+  assert.deepEqual(ids({}), [1, 2])
+  assert.deepEqual(ids({ omaggi: true }), [3])
+  assert.deepEqual(ids({ query: "bianchi" }), [2])
+  assert.deepEqual(ids({ query: "g@x" }), [1])
+  assert.deepEqual(ids({ gender: "male" }), [2])
+  assert.deepEqual(ids({ member: "yes" }), [1])
+  assert.deepEqual(ids({ location: "no" }), [2])
+  assert.deepEqual(ids({ payment: "cash" }), [2])
+  assert.deepEqual(ids({ riduzione: "yes" }), [2])
+})
+
+test("manualReceived mirrors the backend rule", async () => {
+  const { manualReceived } = await load("lib/admin-next/participants.js")
+  assert.equal(manualReceived([
+    { payment_method: "cash", price: 10 },
+    { payment_method: "iban", price: 12.5 },
+    { payment_method: "private_paypal", price: 5 },
+    { payment_method: "cash", price: 10, purchase_id: "p1" },
+    { payment_method: "website", price: 10 },
+    { payment_method: "cash", price: 0 },
+    { payment_method: "cash", price: 1.005 },
+    { payment_method: "cash", price: "x" },
+    { payment_method: "omaggio", price: 10 },
+  ]), 27.5)
+  assert.equal(manualReceived(undefined), 0)
+})
+
+test("attention: unsent tickets always, unsent locations only after the first send", async () => {
+  const { attention } = await load("lib/admin-next/participants.js")
+  const base = [
+    { ticket_sent: true, location_sent: false },
+    { ticket_sent: false, location_sent: false },
+    { ticket_sent: false, send_ticket_on_create: false },
+    { payment_method: "omaggio", ticket_sent: false },
+  ]
+  assert.deepEqual(attention(base), { ticketsUnsent: 1, locationUnsent: 0, total: 1 })
+  const started = [...base, { ticket_sent: true, location_sent: true }]
+  assert.deepEqual(attention(started), { ticketsUnsent: 1, locationUnsent: 3, total: 4 })
+})
+
+test("sorting and TXT export", async () => {
+  const { sortNewestFirst, createdMillis, txtNames } = await load("lib/admin-next/participants.js")
+  const list = [{ id: "a", createdAt: { seconds: 100 } }, { id: "b", createdAt: "2026-12-01T10:00:00Z" }, { id: "c" }]
+  assert.deepEqual(sortNewestFirst(list).map((p) => p.id), ["b", "a", "c"])
+  assert.equal(createdMillis({ createdAt: { seconds: 2 } }), 2000)
+  assert.equal(txtNames([{ name: "Zoe", surname: "Alfa" }, { name: "Ann", surname: "Zeta" }, {}]), "Partecipante\nZoe Alfa\nAnn Zeta")
+})
+
+test("participant form helpers: mask, diff with locked fields, validation", async () => {
+  const m = await load("lib/admin-next/participants.js")
+  assert.equal(m.maskBirthdate("12121990"), "12-12-1990")
+  assert.equal(m.maskBirthdate("1212"), "12-12")
+  assert.equal(m.maskBirthdate("1"), "1")
+  assert.equal(m.maskBirthdate("12-12-1990999"), "12-12-1990")
+
+  const plain = { name: "A", price: 10, riduzione: false }
+  assert.deepEqual(m.participantDiff(plain, { name: "B", price: 10, riduzione: true }), { name: "B", riduzione: true })
+  const linked = { name: "A", email: "a@x.test", membershipId: "m1", price: 10 }
+  assert.deepEqual(m.participantDiff(linked, { name: "Z", email: "z@x.test", price: 12 }), { price: 12 })
+
+  assert.deepEqual(m.validateParticipant({ name: "A", surname: "B", email: "a@b.it", birthdate: "01-01-1990", payment_method: "cash" }, { creating: true }), {})
+  const errs = m.validateParticipant({ name: " ", email: "x", birthdate: "1990", price: -1 }, { creating: true })
+  assert.deepEqual(Object.keys(errs).sort(), ["birthdate", "email", "name", "payment_method", "price", "surname"])
+  assert.equal(m.validateParticipant({ name: "A", surname: "B", email: "a@b.it" }, { creating: false }).payment_method, undefined)
+  assert.match(m.validateParticipant({ name: "A", surname: "B", email: "a@b.it", payment_method: "cash" }, { creating: true }).birthdate, /minorenne/)
+  assert.equal(m.validateParticipant({ name: "A", surname: "B", email: "a@b.it" }, { creating: false }).birthdate, undefined)
+})
+
+test("ticketState: sent, pending, or skipped (gift or added without sending)", async () => {
+  const { ticketState } = await load("lib/admin-next/participants.js")
+  assert.equal(ticketState({ ticket_sent: true }), "sent")
+  assert.equal(ticketState({ ticket_sent: false }), "pending")
+  assert.equal(ticketState({}), "pending")
+  assert.equal(ticketState({ send_ticket_on_create: false }), "skipped")
+  assert.equal(ticketState({ payment_method: "omaggio" }), "skipped")
+  assert.equal(ticketState({ payment_method: "omaggio", ticket_sent: true }), "sent")
+})
