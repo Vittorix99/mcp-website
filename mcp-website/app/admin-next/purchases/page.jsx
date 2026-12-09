@@ -15,7 +15,7 @@ import { useAdminEvents } from "@/hooks/useAdminEvents"
 import { useAdminFilters } from "@/hooks/use-admin-filters"
 import { getAllPurchases, updatePurchaseStatus } from "@/services/admin/purchases"
 import { getParticipantsByEvent } from "@/services/admin/participants"
-import { unwrap } from "@/lib/admin-next/api"
+import { listOrFailed, unwrap } from "@/lib/admin-next/api"
 import { formatDateTime, formatEuro } from "@/lib/admin-next/format"
 import { paginate } from "@/lib/admin-next/list"
 import { isManualPurchase } from "@/lib/admin-next/manual-purchase"
@@ -33,6 +33,8 @@ function PurchasesScreen() {
   const [failed, setFailed] = useState(false)
   const [selectedId, setSelectedId] = useState(null)
   const [linked, setLinked] = useState(null)
+  const [linkedFailed, setLinkedFailed] = useState(false)
+  const [linkedRetry, setLinkedRetry] = useState(0)
   const [nextStatus, setNextStatus] = useState("")
   const [confirm, setConfirm] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
@@ -70,14 +72,18 @@ function PurchasesScreen() {
 
   useEffect(() => {
     setLinked(null)
+    setLinkedFailed(false)
     setNextStatus(current?.status ?? "")
     if (!current?.ref_id) return undefined
     let live = true
     getParticipantsByEvent(current.ref_id).then((res) => {
-      if (live && Array.isArray(res)) setLinked(res.filter((p) => p.purchase_id === current.id))
-    }).catch(() => { if (live) setLinked([]) })
+      if (!live) return
+      const { failed, items } = listOrFailed(res)
+      if (failed) { setLinkedFailed(true); return }
+      setLinked(items.filter((p) => p.purchase_id === current.id))
+    }).catch(() => { if (live) setLinkedFailed(true) })
     return () => { live = false }
-  }, [current?.id, current?.ref_id, current?.status])
+  }, [current?.id, current?.ref_id, current?.status, linkedRetry])
 
   const columns = [
     { key: "payer", label: "Cliente", primary: true, render: (p) => (<>{`${p.payer_name ?? ""} ${p.payer_surname ?? ""}`.trim() || "—"}{isManualPurchase(p) ? <> <StatusLabel tone="info">A mano</StatusLabel></> : null}</>) },
@@ -165,7 +171,9 @@ function PurchasesScreen() {
             </div>
             <section aria-labelledby="an-linked-h">
               <h2 id="an-linked-h">Partecipanti collegati</h2>
-              {linked === null ? <p>Carico…</p> : linked.length === 0 ? <p>Nessun partecipante collegato a questo acquisto.</p> : (
+              {linkedFailed ? (
+                <p role="alert">Non sono riuscito a leggere i partecipanti collegati. <button type="button" className="an-btn" onClick={() => setLinkedRetry((v) => v + 1)}>Riprova</button></p>
+              ) : linked === null ? <p>Carico…</p> : linked.length === 0 ? <p>Nessun partecipante collegato a questo acquisto.</p> : (
                 <ul className="an-list">{linked.map((p) => <li key={p.id} className="an-card"><span className="an-card-main an-cell-main"><b>{p.name} {p.surname}</b><small>{p.email}</small></span></li>)}</ul>
               )}
             </section>

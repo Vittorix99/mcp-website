@@ -10,7 +10,7 @@ import { EmptyState, ErrorState, LoadingList } from "@/components/admin-next/Sta
 import { createDiscountCode, disableDiscountCode, listDiscountCodes, updateDiscountCode } from "@/services/admin/discountCodes"
 import { getAllPurchases } from "@/services/admin/purchases"
 import { getParticipantsByEvent } from "@/services/admin/participants"
-import { unwrap } from "@/lib/admin-next/api"
+import { listOrFailed, unwrap } from "@/lib/admin-next/api"
 import { formatDateTime, formatEuro } from "@/lib/admin-next/format"
 import { DISCOUNT_TYPES, EMPTY_DISCOUNT, RESTRICTIONS, buildDiscountPayload, describeDiscount, isActive, toCsv, usage, validateDiscount } from "@/lib/admin-next/discount-codes"
 
@@ -77,6 +77,7 @@ function NewCodeDialog({ open, onOpenChange, onCreate }) {
 function CodePanel({ code, eventId, onClose, onChanged }) {
   const [purchases, setPurchases] = useState(null)
   const [participants, setParticipants] = useState(null)
+  const [usageFailed, setUsageFailed] = useState(false)
   const [maxUses, setMaxUses] = useState("")
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
@@ -86,12 +87,16 @@ function CodePanel({ code, eventId, onClose, onChanged }) {
     setMessage("")
     setPurchases(null)
     setParticipants(null)
+    setUsageFailed(false)
     if (!code) return
     setMaxUses(String(usage(code).max))
     Promise.all([getAllPurchases(), getParticipantsByEvent(eventId)]).then(([p, q]) => {
-      setPurchases(Array.isArray(p) ? p.filter((x) => (x.discountCodeId ?? x.discount_code_id) === code.id) : [])
-      setParticipants(Array.isArray(q) ? q.filter((x) => (x.discountCodeId ?? x.discount_code_id) === code.id) : [])
-    }).catch(() => { setPurchases([]); setParticipants([]) })
+      const pRes = listOrFailed(p)
+      const qRes = listOrFailed(q)
+      if (pRes.failed || qRes.failed) { setUsageFailed(true); return }
+      setPurchases(pRes.items.filter((x) => (x.discountCodeId ?? x.discount_code_id) === code.id))
+      setParticipants(qRes.items.filter((x) => (x.discountCodeId ?? x.discount_code_id) === code.id))
+    }).catch(() => setUsageFailed(true))
   }, [code?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const discountTotal = useMemo(() => (purchases ?? []).reduce((s, p) => s + Number(p.discountAmount ?? p.discount_amount ?? 0), 0), [purchases])
@@ -143,7 +148,8 @@ function CodePanel({ code, eventId, onClose, onChanged }) {
             <button type="button" className="an-btn" disabled={!purchases?.length} onClick={exportPurchases}>Esporta acquisti (CSV)</button>
             <button type="button" className="an-btn" disabled={!participants?.length} onClick={exportParticipants}>Esporta partecipanti (CSV)</button>
           </div>
-          {purchases && !purchases.length ? <p className="an-note">Nessun acquisto ha usato questo codice.</p> : null}
+          {usageFailed ? <p className="an-note" role="alert">Utilizzo del codice: non disponibile, riprova.</p>
+            : purchases && !purchases.length ? <p className="an-note">Nessun acquisto ha usato questo codice.</p> : null}
         </div>
       </DetailPanel>
       <ConfirmDialog open={confirmOff} onOpenChange={setConfirmOff} title={`Disabilitare ${code.code}?`} danger confirmLabel="Disabilita" onConfirm={async () => { unwrap(await disableDiscountCode(code.id)); await onChanged() }}>

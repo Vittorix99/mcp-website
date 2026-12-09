@@ -285,6 +285,15 @@ test("unwrap: passes results through and throws the server message on { error }"
   assert.throws(() => unwrap({ error: { code: 1 } }, "Fallito"), /Fallito/)
 })
 
+test("listOrFailed: a safeFetch error result is distinguishable from a genuinely empty list", async () => {
+  const { listOrFailed } = await load("lib/admin-next/api.js")
+  assert.deepEqual(listOrFailed([]), { failed: false, items: [] })
+  assert.deepEqual(listOrFailed([{ id: 1 }]), { failed: false, items: [{ id: 1 }] })
+  assert.deepEqual(listOrFailed({ error: "Errore di rete o del server.", status: 0 }), { failed: true, items: [] })
+  assert.deepEqual(listOrFailed(undefined), { failed: false, items: [] })
+  assert.deepEqual(listOrFailed(null), { failed: false, items: [] })
+})
+
 test("purchases: search by name or any ID, event, validity, dates, order", async () => {
   const m = await load("lib/admin-next/purchases.js")
   const D = m.PURCHASE_FILTER_DEFAULTS

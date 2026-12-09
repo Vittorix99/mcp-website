@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
 import { ErrorState } from "@/components/admin-next/States"
 import { createWalletPass, deleteMembership, getMembershipById, getMembershipEvents, getMembershipPurchases, invalidateWalletPass, renewMembership, sendMembershipCard } from "@/services/admin/memberships"
-import { unwrap } from "@/lib/admin-next/api"
+import { listOrFailed, unwrap } from "@/lib/admin-next/api"
 import { formatEuro } from "@/lib/admin-next/format"
 import { isValid } from "@/lib/admin-next/memberships"
 
@@ -21,7 +21,9 @@ const TYPE = { membership: "Tessera", event: "Evento", event_and_membership: "Te
 export function MembershipPanel({ id, refreshKey = 0, onClose, onEdit, onChanged }) {
   const [member, setMember] = useState(null)
   const [purchases, setPurchases] = useState([])
+  const [purchasesFailed, setPurchasesFailed] = useState(false)
   const [events, setEvents] = useState([])
+  const [eventsFailed, setEventsFailed] = useState(false)
   const [failed, setFailed] = useState(false)
   const [busy, setBusy] = useState("")
   const [note, setNote] = useState("")
@@ -34,8 +36,12 @@ export function MembershipPanel({ id, refreshKey = 0, onClose, onEdit, onChanged
       const [base, p, e] = await Promise.all([getMembershipById(id), getMembershipPurchases(id), getMembershipEvents(id)])
       unwrap(base)
       setMember(base)
-      setPurchases(Array.isArray(p) ? p : [])
-      setEvents(Array.isArray(e) ? e : [])
+      const purchasesRes = listOrFailed(p)
+      setPurchasesFailed(purchasesRes.failed)
+      setPurchases(purchasesRes.items)
+      const eventsRes = listOrFailed(e)
+      setEventsFailed(eventsRes.failed)
+      setEvents(eventsRes.items)
     } catch {
       setFailed(true)
     }
@@ -94,14 +100,14 @@ export function MembershipPanel({ id, refreshKey = 0, onClose, onEdit, onChanged
             </section>
             <section className="an-box" aria-label="Acquisti">
               <h3 style={{ fontSize: "1rem" }}>Acquisti ({purchases.length})</h3>
-              {purchases.length ? purchases.map((p) => (
+              {purchasesFailed ? <p role="alert">Acquisti: non disponibili, riprova.</p> : purchases.length ? purchases.map((p) => (
                 <p key={p.id ?? p.transaction_id}>{TYPE[p.type] ?? p.type ?? "—"} · {p.amount_total != null ? formatEuro(Number(p.amount_total)) : "—"} · {day(p.timestamp)}{" "}
                   {p.id ? <Link href={`/admin-next/purchases?q=${encodeURIComponent(p.id)}`}>apri</Link> : null}</p>
               )) : <p>Nessun acquisto.</p>}
             </section>
             <section className="an-box" aria-label="Eventi partecipati">
               <h3 style={{ fontSize: "1rem" }}>Eventi partecipati ({events.length})</h3>
-              {events.length ? events.map((e) => (
+              {eventsFailed ? <p role="alert">Eventi: non disponibili, riprova.</p> : events.length ? events.map((e) => (
                 <p key={e.id}><Link href={`/admin-next/events/${e.id}`}>{e.title}</Link> · {e.date ?? "—"}</p>
               )) : <p>Nessun evento.</p>}
             </section>
