@@ -122,7 +122,7 @@ def test_production_read_endpoint_needs_no_unrelated_secrets(monkeypatch):
     monkeypatch.setenv('FUNCTION_TARGET', 'get_all_events')
     from config.function_secrets import startup_settings, secrets_for_function
     assert startup_settings().environment is runtime.RuntimeEnvironment.PRODUCTION
-    assert {s.name for s in secrets_for_function('on_membership_created')} == {'MAILERSEND_API_KEY', 'PASS2U_API_KEY'}
+    assert {s.name for s in secrets_for_function('on_membership_created')} == {'GENDER_API_KEY', 'MAILERSEND_API_KEY', 'PASS2U_API_KEY'}
 
 
 def test_runtime_target_missing_secret_fails_before_client_initialization(monkeypatch):
@@ -172,12 +172,14 @@ config=types.ModuleType('config.firebase_config')
 config.db=MagicMock();config.bucket=MagicMock();config.region='us-central1'
 config.cors=options.CorsOptions(cors_origins='*')
 sys.modules['config.firebase_config']=config
+import os
 functions=get_functions()
 from config.function_secrets import FUNCTION_PROVIDERS
 assert set(FUNCTION_PROVIDERS)<=set(functions),set(FUNCTION_PROVIDERS)-set(functions)
 assert len(functions)>120, len(functions)
 assert not functions['get_all_events'].__firebase_endpoint__.secretEnvironmentVariables
-assert {x['key'] for x in functions['create_order_event'].__firebase_endpoint__.secretEnvironmentVariables}=={'PAYPAL_CLIENT_SECRET'}
+expected_order_secrets={'PAYPAL_CLIENT_SECRET'}|({'GENDER_API_KEY'} if os.environ['MCP_ENV']=='production' else set())
+assert {x['key'] for x in functions['create_order_event'].__firebase_endpoint__.secretEnvironmentVariables}==expected_order_secrets
 assert 'PAYPAL_CLIENT_SECRET' in {x['key'] for x in functions['recover_order_event'].__firebase_endpoint__.secretEnvironmentVariables}
 if os.environ['MCP_ENV']=='production':
     assert 'MAILERSEND_API_KEY' in {x['key'] for x in functions['capture_order_event'].__firebase_endpoint__.secretEnvironmentVariables}
@@ -234,3 +236,16 @@ def test_http_missing_provider_credentials_prevents_handler_side_effect(monkeypa
     assert result.get_json() == {'error': 'Service configuration unavailable'}
     validation.assert_called_once_with('mail')
     writes.assert_not_called()
+
+
+@pytest.mark.parametrize('function_name', ['check_participants', 'create_order_event'])
+def test_checkout_functions_that_look_up_gender_get_the_gender_secret(monkeypatch, function_name):
+    """check_participants and create_order_event run the only-females check, which asks the gender provider."""
+    from types import SimpleNamespace
+    from config import function_secrets
+    live = runtime.ProviderMode.LIVE
+    providers = SimpleNamespace(paypal=live, mail=live, pass2u=live, soundcloud=live, gender=live)
+    monkeypatch.setattr(function_secrets, 'get_runtime_policy', lambda: SimpleNamespace(providers=providers))
+    assert 'GENDER_API_KEY' in {s.name for s in function_secrets.secrets_for_function(function_name)}
+    providers.gender = runtime.ProviderMode.DISABLED
+    assert 'GENDER_API_KEY' not in {s.name for s in function_secrets.secrets_for_function(function_name)}

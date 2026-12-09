@@ -30,7 +30,7 @@ def test_disabled_cloud_providers_need_no_credentials():
     settings = load_runtime_settings({
         "MCP_ENV": "production", "PAYPAL_CLIENT_ID": "fake-client",
         "PAYPAL_CLIENT_SECRET": "fake-secret", "MAIL_MODE": "disabled",
-        "PASS2U_MODE": "disabled", "SOUNDCLOUD_MODE": "disabled",
+        "PASS2U_MODE": "disabled", "SOUNDCLOUD_MODE": "disabled", "GENDER_MODE": "disabled",
     })
     assert settings.providers.mail_api_key is None
 

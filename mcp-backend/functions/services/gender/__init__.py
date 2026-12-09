@@ -1,3 +1,3 @@
-from .gender_service import build_gender_lookup
+from .gender_service import GenderServiceUnavailable, build_gender_lookup
 
-__all__ = ["build_gender_lookup"]
+__all__ = ["GenderServiceUnavailable", "build_gender_lookup"]

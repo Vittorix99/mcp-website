@@ -256,7 +256,15 @@ export default function EventPurchaseContent({ id, event, settings, membershipPr
 
             {formComplete && participants.length === quantity ? (
               <>
-                <SelectParticipants participants={participants} />
+                <SelectParticipants
+                  participants={participants}
+                  onEdit={() => {
+                    // Torna al passo dei dati: il pagamento resta nascosto finché non si conferma di nuovo.
+                    setFormComplete(false)
+                    setParticipants([])
+                    setModalOpen(true)
+                  }}
+                />
 
                 <div style={{ marginTop: "24px" }}>
                   <label style={{

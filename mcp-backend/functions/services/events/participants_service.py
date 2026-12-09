@@ -19,7 +19,7 @@ from domain.membership_rules import (
     build_renewal_record,
     membership_years_from_renewals,
 )
-from domain.participant_rules import run_basic_checks
+from domain.participant_rules import assert_member_contacts_free, run_basic_checks
 from interfaces.repositories import (
     EventRepositoryProtocol,
     MembershipRepositoryProtocol,
@@ -433,6 +433,13 @@ class ParticipantsService:
             err = ValidationError("validation_error")
             err.details = [msg]
             raise err
+
+        if purchase_mode == EventPurchaseAccessType.ONLY_MEMBERS:
+            # Same rule as the order step, so the customer learns it here and not after clicking PayPal.
+            assert_member_contacts_free(
+                [p for p in participants if normalize_email(p.email) not in result.membership_docs],
+                self.membership_repository,
+            )
 
         return CheckParticipantsResponseDTO(valid=True)
 
