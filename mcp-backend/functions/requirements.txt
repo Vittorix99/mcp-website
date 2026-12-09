@@ -569,9 +569,9 @@ firebase-admin==6.2.0 \
     # via
     #   -r requirements.in
     #   firebase-functions
-firebase-functions==0.4.3 \
-    --hash=sha256:073237df9ab61763ec91c7f06b07941b83c09703565117b2afab298e5b695f1a \
-    --hash=sha256:b69dce34a913fe31fa9443b75e59162bbef2c7783388515416a79d68088084d8
+firebase-functions==0.5.0 \
+    --hash=sha256:56124960d76209f95b071198fd4ec37f2d4c40950009e8af5138a0bd3bde1a3d \
+    --hash=sha256:8df82a15b91c2ba3dd1160d4cc6ce5adce24f3d62fba5fb931a7a3a0f56bb41e
     # via -r requirements.in
 flask==3.1.3 \
     --hash=sha256:0ef0e52b8a9cd932855379197dd8f94047b359ca0a78695144304cb45f87c9eb \
