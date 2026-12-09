@@ -16,7 +16,8 @@ import { EMPTY_CAMPAIGN, campaignFrom, campaignPayload, campaignStatus, extractH
 const day = (v) => (v && !Number.isNaN(new Date(v).getTime()) ? new Date(v).toLocaleDateString("it-IT") : "—")
 const eventImage = (e) => [e?.photoPath, e?.image].map((v) => String(v ?? "").trim()).find((v) => /^https?:\/\//i.test(v)) ?? ""
 
-function GroupPicker({ groups, value, onChange }) {
+function GroupPicker({ groups, value, onChange, failed }) {
+  if (failed) return <p className="an-err" role="alert">I gruppi non si sono caricati: riprova ad aprire questo modulo.</p>
   if (!groups.length) return null
   return (
     <fieldset className="an-field"><legend className="an-sr">Gruppi destinatari</legend><span>Gruppi destinatari</span>
@@ -28,7 +29,7 @@ function GroupPicker({ groups, value, onChange }) {
   )
 }
 
-function CreateSheet({ open, onOpenChange, groups, onCreated }) {
+function CreateSheet({ open, onOpenChange, groups, groupsFailed, onCreated }) {
   const { events } = useAdminEvents()
   const [form, setForm] = useState(EMPTY_CAMPAIGN)
   const [errors, setErrors] = useState({})
@@ -72,7 +73,7 @@ function CreateSheet({ open, onOpenChange, groups, onCreated }) {
           <label className="an-field"><span>Mittente</span><input value={form.from_name} onChange={set("from_name")} aria-invalid={Boolean(errors.from_name)} />{errors.from_name ? <span className="an-err" role="alert">{errors.from_name}</span> : null}</label>
           <div className="wide"><label className="an-field"><span>Oggetto</span><input value={form.subject} onChange={set("subject")} aria-invalid={Boolean(errors.subject)} />{errors.subject ? <span className="an-err" role="alert">{errors.subject}</span> : null}</label></div>
         </div>
-        <GroupPicker groups={groups} value={form.groups} onChange={(groups) => setForm((f) => ({ ...f, groups }))} />
+        <GroupPicker groups={groups} failed={groupsFailed} value={form.groups} onChange={(groups) => setForm((f) => ({ ...f, groups }))} />
         <label className="an-field"><span>Contenuto HTML</span><textarea rows={10} value={form.content_html} onChange={set("content_html")} spellCheck={false} style={{ fontFamily: "monospace" }} aria-invalid={Boolean(errors.content_html)} /><small>{form.content_html.length} caratteri</small>{errors.content_html ? <span className="an-err" role="alert">{errors.content_html}</span> : null}</label>
         <HtmlPreview html={form.content_html} />
         {note ? <Notice tone="error">{note}</Notice> : null}
@@ -82,7 +83,7 @@ function CreateSheet({ open, onOpenChange, groups, onCreated }) {
   )
 }
 
-function CampaignPanel({ id, groups, onClose, onChanged }) {
+function CampaignPanel({ id, groups, groupsFailed, onClose, onChanged }) {
   const [campaign, setCampaign] = useState(null)
   const [stats, setStats] = useState({})
   const [failed, setFailed] = useState(false)
@@ -154,7 +155,7 @@ function CampaignPanel({ id, groups, onClose, onChanged }) {
                 <label className="an-field"><span>Titolo interno</span><input value={draft.title} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} /></label>
                 <label className="an-field"><span>Oggetto</span><input value={draft.subject} onChange={(e) => setDraft((d) => ({ ...d, subject: e.target.value }))} /></label>
                 <label className="an-field"><span>Mittente</span><input value={draft.from_name} onChange={(e) => setDraft((d) => ({ ...d, from_name: e.target.value }))} /></label>
-                <GroupPicker groups={groups} value={draft.groups} onChange={(g) => setDraft((d) => ({ ...d, groups: g }))} />
+                <GroupPicker groups={groups} failed={groupsFailed} value={draft.groups} onChange={(g) => setDraft((d) => ({ ...d, groups: g }))} />
                 <div className="an-actions"><button type="submit" className="an-btn primary" disabled={Boolean(busy)}>Salva</button><button type="button" className="an-btn" onClick={() => setMode("view")}>Annulla</button></div>
               </form>
             ) : null}
@@ -183,9 +184,15 @@ export function CampaignsTab() {
   const fetcher = useCallback(() => listSenderCampaigns(), [])
   const { rows, failed, load } = useSenderList(fetcher)
   const [groups, setGroups] = useState([])
+  const [groupsFailed, setGroupsFailed] = useState(false)
   const [creating, setCreating] = useState(false)
   const [selected, setSelected] = useState(null)
-  useEffect(() => { listSenderGroups().then((r) => setGroups(listOf(r))).catch(() => {}) }, [])
+  useEffect(() => {
+    listSenderGroups().then((r) => {
+      if (r?.error) { setGroupsFailed(true); return }
+      setGroups(listOf(r))
+    }).catch(() => setGroupsFailed(true))
+  }, [])
 
   const columns = useMemo(() => [
     { key: "title", label: "Campagna", primary: true, render: (c) => c.title || c.subject || "—" },
@@ -200,8 +207,8 @@ export function CampaignsTab() {
       {failed ? <ErrorState onRetry={load}>Le campagne non si sono caricate.</ErrorState> : !rows ? <LoadingList rows={4} />
         : rows.length === 0 ? <EmptyState title="Nessuna campagna">Crea la prima campagna email.</EmptyState>
         : <DataList caption="Campagne" columns={columns} rows={rows} getKey={(c) => c.id} onRowClick={(c) => setSelected(c.id)} />}
-      <CreateSheet open={creating} onOpenChange={setCreating} groups={groups} onCreated={load} />
-      <CampaignPanel id={selected} groups={groups} onClose={() => setSelected(null)} onChanged={load} />
+      <CreateSheet open={creating} onOpenChange={setCreating} groups={groups} groupsFailed={groupsFailed} onCreated={load} />
+      <CampaignPanel id={selected} groups={groups} groupsFailed={groupsFailed} onClose={() => setSelected(null)} onChanged={load} />
     </div>
   )
 }

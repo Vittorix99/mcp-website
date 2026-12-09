@@ -1,18 +1,18 @@
 "use client"
 
-import { Suspense, useEffect, useMemo, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { PageHeader } from "@/components/admin-next/PageHeader"
 import { EventPicker } from "@/components/admin-next/EventPicker"
 import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
-import { LoadingList } from "@/components/admin-next/States"
+import { ErrorState, LoadingList } from "@/components/admin-next/States"
 import { AgeBox, Box, FunnelBox, GenderBox, TiersBox, useRead } from "@/components/admin-next/analytics/parts"
 import { FlowBox, RetentionBox, RevenueBox, SalesBox, TrendBox } from "@/components/admin-next/analytics/Charts"
 import { useAdminFilters } from "@/hooks/use-admin-filters"
 import { getAllEventsAdmin } from "@/services/admin/events"
 import { getAgeDistribution, getAnalyticsGlobalSnapshot, getAudienceRetention, getDashboardSnapshot, getEntranceFlow, getEventFunnel, getGenderDistribution, getMembershipTrend, getRevenueBreakdown, getSalesOverTime, rebuildAnalytics } from "@/services/admin/stats"
-import { unwrap } from "@/lib/admin-next/api"
+import { listOrFailed, unwrap } from "@/lib/admin-next/api"
 import { ACTIVITY_LABELS, DEFAULT_BUCKET_MINUTES, ENTRANCE_BUCKET_OPTIONS, ENTRANCE_SPAN_OPTIONS, ageRows, dominantBand, entranceWindowLabel, genderSplitText, percentText, yearOptions } from "@/lib/admin-next/analytics"
 import { pickCurrentEvent } from "@/lib/admin-next/events"
 import { formatDateTime, formatEuro } from "@/lib/admin-next/format"
@@ -137,11 +137,20 @@ function Analytics() {
   const view = VIEWS.find(([key]) => key === params.get("vista"))?.[0] ?? "riepilogo"
   const { filters, update, ready } = useAdminFilters("analytics", DEFAULTS)
   const [events, setEvents] = useState(null)
+  const [eventsFailed, setEventsFailed] = useState(false)
   const [refreshKey, setRefreshKey] = useState(0)
   const [confirm, setConfirm] = useState(false)
   const [note, setNote] = useState("")
 
-  useEffect(() => { getAllEventsAdmin().then((r) => setEvents(Array.isArray(r) ? r : [])).catch(() => setEvents([])) }, [])
+  const loadEvents = useCallback(() => {
+    setEventsFailed(false)
+    getAllEventsAdmin().then((r) => {
+      const { failed, items } = listOrFailed(r)
+      if (failed) { setEventsFailed(true); return }
+      setEvents(items)
+    }).catch(() => setEventsFailed(true))
+  }, [])
+  useEffect(() => { loadEvents() }, [loadEvents])
   const known = useMemo(() => (events ?? []).some((e) => e.id === filters.eventId), [events, filters.eventId])
   useEffect(() => {
     if (!ready || !events || !events.length || known) return
@@ -157,7 +166,7 @@ function Analytics() {
         {VIEWS.map(([key, label]) => <button key={key} type="button" aria-pressed={view === key} onClick={() => router.replace(`/admin-next/more/analytics?vista=${key}`)}>{label}</button>)}
       </div>
       {note ? <p className="an-note" role="status">{note}</p> : null}
-      {!ready || !events ? <LoadingList rows={3} /> : view === "riepilogo" ? <Summary refreshKey={refreshKey} onRebuild={() => setConfirm(true)} />
+      {eventsFailed ? <ErrorState onRetry={loadEvents}>Gli eventi non si sono caricati.</ErrorState> : !ready || !events ? <LoadingList rows={3} /> : view === "riepilogo" ? <Summary refreshKey={refreshKey} onRebuild={() => setConfirm(true)} />
         : view === "evento" ? <ByEvent events={events} filters={filters} update={update} refreshKey={refreshKey} />
         : <Members filters={filters} update={update} refreshKey={refreshKey} />}
       <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Ricalcolare i dati aggregati?" confirmLabel="Ricalcola" onConfirm={async () => {

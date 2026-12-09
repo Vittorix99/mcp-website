@@ -17,7 +17,7 @@ const NO_FILTERS = { email: "", firstname: "", lastname: "", group: "", status: 
 const groupTitle = (g) => g?.title ?? g?.name ?? String(g?.id ?? "")
 const statusTone = (s) => (s.toLowerCase() === "active" ? "ok" : s ? "off" : "off")
 
-function CreateSheet({ open, onOpenChange, groups, onCreated }) {
+function CreateSheet({ open, onOpenChange, groups, groupsFailed, onCreated }) {
   const [form, setForm] = useState({ email: "", firstname: "", lastname: "", phone: "", groups: [] })
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
@@ -42,7 +42,7 @@ function CreateSheet({ open, onOpenChange, groups, onCreated }) {
           <label className="an-field"><span>Cognome</span><input value={form.lastname} onChange={set("lastname")} /></label>
           <div className="wide"><label className="an-field"><span>Telefono</span><input type="tel" value={form.phone} onChange={set("phone")} placeholder="+39…" /></label></div>
         </div>
-        {groups.length ? (
+        {groupsFailed ? <p className="an-err" role="alert">I gruppi non si sono caricati: riprova ad aprire questo modulo.</p> : groups.length ? (
           <fieldset className="an-field"><legend className="an-sr">Gruppi</legend><span>Gruppi</span>
             {groups.map((g) => { const id = String(g.id); return <label className="an-check" key={id}><input type="checkbox" checked={form.groups.includes(id)} onChange={() => setForm((f) => ({ ...f, groups: f.groups.includes(id) ? f.groups.filter((x) => x !== id) : [...f.groups, id] }))} /> {groupTitle(g)}</label> })}
           </fieldset>
@@ -69,7 +69,9 @@ function SubscriberPanel({ subscriber, groups, onClose, onChanged }) {
     const [s, ev] = await Promise.allSettled([getSenderSubscriber(email), getSenderSubscriberEvents(email)])
     const data = s.status === "fulfilled" && !s.value?.error ? s.value?.data ?? s.value : null
     setFresh(data)
-    setEvents(ev.status === "fulfilled" && !ev.value?.error ? ev.value?.data ?? ev.value : {})
+    // null (not {}) on failure, so the figures below keep showing "—" instead of a
+    // misleading "0" that looks like a genuine zero count.
+    setEvents(ev.status === "fulfilled" && !ev.value?.error ? ev.value?.data ?? ev.value ?? {} : null)
   }, [email])
   useEffect(() => {
     setFresh(null); setEvents(null); setNote(""); setAssign("")
@@ -138,6 +140,7 @@ export function SubscribersTab() {
   const [more, setMore] = useState(false)
   const [failed, setFailed] = useState(false)
   const [groups, setGroups] = useState([])
+  const [groupsFailed, setGroupsFailed] = useState(false)
   const [filters, setFilters] = useState(NO_FILTERS)
   const [results, setResults] = useState(null) // null = not searching
   const [searching, setSearching] = useState(false)
@@ -145,7 +148,12 @@ export function SubscribersTab() {
   const [selected, setSelected] = useState(null)
   const [reloadKey, setReloadKey] = useState(0)
 
-  useEffect(() => { listSenderGroups().then((r) => setGroups(listOf(r))).catch(() => {}) }, [])
+  useEffect(() => {
+    listSenderGroups().then((r) => {
+      if (r?.error) { setGroupsFailed(true); return }
+      setGroups(listOf(r))
+    }).catch(() => setGroupsFailed(true))
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -192,7 +200,7 @@ export function SubscribersTab() {
         <label className="an-field"><span>Email</span><input value={filters.email} onChange={set("email")} /></label>
         <label className="an-field"><span>Nome</span><input value={filters.firstname} onChange={set("firstname")} /></label>
         <label className="an-field"><span>Cognome</span><input value={filters.lastname} onChange={set("lastname")} /></label>
-        <label className="an-field"><span>Gruppo</span><select value={filters.group} onChange={set("group")}><option value="">Tutti</option>{groups.map((g) => <option key={g.id} value={String(g.id)}>{groupTitle(g)}</option>)}</select></label>
+        <label className="an-field"><span>Gruppo</span><select value={filters.group} onChange={set("group")}><option value="">Tutti</option>{groups.map((g) => <option key={g.id} value={String(g.id)}>{groupTitle(g)}</option>)}</select>{groupsFailed ? <span className="an-err" role="alert">I gruppi non si sono caricati.</span> : null}</label>
         <label className="an-field"><span>Stato</span><select value={filters.status} onChange={set("status")}><option value="">Tutti</option><option value="active">Attivi</option><option value="unsubscribed">Disiscritti</option></select></label>
         <div className="an-actions"><button type="submit" className="an-btn primary" disabled={!hasFilters || searching}>{searching ? "Cerco…" : "Cerca"}</button>{hasFilters || results ? <button type="button" className="an-btn" onClick={clear}>Azzera</button> : null}</div>
       </form>
@@ -209,7 +217,7 @@ export function SubscribersTab() {
             )}
           </>
         )}
-      <CreateSheet open={creating} onOpenChange={setCreating} groups={groups} onCreated={async () => { clear(); setReloadKey((k) => k + 1) }} />
+      <CreateSheet open={creating} onOpenChange={setCreating} groups={groups} groupsFailed={groupsFailed} onCreated={async () => { clear(); setReloadKey((k) => k + 1) }} />
       <SubscriberPanel subscriber={selected} groups={groups} onClose={() => setSelected(null)} onChanged={async () => setReloadKey((k) => k + 1)} />
     </div>
   )

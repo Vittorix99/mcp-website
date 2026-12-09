@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import { getMemberships } from "@/services/admin/memberships"
 import { matchesQuery } from "@/lib/admin-next/list"
+import { listOrFailed } from "@/lib/admin-next/api"
 import { LINKED_LOCKED, PAYMENT_OPTIONS, isLinked, maskBirthdate, validateParticipant } from "@/lib/admin-next/participants"
 
 const EMPTY = { name: "", surname: "", email: "", phone: "", birthdate: "", gender: "", price: "", payment_method: "", riduzione: false, send_ticket_on_create: true }
@@ -26,6 +27,7 @@ export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onS
   const [busy, setBusy] = useState(false)
   const [submitError, setSubmitError] = useState("")
   const [cards, setCards] = useState([])
+  const [cardsFailed, setCardsFailed] = useState(false)
   const [cardQuery, setCardQuery] = useState("")
   const locked = editing && isLinked(initial)
 
@@ -39,7 +41,12 @@ export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onS
 
   useEffect(() => {
     if (!open || editing || cards.length) return
-    getMemberships().then((res) => { if (Array.isArray(res)) setCards(res) }).catch(() => {})
+    setCardsFailed(false)
+    getMemberships().then((res) => {
+      const { failed, items } = listOrFailed(res)
+      if (failed) { setCardsFailed(true); return }
+      setCards(items)
+    }).catch(() => setCardsFailed(true))
   }, [open, editing, cards.length])
 
   const matches = useMemo(
@@ -86,6 +93,7 @@ export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onS
               <div className="an-field">
                 <span>Parti da una tessera (facoltativo)</span>
                 <input type="search" value={cardQuery} onChange={(e) => setCardQuery(e.target.value)} placeholder="Nome o email del socio" />
+                {cardsFailed ? <span className="an-err" role="alert">Le tessere non si sono caricate. Riprova a riaprire il modulo.</span> : null}
                 {matches.length ? (
                   <ul className="an-list" aria-label="Soci trovati">
                     {matches.map((c) => (

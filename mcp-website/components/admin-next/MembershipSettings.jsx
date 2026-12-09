@@ -19,8 +19,10 @@ function Row({ title, children }) {
 
 export function MembershipSettings({ open, onOpenChange, year, onPriceChange }) {
   const [price, setPrice] = useState(null)
+  const [priceFailed, setPriceFailed] = useState(false)
   const [priceDraft, setPriceDraft] = useState("")
   const [model, setModel] = useState(null)
+  const [modelFailed, setModelFailed] = useState(false)
   const [modelDraft, setModelDraft] = useState("")
   const [notes, setNotes] = useState({})
   const [busy, setBusy] = useState("")
@@ -32,13 +34,23 @@ export function MembershipSettings({ open, onOpenChange, year, onPriceChange }) 
 
   useEffect(() => {
     if (!open) return
+    setPriceFailed(false)
+    setModelFailed(false)
     if (ENV_LOCKED) {
       const value = String(year) === String(new Date().getFullYear()) ? envPrice : null
       setPrice(value); setPriceDraft(value ?? "")
     } else {
-      getMembershipPrice(year).then((res) => { const v = res?.error ? null : res?.price ?? null; setPrice(v); setPriceDraft(v ?? "") })
+      getMembershipPrice(year).then((res) => {
+        if (res?.error) { setPriceFailed(true); setPrice(null); setPriceDraft(""); return }
+        const v = res?.price ?? null
+        setPrice(v); setPriceDraft(v ?? "")
+      }).catch(() => setPriceFailed(true))
     }
-    getWalletModel().then((res) => { const v = !res?.error && typeof res?.model_id === "string" ? res.model_id.trim() : ""; setModel(v || null); setModelDraft(v) })
+    getWalletModel().then((res) => {
+      if (res?.error) { setModelFailed(true); setModel(null); setModelDraft(""); return }
+      const v = typeof res?.model_id === "string" ? res.model_id.trim() : ""
+      setModel(v || null); setModelDraft(v)
+    }).catch(() => setModelFailed(true))
   }, [open, year])
 
   async function savePrice() {
@@ -69,13 +81,15 @@ export function MembershipSettings({ open, onOpenChange, year, onPriceChange }) 
         <div className="an-stack">
           <Row title={`Prezzo della tessera ${year}`}>
             {ENV_LOCKED ? <p className="an-note">Il prezzo è fissato nella configurazione del sito e non si cambia da qui.</p> : null}
-            <p><b>{price != null ? formatEuro(price) : "Non impostato"}</b></p>
+            <p><b>{priceFailed ? "Non disponibile (errore di lettura)" : price != null ? formatEuro(price) : "Non impostato"}</b></p>
+            {priceFailed ? <p className="an-err" role="alert">Il prezzo non si è caricato. Il valore mostrato non è attendibile: riapri il pannello per riprovare prima di salvare.</p> : null}
             <label className="an-field"><span>Nuovo prezzo (€)</span><input type="number" min="0" step="0.01" value={priceDraft} disabled={ENV_LOCKED} onChange={(e) => setPriceDraft(e.target.value)} /></label>
             <div className="an-actions"><button type="button" className="an-btn primary" disabled={ENV_LOCKED || busy === "price"} onClick={savePrice}>{busy === "price" ? "Salvo…" : "Salva prezzo"}</button></div>
             {notes.price ? <p role="status">{notes.price}</p> : null}
           </Row>
           <Row title="Modello wallet (Pass2U)">
-            {model ? <p><code>{model}</code></p> : <p className="an-note"><b>Modello non configurato.</b> Senza, le tessere non possono avere il wallet.</p>}
+            {modelFailed ? <p className="an-err" role="alert">Il modello non si è caricato. Il valore mostrato non è attendibile: riapri il pannello per riprovare prima di salvare.</p>
+              : model ? <p><code>{model}</code></p> : <p className="an-note"><b>Modello non configurato.</b> Senza, le tessere non possono avere il wallet.</p>}
             <label className="an-field"><span>ID del modello</span><input value={modelDraft} onChange={(e) => setModelDraft(e.target.value)} autoComplete="off" /></label>
             <div className="an-actions"><button type="button" className="an-btn primary" disabled={busy === "model"} onClick={saveModel}>{busy === "model" ? "Salvo…" : "Salva modello"}</button></div>
             {notes.model ? <p role="status">{notes.model}</p> : null}
