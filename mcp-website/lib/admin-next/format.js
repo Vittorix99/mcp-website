@@ -17,3 +17,9 @@ export function capacityRatio(sold, capacity) {
   if (!Number.isFinite(s) || !Number.isFinite(c) || c <= 0 || s < 0) return 0
   return Math.min(1, s / c)
 }
+
+const dateTime = new Intl.DateTimeFormat("it-IT", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })
+export function formatDateTime(value) {
+  const t = Date.parse(value)
+  return Number.isFinite(t) ? dateTime.format(new Date(t)) : "—"
+}

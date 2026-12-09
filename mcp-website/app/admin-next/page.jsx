@@ -14,15 +14,11 @@ import { getAllPurchases } from "@/services/admin/purchases"
 import { capacityRatio, formatEuro } from "@/lib/admin-next/format"
 import { formatEventDate } from "@/lib/admin-next/events"
 import { attention, enteredCount, manualReceived, paymentLabel, sortNewestFirst, ticketState } from "@/lib/admin-next/participants"
-import { purchaseStatus } from "@/lib/admin-next/purchase-status"
+import { totals } from "@/lib/admin-next/purchases"
 
 const q = (id) => `?event=${encodeURIComponent(id)}`
 
-function onlineNet(purchases) {
-  return (Array.isArray(purchases) ? purchases : [])
-    .filter((p) => purchaseStatus(p.status).key === "COMPLETED")
-    .reduce((sum, p) => sum + (Number(p.net_amount) || 0), 0)
-}
+const onlineNet = (purchases) => totals(Array.isArray(purchases) ? purchases : []).net
 
 function SerataScreen() {
   const { events, loading } = useAdminEvents()

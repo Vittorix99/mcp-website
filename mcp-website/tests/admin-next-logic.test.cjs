@@ -284,3 +284,34 @@ test("unwrap: passes results through and throws the server message on { error }"
   assert.throws(() => unwrap({ error: "Invalid request data", details: [{ message: "email non valida" }] }), /Invalid request data: email non valida/)
   assert.throws(() => unwrap({ error: { code: 1 } }, "Fallito"), /Fallito/)
 })
+
+test("purchases: search by name or any ID, event, validity, dates, order", async () => {
+  const m = await load("lib/admin-next/purchases.js")
+  const D = m.PURCHASE_FILTER_DEFAULTS
+  const list = [
+    { id: "p1", transaction_id: "T1", order_id: "O1", ref_id: "e1", payer_name: "Giulia", payer_surname: "Rossi", payer_email: "g@x.it", status: "COMPLETED", capture_status: "COMPLETED", amount_total: "20.00", paypal_fee: "1.00", net_amount: "19.00", timestamp: "2026-12-01T10:00:00Z" },
+    { id: "p2", transaction_id: "T2", ref_id: "e2", payer_name: "Marco", payer_surname: "Bianchi", payer_email: "m@x.it", status: "REFUNDED", capture_status: "COMPLETED", amount_total: "10.00", net_amount: "9.00", timestamp: "2026-12-05T10:00:00Z" },
+    { id: "p3", transaction_id: "T3", ref_id: "e1", payer_name: "Sara", payer_surname: "Conti", payer_email: "s@x.it", status: "COMPLETED", capture_status: "PENDING", amount_total: "10.00", net_amount: "9.00", timestamp: "2026-12-03T10:00:00Z" },
+  ]
+  const ids = (f) => m.filterPurchases(list, { ...D, ...f }).map((p) => p.id)
+  assert.deepEqual(ids({}), ["p2", "p3", "p1"])
+  assert.deepEqual(ids({ sort: "asc" }), ["p1", "p3", "p2"])
+  assert.deepEqual(ids({ query: "rossi" }), ["p1"])
+  assert.deepEqual(ids({ query: "T2" }), ["p2"])
+  assert.deepEqual(ids({ query: "O1" }), ["p1"])
+  assert.deepEqual(ids({ event: "e1" }), ["p3", "p1"])
+  assert.deepEqual(ids({ status: "valid" }), ["p1"])
+  assert.deepEqual(ids({ status: "invalid" }), ["p2"])
+  assert.deepEqual(ids({ status: "REFUNDED" }), ["p2"])
+  assert.deepEqual(ids({ from: "2026-12-02", to: "2026-12-04" }), ["p3"])
+  assert.deepEqual(ids({ from: "garbage" }), ["p2", "p3", "p1"])
+  assert.deepEqual(m.totals(list), { gross: 20, fees: 1, net: 19, count: 1 })
+  assert.equal(m.findById(list, "T2").id, "p2")
+  assert.equal(m.findById(list, "nope"), null)
+})
+
+test("formatDateTime: Italian day-first, dash for bad values", async () => {
+  const { formatDateTime } = await load("lib/admin-next/format.js")
+  assert.match(formatDateTime("2026-12-05T10:30:00"), /^05\/12\/2026,? 10:30$/)
+  for (const bad of [undefined, "", "nope"]) assert.equal(formatDateTime(bad), "—")
+})

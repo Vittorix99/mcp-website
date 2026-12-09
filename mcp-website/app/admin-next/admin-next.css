@@ -204,3 +204,10 @@ a.an-num:hover, button.an-num:hover { background: var(--an-white); }
 .an-tokens textarea.an-input { min-height: 88px; resize: vertical; }
 .an-list > li.an-card { border-bottom: 1px solid var(--an-line); }
 @media (max-width: 899px) { .an-split { grid-template-columns: minmax(0, 1fr); } }
+
+/* key figures (Acquisti, Analytics) */
+.an-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 2px; margin: 0 0 18px; border-top: 2px solid var(--an-ink); }
+.an-figures > div { background: var(--an-white); padding: 12px 14px; min-width: 0; border-bottom: 2px solid var(--an-paper); }
+.an-figures dt { color: var(--an-ink-2); font-size: .875rem; }
+.an-figures dd { margin: 0; font-size: 1.625rem; line-height: 1.25; font-weight: 700; white-space: nowrap; }
+@media (max-width: 899px) { .an-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); } .an-figures dd { font-size: 1.25rem; } }
