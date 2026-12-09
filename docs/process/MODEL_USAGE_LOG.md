@@ -955,3 +955,9 @@ Due incarichi delegati.
   test backend passati nella review; due P3. Corretto il test mancante sui risultati tardivi di acquisti ed eventi
   (fallisce senza la protezione, 7/7 con la protezione). Accettato come limite il secondo: un errore di import
   dell'SDK diverso da `ImportError` emergerebbe al primo invio invece che all'avvio.
+
+## Sessioni Claude Code
+
+| Modello | Incarico delegato | Effort | Stato ed evidenza |
+|---|---|---|---|
+| Sonnet 5.5 (Claude Code) | `ws9_admin_next_review`: review indipendente in sola lettura di acquisti, tessere, newsletter, eventi | high | In corso al 2026-12-09; esito da registrare dopo l'accettazione |
