@@ -1,13 +1,14 @@
 "use client"
 
 // One list component for every admin list: table on desktop, cards on phone.
-// column: { key, label, render?(row), primary?, money?, align? , phoneLabel? }
+// column: { key, label, render?(row), primary?, money?, align?, phoneLabel?, desktopOnly? }
+//  - desktopOnly: not shown on the phone cards (e.g. a selection checkbox)
 //  - primary: the main cell (bold line + optional `secondary(row)` small line)
 //  - money: right-aligned amount, shown next to the title on phone
 export function DataList({ columns, rows, getKey, onRowClick, caption, secondary }) {
   const primary = columns.find((c) => c.primary) || columns[0]
   const money = columns.find((c) => c.money)
-  const extras = columns.filter((c) => c !== primary && c !== money)
+  const extras = columns.filter((c) => c !== primary && c !== money && !c.desktopOnly)
   const value = (col, row) => (col.render ? col.render(row) : row[col.key])
 
   return (

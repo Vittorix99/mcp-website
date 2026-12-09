@@ -392,3 +392,71 @@ test("events list: search, status, upcoming/past, newest first", async () => {
   assert.deepEqual(f({ query: "milano giar" }), ["b"])
   assert.deepEqual(f({ query: "elettrica" }), ["a"])
 })
+
+test("messages: timestamps, search over name/email/text, answered filter, stats", async () => {
+  const m = await load("lib/admin-next/messages.js")
+  assert.equal(m.millis({ seconds: 10 }), 10000)
+  assert.equal(m.millis("nope"), 0)
+  assert.equal(m.millis(null), 0)
+  const now = 1_000_000_000_000
+  const list = [
+    { id: "a", name: "Giulia", surname: "Rossi", email: "g@x.it", message: "Quando apre il locale?", answered: true, timestamp: { seconds: now / 1000 - 100 } },
+    { id: "b", name: "Marco", email: "m@x.it", message: "Rimborso biglietto", answered: false, timestamp: { seconds: now / 1000 - 200000 } },
+    { id: "c", name: "Èlia", message: "ciao", timestamp: { seconds: now / 1000 - 50 } },
+  ]
+  const f = (o) => m.filterMessages(list, { ...m.MESSAGE_FILTER_DEFAULTS, ...o }).map((x) => x.id)
+  assert.deepEqual(f({}), ["c", "a", "b"])
+  assert.deepEqual(f({ query: "rossi locale" }), ["a"])
+  assert.deepEqual(f({ query: "elia" }), ["c"])
+  assert.deepEqual(f({ answered: "answered" }), ["a"])
+  assert.deepEqual(f({ answered: "unanswered" }), ["c", "b"])
+  assert.deepEqual(m.messageStats(list, now), { total: 3, last24h: 2, unanswered: 2 })
+  assert.equal(m.fullName({ name: "A", surname: "B" }), "A B")
+  assert.equal(m.fullName({ email: "e@x.it" }), "e@x.it")
+})
+
+test("memberships: validity, honorary, filters and sort", async () => {
+  const m = await load("lib/admin-next/memberships.js")
+  const now = new Date(2026, 11, 9)
+  assert.equal(m.isExpired("31-12-2026", now), false)
+  assert.equal(m.isExpired("08-12-2026", now), true)
+  assert.equal(m.isExpired("", now), true)
+  const list = [
+    { id: "a", name: "Giulia", surname: "Rossi", email: "g@x.it", phone: "333", subscription_valid: true, end_date: "31-12-2026", purchase_id: "p1", membership_sent: true, start_date: "2026-03-01", attended_events: [1, 2] },
+    { id: "b", name: "Marco", surname: "Bianchi", email: "m@x.it", subscription_valid: true, end_date: "01-01-2026", purchase_id: "p2", membership_sent: false, start_date: "2025-01-01", attended_events: [] },
+    { id: "c", name: "Ònorio", surname: "Verdi", email: "o@x.it", subscription_valid: true, end_date: "31-12-2026", membership_sent: false, start_date: "2026-05-05", attended_events: [1] },
+    { id: "d", name: "Dina", surname: "Neri", email: "d@x.it", subscription_valid: false, end_date: "31-12-2026", purchase_id: "p4", membership_sent: true },
+  ]
+  const f = (o) => m.filterMemberships(list, { ...m.MEMBERSHIP_FILTER_DEFAULTS, ...o }, now).map((x) => x.id)
+  assert.deepEqual(f({}), ["a", "b", "c", "d"])
+  assert.deepEqual(f({ status: "valid" }), ["a", "c"])
+  assert.deepEqual(f({ status: "expired" }), ["b", "d"])
+  assert.deepEqual(f({ status: "honorary" }), ["c"])
+  assert.deepEqual(f({ notSent: true }), ["b", "c"])
+  assert.deepEqual(f({ query: "333" }), ["a"])
+  assert.deepEqual(f({ query: "onorio verdi" }), ["c"])
+  const s = (sort) => m.sortMemberships(list, sort).map((x) => x.id)
+  assert.deepEqual(s("name_asc"), ["d", "a", "b", "c"])
+  assert.deepEqual(s("name_desc"), ["c", "b", "a", "d"])
+  assert.deepEqual(s("events_desc").slice(0, 2), ["a", "c"])
+  assert.deepEqual(s("date_desc").slice(0, 3), ["c", "a", "b"])
+  assert.deepEqual(m.membershipStats(list, 10, now), { total: 4, valid: 2, honorary: 1, estimated: 40 })
+  assert.equal(m.membershipStats(list, null, now).estimated, null)
+})
+
+test("memberships: closest event, honorary export and edit payload", async () => {
+  const m = await load("lib/admin-next/memberships.js")
+  const events = [{ title: "A", date: "01-03-2026" }, { title: "B", date: "01-06-2026" }, { title: "Senza" }]
+  assert.equal(m.closestEvent("2026-05-20", events).title, "B")
+  assert.equal(m.closestEvent("nope", events), null)
+  const rows = m.honoraryExportRows([{ name: "O", surname: "V", email: "o@x.it", start_date: "2026-03-02" }, { name: "P", purchase_id: "p" }], events)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0]["Evento piu vicino"], "A (01-03-2026)")
+
+  const orig = m.membershipToForm({ name: "G", surname: "R", email: "g@x.it", start_date: "2026-03-01T10:00:00.000Z", subscription_valid: true })
+  assert.equal(orig.start_date, "2026-03-01")
+  assert.deepEqual(m.membershipPayload({ ...orig, phone: " 333 " }, orig), { phone: "333" })
+  assert.deepEqual(m.membershipPayload(orig, orig), {})
+  assert.deepEqual(m.membershipPayload({ ...m.EMPTY_MEMBERSHIP, name: "A", surname: "B", email: "a@b.it", send_card_on_create: true }), { name: "A", surname: "B", email: "a@b.it", phone: "", birthdate: "", send_card_on_create: true })
+  assert.deepEqual(Object.keys(m.validateMembership({ ...m.EMPTY_MEMBERSHIP, birthdate: "1/1/90" })).sort(), ["birthdate", "email", "name", "surname"])
+})
