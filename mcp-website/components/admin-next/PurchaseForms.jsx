@@ -21,7 +21,11 @@ export function ManualPurchaseSheet({ open, onOpenChange, events, onCreated }) {
   const [errors, setErrors] = useState({})
   const [error, setError] = useState("")
   const [confirm, setConfirm] = useState(false)
-  useEffect(() => { if (open) { setForm(EMPTY_MANUAL_PURCHASE); setErrors({}); setError(""); setConfirm(false) } }, [open])
+  // Generated once per opened sheet, not per confirm click: if the write succeeds but the
+  // response is lost, clicking "Riprova" must reuse the same order id instead of creating
+  // a second MANUAL-… record.
+  const [token, setToken] = useState(randomToken)
+  useEffect(() => { if (open) { setForm(EMPTY_MANUAL_PURCHASE); setErrors({}); setError(""); setConfirm(false); setToken(randomToken()) } }, [open])
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
   const eventTitle = events.find((e) => e.id === form.event_id)?.title ?? ""
 
@@ -56,7 +60,7 @@ export function ManualPurchaseSheet({ open, onOpenChange, events, onCreated }) {
         </form>
       </DetailPanel>
       <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Registrare questo acquisto?" confirmLabel="Registra acquisto" onConfirm={async () => {
-        unwrap(await createPurchase(manualPurchasePayload(form, randomToken())))
+        unwrap(await createPurchase(manualPurchasePayload(form, token)))
         await onCreated()
         onOpenChange(false)
       }}>

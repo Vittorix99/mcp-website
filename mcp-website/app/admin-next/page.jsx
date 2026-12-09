@@ -47,7 +47,7 @@ function SerataScreen() {
     return (
       <>
         <PageHeader title="Serata" />
-        <EmptyState title="Nessun evento" action={<Link className="an-btn primary" href="/admin/events">Nuovo evento</Link>}>
+        <EmptyState title="Nessun evento" action={<Link className="an-btn primary" href="/admin-next/events/new">Nuovo evento</Link>}>
           Non c&apos;è ancora nessun evento. Creane uno per iniziare.
         </EmptyState>
       </>
@@ -101,7 +101,7 @@ function SerataScreen() {
 
       {kind === "last" ? (
         <div className="an-note" style={{ marginTop: 14 }}>
-          Nessuna serata in programma: questa è l&apos;ultima. <Link href="/admin/events"><b>Nuovo evento</b></Link>
+          Nessuna serata in programma: questa è l&apos;ultima. <Link href="/admin-next/events/new"><b>Nuovo evento</b></Link>
         </div>
       ) : null}
       {purchasesError ? <div style={{ marginTop: 14 }}><ErrorState title="Incasso non disponibile" onRetry={() => setRetry((n) => n + 1)}>Non sono riuscito a leggere gli acquisti.</ErrorState></div> : null}

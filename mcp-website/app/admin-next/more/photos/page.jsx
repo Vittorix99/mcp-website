@@ -47,8 +47,19 @@ export default function PhotosPage() {
   async function create(e) {
     e.preventDefault()
     if (!ready) return
-    await createAlbum(eventId, path, cover, photos, setProgress)
-    setEventId(""); setPath(""); setCover(null); setPhotos([]); setProgress(0); setFormKey((k) => k + 1)
+    // useAdminAlbums().createAlbum (shared with the legacy admin) never throws and never
+    // reports success: on failure it only dispatches the toast event and resolves normally.
+    // Listen for that event instead of modifying the shared hook, so a failed upload keeps
+    // the operator's selected files instead of silently clearing them.
+    let failed = false
+    const onFailure = () => { failed = true }
+    window.addEventListener("errorToast", onFailure)
+    try {
+      await createAlbum(eventId, path, cover, photos, setProgress)
+    } finally {
+      window.removeEventListener("errorToast", onFailure)
+    }
+    if (!failed) { setEventId(""); setPath(""); setCover(null); setPhotos([]); setProgress(0); setFormKey((k) => k + 1) }
   }
 
   return (

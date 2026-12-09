@@ -12,7 +12,7 @@ const newId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUI
 const toast = (detail) => window.dispatchEvent(new CustomEvent("errorToast", { detail }))
 
 // The guide shown to people with a ticket: ordered sections plus a publish switch.
-export function GuideEditor({ eventId, slug }) {
+export function GuideEditor({ eventId, slug, onDirtyChange }) {
   const [sections, setSections] = useState(null)
   const [published, setPublished] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -41,6 +41,11 @@ export function GuideEditor({ eventId, slug }) {
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
   }, [dirty])
+
+  // Switching tabs unmounts this editor without a page unload, so beforeunload alone
+  // can't catch it: tell the parent whenever the dirty flag changes.
+  useEffect(() => { onDirtyChange?.(dirty) }, [dirty, onDirtyChange])
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
 
   const change = (next) => { setSections(next); setDirty(true); setMessage("") }
 

@@ -16,6 +16,10 @@ import { millis } from "@/lib/admin-next/messages"
 import { consentEventOptions, filterConsents, filterSignups, isActiveRow, resolveEventTitle, str } from "@/lib/admin-next/newsletter"
 
 const when = (r) => (millis(r.timestamp) ? formatDateTime(new Date(millis(r.timestamp))) : "—")
+// DataList calls getKey(row) with a single argument, so a key built from an unsupplied
+// index always collides as `${email}-undefined` for rows without an id. Build the
+// fallback from fields that are actually passed instead.
+const rowKey = (r) => r.id ?? `${r.email}-${millis(r.timestamp)}-${r.event_id ?? r.source ?? ""}`
 
 // Event consents (read only) and site signups (can be switched off or deleted).
 export function ConsentsTab() {
@@ -91,7 +95,7 @@ export function ConsentsTab() {
       {note ? <Notice tone="error">{note}</Notice> : null}
       {failed ? <ErrorState onRetry={load}>I dati non si sono caricati.</ErrorState> : !base ? <LoadingList />
         : page.total === 0 ? <EmptyState title="Nessun risultato">Cambia la ricerca o i filtri.</EmptyState>
-        : (<><DataList caption={source === "consents" ? "Consensi agli eventi" : "Iscrizioni dal sito"} columns={columns} rows={page.rows} getKey={(r, i) => r.id ?? `${r.email}-${i}`} /><Pager page={page} onPage={setPageNo} pageSize={pageSize} onPageSize={(s) => { setPageSize(s); setPageNo(1) }} /></>)}
+        : (<><DataList caption={source === "consents" ? "Consensi agli eventi" : "Iscrizioni dal sito"} columns={columns} rows={page.rows} getKey={rowKey} /><Pager page={page} onPage={setPageNo} pageSize={pageSize} onPageSize={(s) => { setPageSize(s); setPageNo(1) }} /></>)}
       <ConfirmDialog open={Boolean(confirm)} onOpenChange={(o) => !o && setConfirm(null)} title="Eliminare l'iscrizione?" danger confirmLabel="Elimina" onConfirm={async () => { unwrap(await deleteNewsletterSignup(confirm.id)); await load() }}>
         L&apos;iscrizione di {confirm?.email} viene eliminata. Per sospendere gli invii basta metterla in opt-out.
       </ConfirmDialog>

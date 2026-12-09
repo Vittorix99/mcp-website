@@ -53,21 +53,28 @@ function PurchasesScreen() {
   }, [])
   useEffect(() => { load() }, [load])
 
-  // A link such as /purchases?q=<id> (from a participant) filters to that purchase and opens it.
+  // A link such as /purchases?q=<id> (from a participant) filters to that purchase and opens
+  // it, for this page load only: it must not overwrite the remembered filters, or the next
+  // normal visit to Acquisti would open pre-filtered to that one old purchase.
+  const [linkOverride, setLinkOverride] = useState(null)
   const q = params.get("q")
   useEffect(() => {
     if (!ready || !q || !purchases) return
-    update({ query: q, page: 1, event: "all", status: "all", from: "", to: "" })
+    setLinkOverride({ query: q, page: 1, event: "all", status: "all", from: "", to: "" })
     const found = findById(purchases, q)
     if (found) setSelectedId(found.id)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, q, purchases])
 
+  const effective = useMemo(() => (linkOverride ? { ...filters, ...linkOverride } : filters), [filters, linkOverride])
+  // Any manual filter change drops the one-time deep-link override and persists normally.
+  const change = useCallback((patch) => { setLinkOverride(null); update(patch) }, [update])
+  const clearFilters = useCallback(() => { setLinkOverride(null); reset() }, [reset])
+
   const titles = useMemo(() => Object.fromEntries(events.map((e) => [e.id, e.title])), [events])
-  const filtered = useMemo(() => (purchases ? filterPurchases(purchases, filters) : []), [purchases, filters])
+  const filtered = useMemo(() => (purchases ? filterPurchases(purchases, effective) : []), [purchases, effective])
   const sum = useMemo(() => totals(filtered), [filtered])
-  const activeFilters = [filters.event !== "all", filters.status !== "all", Boolean(filters.from), Boolean(filters.to)].filter(Boolean).length
-  const page = paginate(filtered, filters.page, filters.pageSize)
+  const activeFilters = [effective.event !== "all", effective.status !== "all", Boolean(effective.from), Boolean(effective.to)].filter(Boolean).length
+  const page = paginate(filtered, effective.page, effective.pageSize)
   const current = purchases?.find((p) => p.id === selectedId) ?? null
 
   useEffect(() => {
@@ -113,45 +120,45 @@ function PurchasesScreen() {
       <div className="an-toolbar">
         <label className="an-field grow">
           <span>Cerca per nome, email o ID</span>
-          <input type="search" value={filters.query} onChange={(e) => update({ query: e.target.value, page: 1 })} placeholder="Nome, email, ID acquisto, transazione o ordine" />
+          <input type="search" value={effective.query} onChange={(e) => change({ query: e.target.value, page: 1 })} placeholder="Nome, email, ID acquisto, transazione o ordine" />
         </label>
         <button type="button" className="an-btn" aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>
           Filtri{activeFilters ? ` (${activeFilters})` : ""}
         </button>
-        <button type="button" className="an-btn" onClick={reset}>Azzera filtri</button>
+        <button type="button" className="an-btn" onClick={clearFilters}>Azzera filtri</button>
       </div>
       <div className="an-filters" hidden={!showFilters}>
         <label className="an-field"><span>Evento</span>
-          <select value={filters.event} onChange={(e) => update({ event: e.target.value, page: 1 })}>
+          <select value={effective.event} onChange={(e) => change({ event: e.target.value, page: 1 })}>
             <option value="all">Tutti gli eventi</option>
             {events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}
           </select>
         </label>
         <label className="an-field"><span>Stato</span>
-          <select value={filters.status} onChange={(e) => update({ status: e.target.value, page: 1 })}>
+          <select value={effective.status} onChange={(e) => change({ status: e.target.value, page: 1 })}>
             <option value="all">Tutti gli stati</option>
             <option value="valid">Validi (completati e incassati)</option>
             <option value="invalid">Non validi</option>
             {PURCHASE_STATUSES.map((s) => <option key={s} value={s}>{purchaseStatus(s).label}</option>)}
           </select>
         </label>
-        <label className="an-field"><span>Dal</span><input type="date" value={filters.from} onChange={(e) => update({ from: e.target.value, page: 1 })} /></label>
-        <label className="an-field"><span>Al</span><input type="date" value={filters.to} onChange={(e) => update({ to: e.target.value, page: 1 })} /></label>
+        <label className="an-field"><span>Dal</span><input type="date" value={effective.from} onChange={(e) => change({ from: e.target.value, page: 1 })} /></label>
+        <label className="an-field"><span>Al</span><input type="date" value={effective.to} onChange={(e) => change({ to: e.target.value, page: 1 })} /></label>
         <label className="an-field"><span>Ordine</span>
-          <select value={filters.sort} onChange={(e) => update({ sort: e.target.value })}>
+          <select value={effective.sort} onChange={(e) => change({ sort: e.target.value })}>
             <option value="desc">Dal più recente</option><option value="asc">Dal meno recente</option>
           </select>
         </label>
       </div>
 
       {page.total === 0 ? (
-        <EmptyState title={purchases.length ? "Nessun acquisto trovato" : "Ancora nessun acquisto"} action={purchases.length ? <button type="button" className="an-btn" onClick={reset}>Azzera filtri</button> : null}>
-          {purchases.length ? (filters.query ? `Nessun risultato per «${filters.query}».` : "Nessun acquisto corrisponde ai filtri.") : "Gli acquisti compariranno qui appena arrivano."}
+        <EmptyState title={purchases.length ? "Nessun acquisto trovato" : "Ancora nessun acquisto"} action={purchases.length ? <button type="button" className="an-btn" onClick={clearFilters}>Azzera filtri</button> : null}>
+          {purchases.length ? (effective.query ? `Nessun risultato per «${effective.query}».` : "Nessun acquisto corrisponde ai filtri.") : "Gli acquisti compariranno qui appena arrivano."}
         </EmptyState>
       ) : (
         <>
           <DataList caption="Acquisti" columns={columns} rows={page.rows} getKey={(p) => p.id} secondary={(p) => p.payer_email} onRowClick={(p) => setSelectedId(p.id)} />
-          <Pager page={page} onPage={(n) => update({ page: n })} pageSize={filters.pageSize} onPageSize={(n) => update({ pageSize: n, page: 1 })} />
+          <Pager page={page} onPage={(n) => change({ page: n })} pageSize={effective.pageSize} onPageSize={(n) => change({ pageSize: n, page: 1 })} />
         </>
       )}
 

@@ -25,6 +25,14 @@ export default function EventDetailPage() {
   const [tab, setTab] = useState("dati")
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  const [guideDirty, setGuideDirty] = useState(false)
+
+  function changeTab(next) {
+    if (tab === "guida" && guideDirty && next !== "guida") {
+      if (!window.confirm("Hai modifiche non salvate nella guida. Vuoi scartarle e cambiare sezione?")) return
+    }
+    setTab(next)
+  }
 
   const load = useCallback(async () => {
     setFailed(false)
@@ -64,7 +72,7 @@ export default function EventDetailPage() {
         }
       />
       <div className="an-seg" role="group" aria-label="Sezioni dell'evento" style={{ marginBottom: 14 }}>
-        {TABS.map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
+        {TABS.map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => changeTab(key)}>{label}</button>)}
       </div>
 
       {tab === "dati" ? (
@@ -81,7 +89,7 @@ export default function EventDetailPage() {
           </ConfirmDialog>
         </div>
       ) : null}
-      {tab === "guida" ? <GuideEditor eventId={id} slug={event.slug} /> : null}
+      {tab === "guida" ? <GuideEditor eventId={id} slug={event.slug} onDirtyChange={setGuideDirty} /> : null}
       {tab === "sconti" ? <DiscountCodes eventId={id} /> : null}
     </>
   )
