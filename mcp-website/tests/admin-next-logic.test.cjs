@@ -225,6 +225,18 @@ test("participant form helpers: mask, diff with locked fields, validation", asyn
   const linked = { name: "A", email: "a@x.test", membershipId: "m1", price: 10 }
   assert.deepEqual(m.participantDiff(linked, { name: "Z", email: "z@x.test", price: 12 }), { price: 12 })
 
+  // Editing seeds send_ticket_on_create: false in the form regardless of the real value;
+  // that must never appear in the diff, or it silently flips an unsent ticket to "skipped".
+  const sentTicketOriginal = { name: "A", price: 10, send_ticket_on_create: true }
+  assert.deepEqual(
+    m.participantDiff(sentTicketOriginal, { name: "A", price: 10, send_ticket_on_create: false }),
+    {},
+  )
+  assert.deepEqual(
+    m.participantDiff(sentTicketOriginal, { name: "B", price: 10, send_ticket_on_create: false }),
+    { name: "B" },
+  )
+
   assert.deepEqual(m.validateParticipant({ name: "A", surname: "B", email: "a@b.it", birthdate: "01-01-1990", payment_method: "cash" }, { creating: true }), {})
   const errs = m.validateParticipant({ name: " ", email: "x", birthdate: "1990", price: -1 }, { creating: true })
   assert.deepEqual(Object.keys(errs).sort(), ["birthdate", "email", "name", "payment_method", "price", "surname"])

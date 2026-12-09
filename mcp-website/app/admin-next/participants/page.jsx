@@ -91,6 +91,7 @@ function ParticipantsScreen() {
   async function save(values) {
     if (form.initial) {
       const diff = participantDiff(form.initial, values)
+      if ("price" in diff && diff.price === "") diff.price = null
       if (Object.keys(diff).length) unwrap(await updateParticipant(form.initial.id, { ...diff, event_id: eventId }))
     } else {
       const { membershipId, ...rest } = values

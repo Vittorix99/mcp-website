@@ -122,12 +122,17 @@ export function isLinked(p) {
   return Boolean(p?.membership_id ?? p?.membershipId)
 }
 
+// send_ticket_on_create is only a meaningful choice when creating a participant.
+// The edit form always seeds it as false, so it must never be compared on edit:
+// otherwise it silently flips an unsent ticket to "skipped" on an unrelated edit.
+const EDIT_EXCLUDED = new Set(["send_ticket_on_create"])
+
 // Only the changed fields are sent on edit; locked fields are never sent for a linked person.
 export function participantDiff(original, edited) {
   const locked = isLinked(original) ? new Set(LINKED_LOCKED) : new Set()
   const diff = {}
   for (const key of Object.keys(edited)) {
-    if (locked.has(key)) continue
+    if (locked.has(key) || EDIT_EXCLUDED.has(key)) continue
     if (edited[key] !== original[key]) diff[key] = edited[key]
   }
   return diff
