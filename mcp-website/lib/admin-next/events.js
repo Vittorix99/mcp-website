@@ -31,3 +31,21 @@ export function formatEventDate(event) {
   const date = parseEventDate(event?.date)
   return date ? dayFormat.format(date) : "Data da definire"
 }
+
+export const EVENT_FILTER_DEFAULTS = { query: "", status: "all", when: "all", page: 1, pageSize: 25 }
+
+// `when`: all | upcoming | past. Newest date first, undated events last.
+export function filterEvents(events, filters, now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const words = String(filters.query ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/\s+/).filter(Boolean)
+  return (Array.isArray(events) ? events : [])
+    .filter((event) => {
+      if (filters.status !== "all" && event.status !== filters.status) return false
+      const time = parseEventDate(event.date)?.getTime()
+      if (filters.when === "upcoming" && !(time >= today)) return false
+      if (filters.when === "past" && !(time < today)) return false
+      const text = `${event.title ?? ""} ${event.locationHint ?? ""}`.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+      return words.every((w) => text.includes(w))
+    })
+    .sort((a, b) => (parseEventDate(b.date)?.getTime() ?? -Infinity) - (parseEventDate(a.date)?.getTime() ?? -Infinity))
+}

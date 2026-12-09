@@ -56,6 +56,8 @@ export function eventToForm(event) {
 export function validateEvent(f) {
   const errors = {}
   if (!text(f.title).trim()) errors.title = "Inserisci il titolo"
+  // The server refuses an empty location hint.
+  if (!text(f.locationHint).trim()) errors.locationHint = "Inserisci il luogo"
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text(f.date))) errors.date = "Scegli la data"
   if (!text(f.startTime).trim()) errors.startTime = "Inserisci l'ora di inizio"
   for (const key of ["price", "fee"]) {

@@ -337,10 +337,10 @@ test("event form: stored event to form and back, only changed fields on edit", a
 
 test("event form: required fields, numbers and the external link", async () => {
   const m = await load("lib/admin-next/event-form.js")
-  assert.deepEqual(m.validateEvent({ ...m.EMPTY_EVENT, title: "N", date: "2026-01-02", startTime: "22:00" }), {})
+  assert.deepEqual(m.validateEvent({ ...m.EMPTY_EVENT, title: "N", locationHint: "Milano", date: "2026-01-02", startTime: "22:00" }), {})
   assert.deepEqual(Object.keys(m.validateEvent({ ...m.EMPTY_EVENT, price: "-1", fee: "x", maxParticipants: "1.5", external_link: "ftp://x" })).sort(),
-    ["date", "external_link", "fee", "maxParticipants", "price", "startTime", "title"])
-  assert.equal(m.validateEvent({ ...m.EMPTY_EVENT, title: "N", date: "2026-01-02", startTime: "22:00", external_link: "https://ok.it/a" }).external_link, undefined)
+    ["date", "external_link", "fee", "locationHint", "maxParticipants", "price", "startTime", "title"])
+  assert.equal(m.validateEvent({ ...m.EMPTY_EVENT, title: "N", locationHint: "x", date: "2026-01-02", startTime: "22:00", external_link: "https://ok.it/a" }).external_link, undefined)
 })
 
 test("discount codes: description, usage, validation, payload, CSV", async () => {
@@ -373,4 +373,22 @@ test("guide: reorder keeps order numbers, edits and removals", async () => {
   assert.equal(m.updateSection([a, b], 1, { title: "T" })[1].title, "T")
   assert.deepEqual(m.sortSections([{ id: "x", order: 5 }, { id: "y", order: 1 }]).map((s) => s.id), ["y", "x"])
   assert.deepEqual(m.emptySections([{ title: "", content: " " }, { title: "ok" }, { content: "x" }]), [1])
+})
+
+test("events list: search, status, upcoming/past, newest first", async () => {
+  const m = await load("lib/admin-next/events.js")
+  const now = new Date(2026, 11, 9)
+  const list = [
+    { id: "a", title: "Notte Elettrica", date: "05-12-2026", status: "ended" },
+    { id: "b", title: "Giardino", date: "20-12-2026", status: "active", locationHint: "Milano" },
+    { id: "c", title: "Senza data", status: "coming_soon" },
+    { id: "d", title: "Capodanno", date: "31-12-2026", status: "active" },
+  ]
+  const f = (o) => m.filterEvents(list, { ...m.EVENT_FILTER_DEFAULTS, ...o }, now).map((e) => e.id)
+  assert.deepEqual(f({}), ["d", "b", "a", "c"])
+  assert.deepEqual(f({ when: "upcoming" }), ["d", "b"])
+  assert.deepEqual(f({ when: "past" }), ["a"])
+  assert.deepEqual(f({ status: "active" }), ["d", "b"])
+  assert.deepEqual(f({ query: "milano giar" }), ["b"])
+  assert.deepEqual(f({ query: "elettrica" }), ["a"])
 })
