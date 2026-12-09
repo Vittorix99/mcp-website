@@ -496,3 +496,75 @@ test("radio: date conversion, season and episode payloads, uploads", async () =>
   assert.equal(m.isUploading([{ url: null, progress: 40, error: "x" }], null), false)
   assert.equal(m.filterEpisodes([{ seasonId: "a" }, { seasonId: "b" }], "a").length, 1)
 })
+
+test("newsletter service: edit and delete of a signup use their own endpoints", () => {
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "services/admin/newsletter.js"), "utf8")
+  assert.match(src, /endpoints\.admin\.newsletter\.update, "PUT"/)
+  assert.match(src, /endpoints\.admin\.newsletter\.delete\}\?id=\$\{signupId\}`, "DELETE"/)
+  assert.doesNotMatch(src, /getSignups[^\n]*"(PUT|DELETE)"/)
+})
+
+test("newsletter: campaign helpers, scheduling, subscriber filters", async () => {
+  const m = await load("lib/admin-next/newsletter.js")
+  assert.deepEqual(m.listOf({ data: [1] }), [1])
+  assert.deepEqual(m.listOf([2]), [2])
+  assert.deepEqual(m.listOf(null), [])
+  assert.equal(m.hasMorePages({ data: [], meta: { current_page: 1, last_page: 3 } }, 1, 25), true)
+  assert.equal(m.hasMorePages({ data: [], meta: { current_page: 3, last_page: 3 } }, 3, 25), false)
+  assert.equal(m.hasMorePages([1, 2], 1, 2), true)
+  assert.deepEqual(m.campaignStatus("Sent"), { label: "Inviata", tone: "ok" })
+  assert.equal(m.campaignStatus("weird").label, "weird")
+  assert.equal(m.extractHtml({ content: { html: "<p>x</p>" } }), "<p>x</p>")
+  assert.equal(m.extractHtml({ content_html: "<b>y</b>" }), "<b>y</b>")
+  assert.equal(m.statTotal({ meta: { total: 7 } }), 7)
+  assert.equal(m.statTotal(null), null)
+  assert.equal(m.campaignFrom({ from: { name: "A" } }), "A")
+  assert.deepEqual(m.groupIds([{ id: 1 }, "2", null]), ["1", "2"])
+  assert.deepEqual(Object.keys(m.validateCampaign({ ...m.EMPTY_CAMPAIGN, from_name: "" })).sort(), ["content_html", "from_name", "subject"])
+  const payload = m.campaignPayload({ ...m.EMPTY_CAMPAIGN, subject: "S", content_html: "<p/>", groups: [] })
+  assert.equal(payload.groups, undefined)
+  assert.equal(payload.title, undefined)
+  assert.equal(payload.from_email, "no-reply@musiconnectingpeople.com")
+  const now = new Date(2026, 11, 9, 12, 0)
+  assert.ok(m.scheduleIso("2026-12-09T11:00", now).error)
+  assert.ok(m.scheduleIso("", now).error)
+  assert.ok(m.scheduleIso("2026-12-10T11:00", now).value)
+
+  const subs = [
+    { email: "a@x.it", firstname: "Giulia", lastname: "Rossi", status: { email: "active" } },
+    { email: "b@x.it", firstname: "Marco", status: "unsubscribed" },
+  ]
+  assert.equal(subs.filter((s) => m.matchSubscriber(s, { email: "A@X", firstname: "", lastname: "", status: "" })).length, 1)
+  assert.equal(subs.filter((s) => m.matchSubscriber(s, { status: "unsubscribed" })).length, 1)
+  assert.equal(subs.filter((s) => m.matchSubscriber(s, { firstname: "gi", lastname: "ros" })).length, 1)
+  assert.equal(m.subscriberName(subs[0]), "Giulia Rossi")
+  assert.deepEqual(m.subscriberPayload({ firstname: "", lastname: "R", phone: "", subscriber_status: "active" }, "a@x.it"), { email: "a@x.it", firstname: undefined, lastname: "R", phone: undefined, subscriber_status: "active" })
+  assert.ok(m.validateSubscriber({ email: "x" }).email)
+})
+
+test("newsletter: transactional form, variables, consents and signups", async () => {
+  const m = await load("lib/admin-next/newsletter.js")
+  assert.deepEqual(Object.keys(m.validateTransactional({ title: "t" })).sort(), ["content_html", "from_email", "from_name", "subject"])
+  assert.ok(m.validateTransactional({ title: "t", subject: "s", from_name: "n", from_email: "x", content_html: "h" }).from_email)
+  assert.deepEqual(m.parseVariables(""), { value: undefined })
+  assert.deepEqual(m.parseVariables('{"a":1}'), { value: { a: 1 } })
+  assert.ok(m.parseVariables("[1]").error)
+  assert.ok(m.parseVariables("{").error)
+
+  const rows = [
+    { email: "a@x.it", name: "Giulia", event_id: "e1", active: true },
+    { email: "b@x.it", event_id: "e2", active: false, event_title: "Notte" },
+    { email: "c@x.it", active: true },
+  ]
+  const titles = { e1: "Capodanno" }
+  assert.equal(m.rows ?? 0, 0)
+  assert.equal(rows.filter(m.isActiveRow).length, 2)
+  assert.equal(m.resolveEventTitle(rows[0], titles), "Capodanno")
+  assert.equal(m.resolveEventTitle(rows[1], titles), "Notte")
+  assert.equal(m.resolveEventTitle(rows[2], titles), "—")
+  assert.equal(m.filterConsents(rows, { eventId: "e1" }, titles).length, 1)
+  assert.equal(m.filterConsents(rows, { query: "capodanno" }, titles).length, 1)
+  assert.equal(m.filterConsents(rows, { query: "" }, titles).length, 3)
+  assert.equal(m.filterSignups(rows, "B@X").length, 1)
+  assert.deepEqual(m.consentEventOptions(rows, titles), [{ id: "e1", title: "Capodanno" }, { id: "e2", title: "Notte" }])
+})

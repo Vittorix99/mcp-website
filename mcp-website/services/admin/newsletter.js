@@ -13,7 +13,7 @@ export const getNewsletterConsents = () =>
   safeFetch(endpoints.admin.newsletter.getConsents, "GET")
 
 export const updateNewsletterSignup = (signupId, data) =>
-  safeFetch(endpoints.admin.newsletter.getSignups, "PUT", { id: signupId, ...data })
+  safeFetch(endpoints.admin.newsletter.update, "PUT", { id: signupId, ...data })
 
 export const deleteNewsletterSignup = (signupId) =>
-  safeFetch(`${endpoints.admin.newsletter.getSignups}?id=${signupId}`, "DELETE")
+  safeFetch(`${endpoints.admin.newsletter.delete}?id=${signupId}`, "DELETE")
