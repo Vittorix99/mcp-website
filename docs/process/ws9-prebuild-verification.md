@@ -37,14 +37,10 @@ compound it.
 |---|---|---|---|
 | Bold grotesque sans (replaces Helvetica Neue, incl. the condensed-black weight) | **Archivo** (Google Fonts, variable font) | SIL Open Font License 1.1 | Grotesque character close to Helvetica Neue; single variable family spans weight 100-900 and width down to condensed, covering both the regular cuts and `HelveticaNeue-CondensedBlack-10.ttf`'s role without a second family. |
 | Serif (replaces Charter) | **Charis SIL** (SIL International, `software.sil.org/charis`) with **PT Serif** (Google Fonts) as an easy-install fallback | OFL 1.1 (both) | Charis SIL is explicitly derived from Bitstream Charter with SIL's own OFL grant — the closest possible metric/visual match. PT Serif is a Google-Fonts-hosted backup if Charis SIL's separate download is inconvenient for the build pipeline. |
+| Bold condensed display/titling (replaces Atlantico) | **Bebas Neue** (Google Fonts) | SIL Open Font License 1.1 | Usage audit (`grep -rn "atlantico" mcp-website`) shows `--font-atlantico` is only ever paired with `font-bold`, wide letter-tracking (`tracking-atlantico-wide/-wider`) and a gradient-text overlay, in three spots: `SectionTitle` (section headings), the `sr-only` hidden logo wordmark in `Logo.jsx`, and short all-caps modal titles in `PrivateAccessModal`/`CommunityAccessModal` — always short, all-caps headline text, never body copy. That matches Atlantico's own glyph set (uppercase A-Z + digits only, no lowercase) and its design-world description (Creative Market/Luc Devroye's type page: a condensed, octagonal-leaning titling/display face "for heavy titles", retro-and-modern). Bebas Neue is Google Fonts' standard substitute for exactly this role: a condensed, heavy-weight, caps-oriented display face used for headline/titling treatment, under a clearly-licensed OFL grant. |
 
 Recorded fallback stack for Task 2's tokens:
-`font-family: Archivo, Arial, sans-serif;` / `font-family: "Charis SIL", "PT Serif", Georgia, serif;`
-
-Atlantico has no assigned substitute here because the brief only requires one
-for the grotesque/serif pair; if Task 2 or later tasks still need a display
-face for the logotype/section titles, that choice needs its own owner
-decision and is flagged as a follow-up, not resolved in this gate.
+`font-family: Archivo, Arial, sans-serif;` / `font-family: "Charis SIL", "PT Serif", Georgia, serif;` / `font-family: "Bebas Neue", Archivo, Arial, sans-serif;`
 
 ## Performance baseline
 
