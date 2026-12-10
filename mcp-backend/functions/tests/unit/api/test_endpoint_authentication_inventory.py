@@ -10,7 +10,7 @@ API = Path(__file__).resolve().parents[3] / 'api'
 
 # Reviewed public surface (no credentials needed). Writes here must validate input and stay idempotent/abuse-bounded.
 PUBLIC_READ = {
-    'get_settings', 'get_setting', 'get_membership_price_public', 'deployment_health', 'get_all_events', 'get_next_event',
+    'get_setting', 'get_membership_price_public', 'deployment_health', 'get_all_events', 'get_next_event',
     'get_event_by_id', 'get_event_guide', 'get_published_radio_episodes', 'get_latest_radio_episode', 'get_radio_episode',
     'get_radio_seasons', 'check_participants', 'validate_discount_code',
 }
