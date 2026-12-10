@@ -14,6 +14,10 @@ logger = logging.getLogger("PublicSettingAPI")
 settings_service = SettingsService()
 memberships_service = MembershipsService()
 
+# Keys the public event page may read with no auth. Any new key meant to be
+# publicly readable must be added here explicitly.
+PUBLIC_SETTING_KEYS = {"payment_blocked", "company_iban", "company_intestatario"}
+
 
 @public_endpoint(methods=("GET",))
 def get_setting(req):
@@ -21,6 +25,8 @@ def get_setting(req):
         dto = GetSettingQueryDTO.model_validate(dict(req.args or {}))
         if not dto.key:
             return jsonify({"error": "Missing key"}), 400
+        if dto.key not in PUBLIC_SETTING_KEYS:
+            return jsonify({"key": dto.key, "value": None}), 200
         try:
             setting = settings_service.get_setting(dto.key)
             return jsonify(setting.to_payload()), 200
