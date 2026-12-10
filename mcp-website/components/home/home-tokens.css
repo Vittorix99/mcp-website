@@ -4,7 +4,7 @@
   --orange: #ff5a14;
   --green: #0f7a46;
   --teal: #0a6a74;
-  --pad: clamp(16px, 3vw, 44px);
+  --pad: clamp(16px,3vw,44px);
   background: var(--paper);
   color: var(--ink);
 }
