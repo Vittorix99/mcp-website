@@ -477,6 +477,11 @@ def test_validate_discount_code_use_cases_against_firestore(
         )
         assert membership_success.valid is True
     finally:
+        # membership_restricted references membership_id via restrictedMembershipId;
+        # the membership repository refuses to delete a member who is still referenced,
+        # so that discount code must be removed first (created_discounts' own teardown
+        # runs after this function returns, too late for this delete to succeed).
+        db.collection("discount_codes").document(membership_restricted.id).delete()
         membership_repo.delete(membership_id)
 
 
