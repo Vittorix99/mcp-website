@@ -22,6 +22,7 @@ def discount_code_to_response(model: DiscountCode) -> DiscountCodeResponseDTO:
         is_active=bool(model.is_active),
         restricted_membership_id=model.restricted_membership_id,
         restricted_email=model.restricted_email,
+        members_only=bool(model.members_only),
         created_at=_serialize_timestamp(model.created_at),
         updated_at=_serialize_timestamp(model.updated_at),
     )

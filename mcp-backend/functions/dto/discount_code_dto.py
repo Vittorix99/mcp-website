@@ -32,7 +32,7 @@ class DiscountCodeIdRequestDTO(DiscountCodeApiBaseDTO):
 
 
 class CreateDiscountCodeRequestDTO(DiscountCodeApiBaseDTO):
-    code: str = Field(min_length=1)
+    code: Optional[str] = Field(default=None, min_length=1)
     discount_type: str = Field(validation_alias=AliasChoices("discount_type", "discountType"))
     discount_value: float = Field(gt=0, validation_alias=AliasChoices("discount_value", "discountValue"))
     max_uses: int = Field(ge=1, validation_alias=AliasChoices("max_uses", "maxUses"))
@@ -43,6 +43,10 @@ class CreateDiscountCodeRequestDTO(DiscountCodeApiBaseDTO):
     restricted_email: Optional[EmailStr] = Field(
         default=None,
         validation_alias=AliasChoices("restricted_email", "restrictedEmail"),
+    )
+    members_only: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("members_only", "membersOnly"),
     )
 
     @field_validator("code", "discount_type", "restricted_membership_id", mode="before")
@@ -66,6 +70,14 @@ class CreateDiscountCodeRequestDTO(DiscountCodeApiBaseDTO):
 
     @model_validator(mode="after")
     def check_mutual_exclusivity(self) -> "CreateDiscountCodeRequestDTO":
+        if self.members_only:
+            if self.restricted_membership_id or self.restricted_email:
+                raise ValueError(
+                    "members_only e restricted_membership_id/restricted_email sono mutualmente esclusivi"
+                )
+        else:
+            if not self.code:
+                raise ValueError("code è obbligatorio quando members_only non è impostato")
         if self.restricted_membership_id and self.restricted_email:
             raise ValueError("restricted_membership_id e restricted_email sono mutualmente esclusivi")
         return self
@@ -170,6 +182,7 @@ class DiscountCodeResponseDTO(DiscountCodeApiBaseDTO):
     is_active: bool = Field(serialization_alias="is_active")
     restricted_membership_id: Optional[str] = Field(default=None, serialization_alias="restricted_membership_id")
     restricted_email: Optional[str] = Field(default=None, serialization_alias="restricted_email")
+    members_only: bool = Field(default=False, serialization_alias="members_only")
     created_at: Optional[Any] = Field(default=None, serialization_alias="created_at")
     updated_at: Optional[Any] = Field(default=None, serialization_alias="updated_at")
 
@@ -185,6 +198,7 @@ class DiscountCodeResponseDTO(DiscountCodeApiBaseDTO):
                 "isActive": payload.get("is_active"),
                 "restrictedMembershipId": payload.get("restricted_membership_id"),
                 "restrictedEmail": payload.get("restricted_email"),
+                "membersOnly": payload.get("members_only"),
                 "createdAt": payload.get("created_at"),
                 "updatedAt": payload.get("updated_at"),
             }

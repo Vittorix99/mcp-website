@@ -24,6 +24,7 @@ class DiscountCode(FirestoreModel):
         metadata={"firestore_name": "restrictedMembershipId"},
     )
     restricted_email: Optional[str] = field(default=None, metadata={"firestore_name": "restrictedEmail"})
+    members_only: bool = field(default=False, metadata={"firestore_name": "membersOnly"})
     created_at: Optional[Any] = field(default=None, metadata={"firestore_name": "createdAt"})
     created_by: Optional[str] = field(default=None, metadata={"firestore_name": "createdBy"})
     updated_at: Optional[Any] = field(default=None, metadata={"firestore_name": "updatedAt"})

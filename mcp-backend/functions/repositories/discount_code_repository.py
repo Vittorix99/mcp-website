@@ -32,6 +32,7 @@ class DiscountCodeRepository(BaseRepository[DiscountCode]):
             is_active=True,
             restricted_membership_id=data.get("restricted_membership_id"),
             restricted_email=(data.get("restricted_email") or None),
+            members_only=bool(data.get("members_only", False)),
             created_at=firestore.SERVER_TIMESTAMP,
             created_by=admin_uid,
             updated_at=firestore.SERVER_TIMESTAMP,
@@ -101,6 +102,19 @@ class DiscountCodeRepository(BaseRepository[DiscountCode]):
             return None
         return self._model_from_snapshot(matches[0])
 
+    def find_active_members_only(self, event_id: str) -> Optional[DiscountCode]:
+        docs = (
+            self.collection.where(filter=FieldFilter("event_id", "==", event_id))
+            .where(filter=FieldFilter("membersOnly", "==", True))
+            .where(filter=FieldFilter("isActive", "==", True))
+            .stream()
+        )
+        for doc in docs:
+            model = self._model_from_snapshot(doc)
+            if int(model.used_count or 0) < int(model.max_uses or 0):
+                return model
+        return None
+
     def list_by_event(self, event_id: str) -> List[DiscountCode]:
         docs = (
             self.collection.where(filter=FieldFilter("event_id", "==", event_id))
@@ -117,6 +131,7 @@ class DiscountCodeRepository(BaseRepository[DiscountCode]):
             "discount_type": "discountType",
             "restricted_membership_id": "restrictedMembershipId",
             "restricted_email": "restrictedEmail",
+            "members_only": "membersOnly",
         }
         payload: Dict[str, Any] = {}
         for key, firestore_key in allowed.items():
