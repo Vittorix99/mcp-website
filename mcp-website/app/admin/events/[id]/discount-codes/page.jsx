@@ -69,13 +69,17 @@ function CreateDiscountDialog({ open, onOpenChange, onSubmit, saving }) {
   const submit = (event) => {
     event.preventDefault()
     const payload = {
-      code: form.code.trim().toUpperCase(),
       discountType: form.discountType,
       discountValue: Number(form.discountValue),
       maxUses: Number.parseInt(form.maxUses, 10),
     }
-    if (form.restriction === "membership") payload.restrictedMembershipId = form.restrictedMembershipId.trim()
-    if (form.restriction === "email") payload.restrictedEmail = form.restrictedEmail.trim().toLowerCase()
+    if (form.restriction === "members_only") {
+      payload.membersOnly = true
+    } else {
+      payload.code = form.code.trim().toUpperCase()
+      if (form.restriction === "membership") payload.restrictedMembershipId = form.restrictedMembershipId.trim()
+      if (form.restriction === "email") payload.restrictedEmail = form.restrictedEmail.trim().toLowerCase()
+    }
     onSubmit(payload)
   }
 
@@ -86,10 +90,12 @@ function CreateDiscountDialog({ open, onOpenChange, onSubmit, saving }) {
           <DialogTitle>Nuovo codice sconto</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <div className="grid gap-2">
-            <Label>Codice</Label>
-            <Input value={form.code} onChange={(event) => setField("code", event.target.value)} required />
-          </div>
+          {form.restriction !== "members_only" && (
+            <div className="grid gap-2">
+              <Label>Codice</Label>
+              <Input value={form.code} onChange={(event) => setField("code", event.target.value)} required />
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="grid gap-2">
               <Label>Tipo sconto</Label>
@@ -112,8 +118,14 @@ function CreateDiscountDialog({ open, onOpenChange, onSubmit, saving }) {
               <option value="none">Nessuna</option>
               <option value="membership">Per Membership ID</option>
               <option value="email">Per Email</option>
+              <option value="members_only">Solo socie/i (automatico)</option>
             </select>
           </div>
+          {form.restriction === "members_only" && (
+            <p className="text-sm text-gray-400">
+              Si applica automaticamente a chi risulta socio attivo al momento dell&apos;acquisto, finché non si raggiungono gli utilizzi massimi.
+            </p>
+          )}
           {form.restriction === "membership" && (
             <div className="grid gap-2">
               <Label>Membership ID</Label>
@@ -200,7 +212,9 @@ export default function EventDiscountCodesPage() {
   }
 
   const handleDelete = async (code) => {
-    const confirmed = window.confirm(`Disabilitare il codice sconto ${code.code}?`)
+    const membersOnly = Boolean(code.membersOnly ?? code.members_only)
+    const label = membersOnly ? "sconto socie/i (automatico)" : code.code
+    const confirmed = window.confirm(`Disabilitare il codice ${label}?`)
     if (!confirmed) return
 
     const result = await disableDiscountCode(code.id)
@@ -255,16 +269,19 @@ export default function EventDiscountCodesPage() {
               </TableHeader>
               <TableBody>
                 {codes.map((code) => {
-                  const restricted = code.restrictedMembershipId || code.restricted_membership_id || code.restrictedEmail || code.restricted_email || "Nessuno"
+                  const membersOnly = Boolean(code.membersOnly ?? code.members_only)
+                  const restricted = membersOnly
+                    ? "Socio attivo (automatico)"
+                    : code.restrictedMembershipId || code.restricted_membership_id || code.restrictedEmail || code.restricted_email || "Nessuno"
                   const used = Number(code.usedCount ?? code.used_count ?? 0)
                   const max = Number(code.maxUses ?? code.max_uses ?? 0)
                   const active = Boolean(code.isActive ?? code.is_active)
                   return (
                     <TableRow key={code.id} className="cursor-pointer" onClick={() => router.push(routes.admin.discountCodeDetails(code.id))}>
-                      <TableCell className="font-mono font-semibold">{code.code}</TableCell>
+                      <TableCell className="font-mono font-semibold">{membersOnly ? "— (automatico)" : code.code}</TableCell>
                       <TableCell>{DISCOUNT_TYPES.find((item) => item.value === (code.discountType || code.discount_type))?.label || code.discountType || code.discount_type}</TableCell>
                       <TableCell>{formatDiscount(code)}</TableCell>
-                      <TableCell>{used} / {max}</TableCell>
+                      <TableCell>{membersOnly ? `Socio: ${used}/${max} usati` : `${used} / ${max}`}</TableCell>
                       <TableCell>{restricted}</TableCell>
                       <TableCell>{statusBadge(code)}</TableCell>
                       <TableCell onClick={(event) => event.stopPropagation()}>
@@ -275,7 +292,7 @@ export default function EventDiscountCodesPage() {
                             size="icon"
                             className="text-red-300 hover:text-red-200 hover:bg-red-950/30"
                             onClick={() => handleDelete(code)}
-                            aria-label={`Elimina codice ${code.code}`}
+                            aria-label={`Elimina codice ${membersOnly ? "sconto socie/i (automatico)" : code.code}`}
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
