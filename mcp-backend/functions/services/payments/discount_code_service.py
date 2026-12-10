@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import Dict, Optional
 
+from domain.membership_rules import is_membership_active
 from dto.discount_code_dto import DiscountCodeResponseDTO, ValidateDiscountCodeResponseDTO
 from errors.service_errors import ValidationError
-from models import DiscountCode, DiscountType
+from models import DiscountCode, DiscountType, Membership
 from repositories.discount_code_repository import DiscountCodeRepository
 from repositories.membership_repository import MembershipRepository
 from utils.events_utils import normalize_email
@@ -100,6 +101,7 @@ class DiscountCodeService:
         payer_email: str,
         event_price: float,
         payer_membership_id: Optional[str] = None,
+        payer_membership: Optional[Membership] = None,
     ) -> ValidateDiscountCodeResponseDTO:
         normalized_code = (code or "").strip().upper()
         discount_code = self.discount_code_repository.get_by_code_and_event(normalized_code, event_id)
@@ -116,16 +118,27 @@ class DiscountCodeService:
             return self._invalid("Il codice sconto è valido solo per acquisti singoli")
 
         normalized_payer_email = normalize_email(payer_email)
-        if discount_code.restricted_membership_id:
-            if payer_membership_id and payer_membership_id != discount_code.restricted_membership_id:
-                return self._invalid("Codice sconto non disponibile per questo account")
-            membership = self.membership_repository.get(discount_code.restricted_membership_id)
-            if not membership or normalize_email(membership.email or "") != normalized_payer_email:
-                return self._invalid("Codice sconto non disponibile per questo account")
+        if discount_code.members_only:
+            # Members-only codes are never customer-typed and apply to ANY active
+            # member, not a specific person — restricted_membership_id/restricted_email
+            # are mutually exclusive with members_only at the DTO layer, but this
+            # branch defends against bad data reaching the service directly by never
+            # consulting those fields here. Keep the rejection message generic so a
+            # non-member probing the (guessed/typed) code string can't learn that a
+            # members-only code exists for this event.
+            if not payer_membership or not is_membership_active(payer_membership):
+                return self._invalid("Codice sconto non valido per questo account")
+        else:
+            if discount_code.restricted_membership_id:
+                if payer_membership_id and payer_membership_id != discount_code.restricted_membership_id:
+                    return self._invalid("Codice sconto non disponibile per questo account")
+                membership = self.membership_repository.get(discount_code.restricted_membership_id)
+                if not membership or normalize_email(membership.email or "") != normalized_payer_email:
+                    return self._invalid("Codice sconto non disponibile per questo account")
 
-        if discount_code.restricted_email:
-            if normalized_payer_email != normalize_email(discount_code.restricted_email):
-                return self._invalid("Codice sconto non disponibile per questa email")
+            if discount_code.restricted_email:
+                if normalized_payer_email != normalize_email(discount_code.restricted_email):
+                    return self._invalid("Codice sconto non disponibile per questa email")
 
         try:
             applied = self.apply_discount(
@@ -145,6 +158,13 @@ class DiscountCodeService:
             discount_amount=applied["discount_amount"],
             final_price=applied["final_price"],
         )
+
+    def find_active_members_only_code(self, event_id: str) -> Optional[DiscountCode]:
+        """Thin wrapper so callers never query the repository's members-only
+        lookup directly — keeps this service the single seam event_payment_service
+        talks to, consistent with how it already calls validate_discount_code
+        rather than the repository directly."""
+        return self.discount_code_repository.find_active_members_only(event_id)
 
     def _invalid(self, message: str) -> ValidateDiscountCodeResponseDTO:
         return ValidateDiscountCodeResponseDTO(valid=False, error_message=message)

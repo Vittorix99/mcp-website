@@ -131,12 +131,68 @@ def _create_discount(
     return response
 
 
-def _participant(email: str, *, name: str = "Mario", surname: str = "Rossi") -> CheckoutParticipantDTO:
+def _create_members_only_discount(
+    service: DiscountCodeAdminService,
+    created_ids: list[str],
+    event_id: str,
+    *,
+    discount_type: str = "FIXED_PRICE",
+    discount_value: float = 10.0,
+    max_uses: int = 1,
+):
+    dto = CreateDiscountCodeRequestDTO.model_validate(
+        {
+            "discountType": discount_type,
+            "discountValue": discount_value,
+            "maxUses": max_uses,
+            "membersOnly": True,
+        }
+    )
+    response = service.create_discount_code(event_id, dto, admin_uid="admin-test")
+    created_ids.append(response.id)
+    return response
+
+
+def _create_active_member(
+    membership_repo: MembershipRepository,
+    email: str,
+    *,
+    name: str = "Mario",
+    surname: str = "Rossi",
+) -> str:
+    # Name/surname must match the checkout participant's own name/surname:
+    # run_basic_checks rejects a known member's email submitted under a
+    # different declared name as an identity mismatch, unrelated to this
+    # plan's members-only logic — keep them in sync here like every other
+    # fixture in this module already does for member_record.
+    year = datetime.now(timezone.utc).year
+    membership = Membership(
+        name=name,
+        surname=surname,
+        email=email,
+        phone=f"+3906{uuid4().hex[:8]}",
+        birthdate="01-01-1990",
+        start_date=datetime.now(timezone.utc).isoformat(),
+        end_date=f"31-12-{year}",
+        subscription_valid=True,
+        membership_years=[year],
+    )
+    return membership_repo.create_from_model(membership)
+
+
+def _participant(
+    email: str, *, name: str = "Mario", surname: str = "Rossi", phone: str | None = None
+) -> CheckoutParticipantDTO:
+    # A fixed phone would collide across the separate single-participant
+    # orders the members-only tests create for the same event (duplicate-
+    # contact detection is cross-order, not just within one order's cart) —
+    # default to a per-call unique phone, same as every other fixture in
+    # this module already does for emails.
     return CheckoutParticipantDTO(
         name=name,
         surname=surname,
         email=email,
-        phone="+390000000000",
+        phone=phone or f"+3906{uuid4().hex[:8]}",
         birthdate="01-01-1990",
     )
 
@@ -190,6 +246,17 @@ def _event_participants_collection(event_id: str):
     return db.collection("participants").document(event_id).collection("participants_event")
 
 
+def _release_capacity_holds(event_id: str) -> None:
+    # An uncaptured create_order_event leaves a live capacity reservation that
+    # blocks deleting the member who booked it (membership_integrity's
+    # assert_no_active_holds). The create_event fixture already purges these
+    # on its own teardown, but that runs AFTER this module's test bodies —
+    # which delete their own membership fixtures inline — so tests that
+    # create a member and never capture must release holds first themselves.
+    for hold in db.collection("event_capacity").document(event_id).collection("reservations").stream():
+        hold.reference.delete()
+
+
 def _cleanup_event_flow(event_id: str, order_id: str | None = None, purchase_id: str | None = None):
     for snap in _event_participants_collection(event_id).stream():
         snap.reference.delete()
@@ -199,6 +266,20 @@ def _cleanup_event_flow(event_id: str, order_id: str | None = None, purchase_id:
         snap.reference.delete()
     if order_id:
         db.collection("orders").document(order_id).delete()
+
+
+def _force_delete_membership(membership_repo: MembershipRepository, membership_id: str | None) -> None:
+    # A member whose checkout actually captured now has real purchase/
+    # attendance history on their membership doc, and membership_repo.delete
+    # correctly refuses to remove that (same integrity rule other tests in
+    # this file already rely on). For test teardown only, bypass that rule
+    # directly — a real admin deletion path is not under test here.
+    if not membership_id:
+        return
+    try:
+        membership_repo.delete(membership_id)
+    except ConflictError:
+        db.collection("memberships").document(membership_id).delete()
 
 
 @pytest.mark.integration
@@ -609,3 +690,281 @@ def test_capture_order_event_rejects_exhausted_discount_race_without_purchase_or
         assert order_repo.get_model(order_id) is not None
     finally:
         _cleanup_event_flow(event_id, order_id=order_id)
+
+
+@pytest.mark.integration
+def test_members_only_code_auto_applies_for_active_member_without_typed_code(
+    create_event,
+    discount_admin_service,
+    membership_repo,
+    order_repo,
+    created_discounts,
+):
+    event_id = create_event(price=25.0, fee=1.5)
+    discount = _create_members_only_discount(
+        discount_admin_service,
+        created_discounts,
+        event_id,
+        discount_type="FIXED_PRICE",
+        discount_value=10.0,
+        max_uses=1,
+    )
+    buyer_email = f"member-auto-{uuid4().hex[:8]}@example.com"
+    membership_id = _create_active_member(membership_repo, buyer_email)
+    order_id = f"ORDER-MEMBERS-AUTO-{uuid4().hex[:8]}"
+    service = EventPaymentService(paypal_client=_FakePayPalClient(order_id))
+
+    try:
+        with patch("services.payments.event_payment_service.ApiHelper.json_serialize", side_effect=lambda body: json.dumps(body)):
+            result = service.create_order_event(_preorder(event_id, [_participant(buyer_email)]))
+
+        assert result.id == order_id
+        stored = order_repo.get_model(order_id)
+        assert stored is not None
+        # 10.0 FIXED_PRICE discount + 1.5 event fee, with no discount code typed.
+        assert stored.total == 11.5
+        assert stored.discount_code_id == discount.id
+        assert stored.discount_code == discount.code
+        assert stored.original_price == 25.0
+    finally:
+        _release_capacity_holds(event_id)
+        _force_delete_membership(membership_repo, membership_id)
+        _cleanup_event_flow(event_id, order_id=order_id)
+
+
+@pytest.mark.integration
+def test_members_only_code_does_not_apply_for_non_member_without_typed_code(
+    create_event,
+    discount_admin_service,
+    order_repo,
+    created_discounts,
+):
+    event_id = create_event(price=25.0, fee=1.5)
+    _create_members_only_discount(
+        discount_admin_service,
+        created_discounts,
+        event_id,
+        discount_type="FIXED_PRICE",
+        discount_value=10.0,
+        max_uses=1,
+    )
+    buyer_email = f"non-member-{uuid4().hex[:8]}@example.com"
+    order_id = f"ORDER-MEMBERS-NONMEMBER-{uuid4().hex[:8]}"
+    service = EventPaymentService(paypal_client=_FakePayPalClient(order_id))
+
+    try:
+        with patch("services.payments.event_payment_service.ApiHelper.json_serialize", side_effect=lambda body: json.dumps(body)):
+            service.create_order_event(_preorder(event_id, [_participant(buyer_email)]))
+
+        stored = order_repo.get_model(order_id)
+        assert stored is not None
+        assert stored.total == 26.5
+        assert stored.discount_code_id is None
+        assert stored.discount_code is None
+    finally:
+        _cleanup_event_flow(event_id, order_id=order_id)
+
+
+@pytest.mark.integration
+def test_members_only_code_does_not_apply_to_group_even_with_active_member(
+    create_event,
+    discount_admin_service,
+    membership_repo,
+    order_repo,
+    created_discounts,
+):
+    event_id = create_event(price=25.0, fee=1.5)
+    _create_members_only_discount(
+        discount_admin_service,
+        created_discounts,
+        event_id,
+        discount_type="FIXED_PRICE",
+        discount_value=10.0,
+        max_uses=5,
+    )
+    member_email = f"member-group-{uuid4().hex[:8]}@example.com"
+    membership_id = _create_active_member(membership_repo, member_email)
+    other_email = f"plus-one-{uuid4().hex[:8]}@example.com"
+    order_id = f"ORDER-MEMBERS-GROUP-{uuid4().hex[:8]}"
+    service = EventPaymentService(paypal_client=_FakePayPalClient(order_id))
+
+    try:
+        with patch("services.payments.event_payment_service.ApiHelper.json_serialize", side_effect=lambda body: json.dumps(body)):
+            service.create_order_event(
+                _preorder(event_id, [_participant(member_email), _participant(other_email, name="Anna", surname="Bianchi")])
+            )
+
+        stored = order_repo.get_model(order_id)
+        assert stored is not None
+        # Pre-existing, accepted single-participant constraint on discount codes
+        # also applies to the members-only auto-detect path: a group never gets
+        # the discount even when one participant is an active member.
+        assert stored.total == 53.0
+        assert stored.discount_code_id is None
+    finally:
+        _release_capacity_holds(event_id)
+        _force_delete_membership(membership_repo, membership_id)
+        _cleanup_event_flow(event_id, order_id=order_id)
+
+
+@pytest.mark.integration
+def test_members_only_code_cap_enforced_across_separate_checkouts(
+    create_event,
+    discount_admin_service,
+    membership_repo,
+    order_repo,
+    discount_repo,
+    created_discounts,
+):
+    event_id = create_event(price=20.0, fee=1.0)
+    discount = _create_members_only_discount(
+        discount_admin_service,
+        created_discounts,
+        event_id,
+        discount_type="PERCENTAGE",
+        discount_value=50.0,
+        max_uses=1,
+    )
+    first_email = f"member-first-{uuid4().hex[:8]}@example.com"
+    second_email = f"member-second-{uuid4().hex[:8]}@example.com"
+    first_membership_id = _create_active_member(membership_repo, first_email)
+    second_membership_id = _create_active_member(membership_repo, second_email)
+
+    first_order_id = f"ORDER-MEMBERS-CAP-1-{uuid4().hex[:8]}"
+    second_order_id = f"ORDER-MEMBERS-CAP-2-{uuid4().hex[:8]}"
+    first_service = EventPaymentService(paypal_client=_FakePayPalClient(first_order_id))
+    second_service = EventPaymentService(paypal_client=_FakePayPalClient(second_order_id))
+
+    try:
+        with patch("services.payments.event_payment_service.ApiHelper.json_serialize", side_effect=lambda body: json.dumps(body)):
+            first_service.create_order_event(_preorder(event_id, [_participant(first_email)]))
+
+        first_stored = order_repo.get_model(first_order_id)
+        assert first_stored.discount_code_id == discount.id
+        capture_data = _capture_payload(first_order_id, event_id, amount=11.0, payer_email=first_email)
+        with patch.object(first_service, "capture_paypal_order", return_value=capture_data):
+            first_service.capture_order_event(OrderCaptureDTO(orderId=first_order_id))
+
+        assert discount_repo.get_by_id(discount.id).used_count == 1
+
+        # The cap is now exhausted: the repository's find_active_members_only
+        # no longer surfaces this code, so a second otherwise-eligible active
+        # member checks out at full price with no code attached at all.
+        with patch("services.payments.event_payment_service.ApiHelper.json_serialize", side_effect=lambda body: json.dumps(body)):
+            second_service.create_order_event(_preorder(event_id, [_participant(second_email)]))
+
+        second_stored = order_repo.get_model(second_order_id)
+        assert second_stored.discount_code_id is None
+        assert second_stored.total == 21.0
+    finally:
+        _release_capacity_holds(event_id)
+        _force_delete_membership(membership_repo, first_membership_id)
+        _force_delete_membership(membership_repo, second_membership_id)
+        _cleanup_event_flow(event_id, order_id=first_order_id, purchase_id=None)
+        _cleanup_event_flow(event_id, order_id=second_order_id, purchase_id=None)
+
+
+@pytest.mark.integration
+def test_members_only_code_last_slot_race_never_oversells_the_cap(
+    create_event,
+    discount_admin_service,
+    membership_repo,
+    order_repo,
+    discount_repo,
+    created_discounts,
+):
+    """Two simultaneous create_order_event calls both auto-detect the LAST
+    members-only slot (the quick is_active/used_count check at validation
+    time is not itself a reservation). Proves the new selection code doesn't
+    weaken the existing atomic reservation primitive: only one of the two
+    captures can actually consume the slot and keep the discounted price —
+    the other is rejected at capture, never overselling the cap."""
+    event_id = create_event(price=20.0, fee=1.0)
+    discount = _create_members_only_discount(
+        discount_admin_service,
+        created_discounts,
+        event_id,
+        discount_type="PERCENTAGE",
+        discount_value=50.0,
+        max_uses=1,
+    )
+    racer_a_email = f"racer-a-{uuid4().hex[:8]}@example.com"
+    racer_b_email = f"racer-b-{uuid4().hex[:8]}@example.com"
+    membership_a_id = _create_active_member(membership_repo, racer_a_email)
+    membership_b_id = _create_active_member(membership_repo, racer_b_email)
+
+    order_a_id = f"ORDER-MEMBERS-RACE-A-{uuid4().hex[:8]}"
+    order_b_id = f"ORDER-MEMBERS-RACE-B-{uuid4().hex[:8]}"
+    service_a = EventPaymentService(paypal_client=_FakePayPalClient(order_a_id))
+    service_b = EventPaymentService(paypal_client=_FakePayPalClient(order_b_id))
+
+    try:
+        with patch("services.payments.event_payment_service.ApiHelper.json_serialize", side_effect=lambda body: json.dumps(body)):
+            service_a.create_order_event(_preorder(event_id, [_participant(racer_a_email)]))
+            service_b.create_order_event(_preorder(event_id, [_participant(racer_b_email)]))
+
+        # Both raced past the soft check and both staged orders show the
+        # discounted total — this is the existing, accepted behavior shared
+        # with manual codes (the hard guarantee lives in reserve_usage at
+        # capture time, not in this quick validation).
+        order_a_stored = order_repo.get_model(order_a_id)
+        order_b_stored = order_repo.get_model(order_b_id)
+        assert order_a_stored.discount_code_id == discount.id
+        assert order_b_stored.discount_code_id == discount.id
+
+        capture_a = _capture_payload(order_a_id, event_id, amount=11.0, payer_email=racer_a_email)
+        with patch.object(service_a, "capture_paypal_order", return_value=capture_a):
+            service_a.capture_order_event(OrderCaptureDTO(orderId=order_a_id))
+
+        capture_b = _capture_payload(order_b_id, event_id, amount=11.0, payer_email=racer_b_email)
+        with patch.object(service_b, "capture_paypal_order", return_value=capture_b) as capture_mock_b:
+            with pytest.raises(ConflictError, match="esaurito"):
+                service_b.capture_order_event(OrderCaptureDTO(orderId=order_b_id))
+        capture_mock_b.assert_not_called()
+
+        assert discount_repo.get_by_id(discount.id).used_count == 1
+        assert order_repo.get_model(order_a_id).captured is True
+        assert not order_repo.get_model(order_b_id).captured
+    finally:
+        _release_capacity_holds(event_id)
+        _force_delete_membership(membership_repo, membership_a_id)
+        _force_delete_membership(membership_repo, membership_b_id)
+        _cleanup_event_flow(event_id, order_id=order_a_id, purchase_id=None)
+        _cleanup_event_flow(event_id, order_id=order_b_id, purchase_id=None)
+
+
+@pytest.mark.integration
+def test_event_with_no_discount_codes_is_unaffected_for_member_and_non_member(
+    create_event,
+    membership_repo,
+    order_repo,
+):
+    """Dormancy regression (Global Constraint 1): an event with zero discount
+    codes at all must produce exactly the same total today as before any of
+    this plan's changes, for both an active member and a non-member."""
+    event_id = create_event(price=25.0, fee=1.5)
+    member_email = f"dormant-member-{uuid4().hex[:8]}@example.com"
+    membership_id = _create_active_member(membership_repo, member_email)
+    non_member_email = f"dormant-nonmember-{uuid4().hex[:8]}@example.com"
+
+    member_order_id = f"ORDER-DORMANT-MEMBER-{uuid4().hex[:8]}"
+    non_member_order_id = f"ORDER-DORMANT-NONMEMBER-{uuid4().hex[:8]}"
+    member_service = EventPaymentService(paypal_client=_FakePayPalClient(member_order_id))
+    non_member_service = EventPaymentService(paypal_client=_FakePayPalClient(non_member_order_id))
+
+    try:
+        with patch("services.payments.event_payment_service.ApiHelper.json_serialize", side_effect=lambda body: json.dumps(body)):
+            member_service.create_order_event(_preorder(event_id, [_participant(member_email)]))
+            non_member_service.create_order_event(_preorder(event_id, [_participant(non_member_email)]))
+
+        member_stored = order_repo.get_model(member_order_id)
+        non_member_stored = order_repo.get_model(non_member_order_id)
+        assert member_stored.total == 26.5
+        assert non_member_stored.total == 26.5
+        assert member_stored.discount_code_id is None
+        assert non_member_stored.discount_code_id is None
+    finally:
+        _release_capacity_holds(event_id)
+        _force_delete_membership(membership_repo, membership_id)
+        _cleanup_event_flow(event_id, order_id=member_order_id, purchase_id=None)
+        _cleanup_event_flow(event_id, order_id=non_member_order_id, purchase_id=None)

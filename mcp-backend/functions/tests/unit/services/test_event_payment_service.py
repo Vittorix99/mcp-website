@@ -159,6 +159,9 @@ def _make_service():
     service.capacity_repository = DummyCapacityRepository()
     service.purchase_repository = _DummyPurchaseRepo()
     service.participant_repository = _DummyParticipantRepo()
+    # No members-only code exists for these tests by default — stays dormant
+    # unless a test explicitly overrides it.
+    service.discount_code_service = SimpleNamespace(find_active_members_only_code=lambda event_id: None)
     return service
 
 

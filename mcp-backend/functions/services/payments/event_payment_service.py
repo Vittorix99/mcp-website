@@ -249,8 +249,24 @@ class EventPaymentService:
                 logger.error("Checkout blocked: missing membership fee for the current year")
                 raise ValidationError("Missing membership fee in settings")
 
+        # Auto-detect: if the customer didn't type a code and this is a single-
+        # participant order, see whether an active members-only code exists for
+        # this event and whether the sole participant is a currently active
+        # member. If so, resolve to that code's own (never customer-facing)
+        # string so the existing manual-code validation/override/reservation
+        # path below runs completely unchanged — this block only selects which
+        # code (if any) feeds that path, it never reimplements it.
+        effective_discount_code = cart_item.discount_code
+        if not effective_discount_code and len(normalized_participants) == 1:
+            members_only_code = self.discount_code_service.find_active_members_only_code(event_id)
+            if members_only_code:
+                sole_participant_email = normalize_email(normalized_participants[0].email)
+                sole_participant_membership = membership_lookup.get(sole_participant_email)
+                if sole_participant_membership and is_membership_active(sole_participant_membership):
+                    effective_discount_code = members_only_code.code
+
         discount_validation = None
-        if cart_item.discount_code:
+        if effective_discount_code:
             payer_email = normalized_participants[0].email if normalized_participants else ""
             payer_membership_id = None
             membership = membership_lookup.get(normalize_email(payer_email))
@@ -258,10 +274,11 @@ class EventPaymentService:
                 payer_membership_id = membership.id
             discount_validation = self.discount_code_service.validate_discount_code(
                 event_id=event_id,
-                code=cart_item.discount_code,
+                code=effective_discount_code,
                 participants_count=len(normalized_participants),
                 payer_email=payer_email,
                 payer_membership_id=payer_membership_id,
+                payer_membership=membership,
                 event_price=float(event_model.price or 0),
             )
             if not discount_validation.valid:
