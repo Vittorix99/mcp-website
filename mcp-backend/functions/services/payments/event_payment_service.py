@@ -65,7 +65,7 @@ from services.memberships.renewal_command import RenewMembershipCommand
 from services.payments.discount_code_service import DiscountCodeService
 from services.payments.paypal_gateway import PayPalGateway, SdkPayPalGateway, build_paypal_gateway
 from utils.events_utils import calculate_end_of_year, ensure_event_is_active, normalize_email, normalize_phone
-from utils.safe_logging import redact_sensitive
+from utils.safe_logging import redact_sensitive, safe_id
 
 
 logger = logging.getLogger("EventPaymentService")
@@ -257,19 +257,49 @@ class EventPaymentService:
         # path below runs completely unchanged — this block only selects which
         # code (if any) feeds that path, it never reimplements it.
         effective_discount_code = cart_item.discount_code
+        auto_detected_discount_code: Optional[str] = None
         if not effective_discount_code and len(normalized_participants) == 1:
-            members_only_code = self.discount_code_service.find_active_members_only_code(event_id)
+            try:
+                members_only_code = self.discount_code_service.find_active_members_only_code(event_id)
+            except Exception:
+                # Fail open (M-1): a broken/transient lookup must never block an
+                # ordinary checkout that typed no code at all — treat it as if
+                # no members-only code had been found.
+                logger.warning(
+                    "Members-only discount lookup failed for event %s; continuing without auto-applied discount",
+                    event_id,
+                )
+                members_only_code = None
             if members_only_code:
-                sole_participant_email = normalize_email(normalized_participants[0].email)
+                sole_participant = normalized_participants[0]
+                sole_participant_email = normalize_email(sole_participant.email)
                 sole_participant_membership = membership_lookup.get(sole_participant_email)
-                if sole_participant_membership and is_membership_active(sole_participant_membership):
+                if (
+                    sole_participant_membership
+                    and is_membership_active(sole_participant_membership)
+                    and sole_participant_membership.birthdate == sole_participant.birthdate
+                ):
                     effective_discount_code = members_only_code.code
+                    auto_detected_discount_code = members_only_code.code
 
         discount_validation = None
         if effective_discount_code:
             payer_email = normalized_participants[0].email if normalized_participants else ""
             payer_membership_id = None
             membership = membership_lookup.get(normalize_email(payer_email))
+            if (
+                membership
+                and normalized_participants
+                and membership.birthdate != normalized_participants[0].birthdate
+            ):
+                # Owner-confirmed requirement (2026-12-10): membership identity
+                # for discount eligibility is email + name + surname + birthdate.
+                # A stored birthdate that doesn't match the participant's own
+                # means this is not confirmed to be the same person — don't
+                # treat them as the member for discount purposes. Scoped to this
+                # choke point only: membership_targets/membership_fee above are
+                # unaffected.
+                membership = None
             if membership and membership.id:
                 payer_membership_id = membership.id
             discount_validation = self.discount_code_service.validate_discount_code(
@@ -282,7 +312,19 @@ class EventPaymentService:
                 event_price=float(event_model.price or 0),
             )
             if not discount_validation.valid:
-                raise ValidationError(discount_validation.error_message or "Codice sconto non valido")
+                if not auto_detected_discount_code:
+                    raise ValidationError(discount_validation.error_message or "Codice sconto non valido")
+                # Fail open (I-1): a code the customer never typed must never
+                # block checkout. Fall back to full price exactly as if no
+                # members-only code had ever been found.
+                logger.warning(
+                    "Auto-applied members-only discount %s failed validation for event %s (%s); "
+                    "falling back to full price",
+                    safe_id(auto_detected_discount_code),
+                    event_id,
+                    discount_validation.error_message,
+                )
+                discount_validation = None
 
         total = self._compute_total(
             event_model,

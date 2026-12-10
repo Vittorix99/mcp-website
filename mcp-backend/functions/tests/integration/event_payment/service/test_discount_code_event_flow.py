@@ -183,7 +183,12 @@ def _create_active_member(
 
 
 def _participant(
-    email: str, *, name: str = "Mario", surname: str = "Rossi", phone: str | None = None
+    email: str,
+    *,
+    name: str = "Mario",
+    surname: str = "Rossi",
+    phone: str | None = None,
+    birthdate: str = "01-01-1990",
 ) -> CheckoutParticipantDTO:
     # A fixed phone would collide across the separate single-participant
     # orders the members-only tests create for the same event (duplicate-
@@ -195,7 +200,7 @@ def _participant(
         surname=surname,
         email=email,
         phone=phone or f"+3906{uuid4().hex[:8]}",
-        birthdate="01-01-1990",
+        birthdate=birthdate,
     )
 
 
@@ -358,6 +363,7 @@ def test_validate_discount_code_use_cases_against_firestore(
         subscription_valid=True,
     )
     membership_id = membership_repo.create_from_model(member)
+    membership_restricted = None
 
     try:
         valid = _create_discount(
@@ -481,7 +487,11 @@ def test_validate_discount_code_use_cases_against_firestore(
         # the membership repository refuses to delete a member who is still referenced,
         # so that discount code must be removed first (created_discounts' own teardown
         # runs after this function returns, too late for this delete to succeed).
-        db.collection("discount_codes").document(membership_restricted.id).delete()
+        # membership_restricted is only assigned partway through the try block above,
+        # so an earlier failure there must not mask itself behind an UnboundLocalError
+        # here, nor leave the membership undeleted.
+        if membership_restricted is not None:
+            db.collection("discount_codes").document(membership_restricted.id).delete()
         membership_repo.delete(membership_id)
 
 
@@ -1045,3 +1055,141 @@ def test_event_with_no_discount_codes_is_unaffected_for_member_and_non_member(
         _force_delete_membership(membership_repo, membership_id)
         _cleanup_event_flow(event_id, order_id=member_order_id, purchase_id=None)
         _cleanup_event_flow(event_id, order_id=non_member_order_id, purchase_id=None)
+
+
+@pytest.mark.integration
+def test_members_only_auto_applied_code_fails_open_when_price_drops_below_fixed_price(
+    create_event,
+    discount_admin_service,
+    membership_repo,
+    order_repo,
+    created_discounts,
+):
+    """I-1 (final whole-branch review): if an admin lowers the event price
+    after a members-only FIXED_PRICE code was created, apply_discount now
+    raises for that code at validation time ("Codice sconto non valido per
+    questo importo"). Because the customer typed nothing, this must never
+    block checkout — it must fail open to the (now lower) full price, exactly
+    as if no members-only code had ever been found."""
+    event_id = create_event(price=25.0, fee=1.5)
+    _create_members_only_discount(
+        discount_admin_service,
+        created_discounts,
+        event_id,
+        discount_type="FIXED_PRICE",
+        discount_value=10.0,
+        max_uses=1,
+    )
+    buyer_email = f"member-pricedrop-{uuid4().hex[:8]}@example.com"
+    membership_id = _create_active_member(membership_repo, buyer_email)
+    # Simulate an admin lowering the event price after the code was created,
+    # below the FIXED_PRICE value, so apply_discount will now raise for it.
+    db.collection("events").document(event_id).update({"price": 5.0})
+    order_id = f"ORDER-MEMBERS-PRICEDROP-{uuid4().hex[:8]}"
+    service = EventPaymentService(paypal_client=_FakePayPalClient(order_id))
+
+    try:
+        with patch("services.payments.event_payment_service.ApiHelper.json_serialize", side_effect=lambda body: json.dumps(body)):
+            result = service.create_order_event(_preorder(event_id, [_participant(buyer_email)]))
+
+        assert result.id == order_id
+        stored = order_repo.get_model(order_id)
+        assert stored is not None
+        # Full (now-lowered) price + fee, no discount applied — checkout
+        # proceeds exactly as if the members-only code had never been found.
+        assert stored.total == 6.5
+        assert stored.discount_code_id is None
+        assert stored.discount_code is None
+    finally:
+        _release_capacity_holds(event_id)
+        _force_delete_membership(membership_repo, membership_id)
+        _cleanup_event_flow(event_id, order_id=order_id)
+
+
+@pytest.mark.integration
+def test_members_only_code_does_not_auto_apply_when_birthdate_does_not_match(
+    create_event,
+    discount_admin_service,
+    membership_repo,
+    order_repo,
+    created_discounts,
+):
+    """I-2 (final whole-branch review): the owner's membership-verification
+    requirement is email + name + surname + birthdate. A participant whose
+    email/name/surname match an active membership but whose submitted
+    birthdate does not match the stored one must not get the members-only
+    discount auto-applied — full price, no error."""
+    event_id = create_event(price=25.0, fee=1.5)
+    _create_members_only_discount(
+        discount_admin_service,
+        created_discounts,
+        event_id,
+        discount_type="FIXED_PRICE",
+        discount_value=10.0,
+        max_uses=1,
+    )
+    buyer_email = f"member-birthmismatch-{uuid4().hex[:8]}@example.com"
+    membership_id = _create_active_member(membership_repo, buyer_email)  # birthdate 01-01-1990
+    order_id = f"ORDER-MEMBERS-BIRTHMISMATCH-{uuid4().hex[:8]}"
+    service = EventPaymentService(paypal_client=_FakePayPalClient(order_id))
+
+    try:
+        with patch("services.payments.event_payment_service.ApiHelper.json_serialize", side_effect=lambda body: json.dumps(body)):
+            service.create_order_event(
+                _preorder(event_id, [_participant(buyer_email, birthdate="02-02-1992")])
+            )
+
+        stored = order_repo.get_model(order_id)
+        assert stored is not None
+        assert stored.total == 26.5
+        assert stored.discount_code_id is None
+        assert stored.discount_code is None
+    finally:
+        _release_capacity_holds(event_id)
+        _force_delete_membership(membership_repo, membership_id)
+        _cleanup_event_flow(event_id, order_id=order_id)
+
+
+@pytest.mark.integration
+def test_members_only_code_manually_typed_is_rejected_for_birthdate_mismatch(
+    create_event,
+    discount_admin_service,
+    membership_repo,
+    order_repo,
+    created_discounts,
+):
+    """I-2, manual path: mirrors
+    test_members_only_code_manually_typed_guess_is_rejected_for_non_member,
+    but for the SAME account typing the real code with a birthdate that does
+    not match their own stored membership record. Must be rejected the same
+    way a non-member's guess already is."""
+    event_id = create_event(price=25.0, fee=1.5)
+    discount = _create_members_only_discount(
+        discount_admin_service,
+        created_discounts,
+        event_id,
+        discount_type="FIXED_PRICE",
+        discount_value=10.0,
+        max_uses=1,
+    )
+    buyer_email = f"member-birthmismatch-typed-{uuid4().hex[:8]}@example.com"
+    membership_id = _create_active_member(membership_repo, buyer_email)
+    order_id = f"ORDER-MEMBERS-BIRTHMISMATCH-TYPED-{uuid4().hex[:8]}"
+    service = EventPaymentService(paypal_client=_FakePayPalClient(order_id))
+
+    try:
+        with patch("services.payments.event_payment_service.ApiHelper.json_serialize", side_effect=lambda body: json.dumps(body)):
+            with pytest.raises(ValidationError, match="Codice sconto non valido per questo account"):
+                service.create_order_event(
+                    _preorder(
+                        event_id,
+                        [_participant(buyer_email, birthdate="02-02-1992")],
+                        discount_code=discount.code,
+                    )
+                )
+
+        assert order_repo.get_model(order_id) is None
+    finally:
+        _release_capacity_holds(event_id)
+        _force_delete_membership(membership_repo, membership_id)
+        _cleanup_event_flow(event_id, order_id=order_id)
