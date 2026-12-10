@@ -84,6 +84,6 @@ def test_returns_none_when_no_members_only_code_exists_for_event():
 
 def test_ignores_members_only_code_belonging_to_a_different_event():
     doc = _members_only_doc("d1", "evt-OTHER", used_count=0, max_uses=20)
-    repo = _repo_with_docs([])  # the filtered query would never return a cross-event doc
+    repo = _repo_with_docs([doc])
 
     assert repo.find_active_members_only("evt-1") is None
