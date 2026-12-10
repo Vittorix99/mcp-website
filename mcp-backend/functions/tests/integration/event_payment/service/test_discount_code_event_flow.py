@@ -1,5 +1,7 @@
 import json
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -766,6 +768,45 @@ def test_members_only_code_does_not_apply_for_non_member_without_typed_code(
 
 
 @pytest.mark.integration
+def test_members_only_code_manually_typed_guess_is_rejected_for_non_member(
+    create_event,
+    discount_admin_service,
+    order_repo,
+    created_discounts,
+):
+    """Global Constraint 4: even if a non-member somehow obtained the real,
+    server-generated code string (never shown to the public) and typed it
+    manually, validate_discount_code must still reject them — the cap and
+    membership check apply regardless of which path (auto or manual-typed)
+    reaches the code. This exercises the SAME call site as the auto-detect
+    path, just with cart_item.discount_code explicitly set."""
+    event_id = create_event(price=25.0, fee=1.5)
+    discount = _create_members_only_discount(
+        discount_admin_service,
+        created_discounts,
+        event_id,
+        discount_type="FIXED_PRICE",
+        discount_value=10.0,
+        max_uses=1,
+    )
+    buyer_email = f"guesser-{uuid4().hex[:8]}@example.com"
+    order_id = f"ORDER-MEMBERS-GUESS-{uuid4().hex[:8]}"
+    service = EventPaymentService(paypal_client=_FakePayPalClient(order_id))
+
+    try:
+        with patch("services.payments.event_payment_service.ApiHelper.json_serialize", side_effect=lambda body: json.dumps(body)):
+            with pytest.raises(ValidationError, match="Codice sconto non valido per questo account"):
+                service.create_order_event(
+                    _preorder(event_id, [_participant(buyer_email)], discount_code=discount.code)
+                )
+
+        # Rejected before an order was ever staged: no discount, no order.
+        assert order_repo.get_model(order_id) is None
+    finally:
+        _cleanup_event_flow(event_id, order_id=order_id)
+
+
+@pytest.mark.integration
 def test_members_only_code_does_not_apply_to_group_even_with_active_member(
     create_event,
     discount_admin_service,
@@ -873,12 +914,19 @@ def test_members_only_code_last_slot_race_never_oversells_the_cap(
     discount_repo,
     created_discounts,
 ):
-    """Two simultaneous create_order_event calls both auto-detect the LAST
-    members-only slot (the quick is_active/used_count check at validation
-    time is not itself a reservation). Proves the new selection code doesn't
-    weaken the existing atomic reservation primitive: only one of the two
-    captures can actually consume the slot and keep the discounted price —
-    the other is rejected at capture, never overselling the cap."""
+    """Two create_order_event calls both auto-detect the LAST members-only
+    slot (the quick is_active/used_count check at validation time is not
+    itself a reservation). The hard guarantee lives in reserve_usage, which
+    is only reached at capture — so the race that matters is two genuinely
+    concurrent capture_order_event calls against the real emulator, not two
+    sequential create_order_event calls. Real threads, synchronized with a
+    barrier so both call capture_order_event as close to simultaneously as
+    possible, exercise reserve_usage's own optimistic-concurrency retry path
+    (the same primitive tests/unit/repositories/test_discount_reservations.py
+    proves safe via injected contention) under actual concurrent access —
+    proving the new selection code doesn't weaken that guarantee: only one
+    capture can ever keep the discounted price, the other is rejected,
+    the cap is never oversold."""
     event_id = create_event(price=20.0, fee=1.0)
     discount = _create_members_only_discount(
         discount_admin_service,
@@ -913,18 +961,42 @@ def test_members_only_code_last_slot_race_never_oversells_the_cap(
         assert order_b_stored.discount_code_id == discount.id
 
         capture_a = _capture_payload(order_a_id, event_id, amount=11.0, payer_email=racer_a_email)
-        with patch.object(service_a, "capture_paypal_order", return_value=capture_a):
-            service_a.capture_order_event(OrderCaptureDTO(orderId=order_a_id))
-
         capture_b = _capture_payload(order_b_id, event_id, amount=11.0, payer_email=racer_b_email)
-        with patch.object(service_b, "capture_paypal_order", return_value=capture_b) as capture_mock_b:
-            with pytest.raises(ConflictError, match="esaurito"):
-                service_b.capture_order_event(OrderCaptureDTO(orderId=order_b_id))
-        capture_mock_b.assert_not_called()
+
+        barrier = threading.Barrier(2)
+        results: dict = {}
+
+        def _race_capture(service, order_id, capture_payload, key):
+            barrier.wait(timeout=5)
+            with patch.object(service, "capture_paypal_order", return_value=capture_payload):
+                try:
+                    service.capture_order_event(OrderCaptureDTO(orderId=order_id))
+                    results[key] = ("ok", None)
+                except Exception as exc:  # noqa: BLE001 - captured to assert on below
+                    results[key] = ("error", exc)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            future_a = executor.submit(_race_capture, service_a, order_a_id, capture_a, "a")
+            future_b = executor.submit(_race_capture, service_b, order_b_id, capture_b, "b")
+            future_a.result(timeout=10)
+            future_b.result(timeout=10)
+
+        outcomes = [results["a"], results["b"]]
+        successes = [outcome for outcome in outcomes if outcome[0] == "ok"]
+        failures = [outcome for outcome in outcomes if outcome[0] == "error"]
+        # Exactly one genuinely-concurrent capture ever keeps the discount;
+        # the other is rejected by the real reservation primitive — never
+        # both, never neither (no oversell, no wrongful double rejection).
+        assert len(successes) == 1
+        assert len(failures) == 1
+        assert isinstance(failures[0][1], ConflictError)
+        assert "esaurito" in str(failures[0][1])
 
         assert discount_repo.get_by_id(discount.id).used_count == 1
-        assert order_repo.get_model(order_a_id).captured is True
-        assert not order_repo.get_model(order_b_id).captured
+        captured_flags = sorted(
+            [order_repo.get_model(order_a_id).captured, order_repo.get_model(order_b_id).captured]
+        )
+        assert captured_flags == [False, True]
     finally:
         _release_capacity_holds(event_id)
         _force_delete_membership(membership_repo, membership_a_id)
