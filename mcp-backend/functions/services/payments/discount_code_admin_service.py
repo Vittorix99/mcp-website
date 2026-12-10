@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import List, Optional
+from uuid import uuid4
 
 from dto.discount_code_dto import CreateDiscountCodeRequestDTO, DiscountCodeResponseDTO, UpdateDiscountCodeRequestDTO
 from errors.service_errors import NotFoundError, ValidationError
@@ -34,7 +35,12 @@ class DiscountCodeAdminService:
             raise NotFoundError("Evento non trovato")
 
         self._validate_discount_config(dto.discount_type, dto.discount_value, float(event.price or 0))
-        model = self.discount_code_repository.create(event_id, dto.to_repository_data(), admin_uid)
+        repository_data = dto.to_repository_data()
+        if dto.members_only and not repository_data.get("code"):
+            # Members-only codes are never customer-typed; the generated string is only
+            # ever used for internal storage/audit, never shown to a buyer.
+            repository_data["code"] = f"MEMBER-{uuid4().hex[:8].upper()}"
+        model = self.discount_code_repository.create(event_id, repository_data, admin_uid)
         return discount_code_to_response(model)
 
     def update_discount_code(
