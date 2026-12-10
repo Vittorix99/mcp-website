@@ -45,6 +45,8 @@ mcp-website/
   lib/home/
     resolveHomeTheme.js
     resolveHomeTheme.test.js
+    excludeHomeTheme.js
+    excludeHomeTheme.test.js
   hooks/
     usePauseMotion.js                 (new)
     useReveal.js                      (modified: optional selector param)
@@ -178,7 +180,7 @@ git commit -m "feat(home): add pause-motion hook and generalize useReveal select
 - Test: `mcp-website/lib/home/resolveHomeTheme.test.js`
 
 **Interfaces:**
-- Produces: `resolveHomeTheme(settingResult: {success: boolean, data?: {value?: unknown}, error?: unknown} | null | undefined): "mix" | "doel"`. Consumed by Task 24 (the `/` server read) and Task 22 (the preview route's `variant` query-param normalisation — see Task 22 for the param-specific wrapper).
+- Produces: `resolveHomeTheme(settingResult: {success: boolean, data?: {value?: unknown}, error?: unknown} | null | undefined): "mix" | "doel"`. Consumed by Task 24 (the `/` server read) and Task 22 (the preview route's `variant` query-param normalisation, by wrapping the raw param in the same `{success:true, data:{value}}` shape — no second normalization function is written).
 
 - [ ] **Step 1: Write the failing tests**, covering the Review Focus #2 failure shapes verbatim from spec §11.2 step 4:
 
@@ -227,22 +229,26 @@ git commit -m "feat(home): add resolveHomeTheme with mix fallback"
 
 **Files:**
 - Create: `mcp-website/components/home/HomeMark.jsx`
+- Create: `mcp-website/public/videos/oneshot-home.mp4` (binary, via ffmpeg)
+- Create: `mcp-website/public/videos/oneshot-home-poster.jpg` (binary, via ffmpeg)
 
 **Interfaces:**
 - Consumes: `usePauseMotion()` (Task 3).
 - Produces: `<HomeMark variant="mix"|"doel" shrunk={boolean} />`. `shrunk` is passed by `HomeHeader` (Task 19) once scroll has passed 75% of viewport height; `HomeMark` itself does not read scroll position — that responsibility stays in `HomeHeader`/`HomeVariant` so there is exactly one scroll listener (spec §13.2 forbids a per-section `getComputedStyle` sweep).
+- Produces: `mcp-website/public/videos/oneshot-home.mp4` and `oneshot-home-poster.jpg`, the one compressed clip/poster pair the whole plan reuses — Task 9's `Reel` reuses these same two files; it does not re-run ffmpeg.
 - Is the page's single `<h1>`: renders `<h1><a href="#top" aria-label="Music Connecting People">…</a></h1>`.
 
-- [ ] **Step 1:** Implement `HomeMark` using `/public/bimi-logo.svg` as a CSS luminance mask (`mask-image: url(/bimi-logo.svg)`, `mask-size: contain`, `mask-repeat: no-repeat`), exactly the mechanism the mockup's `.logo{...mask:var(--logo)...}` already uses, but pointing at the real file instead of an embedded base64 PNG (anti-goal: no mockup assets committed as-is).
-- [ ] **Step 2:** `variant="doel"`: render a `<video>` (reel clip, Task 6's compressed asset) behind the mask with `mix-blend-mode` unnecessary since the mask itself clips it to the logo shape; `muted loop playsinline aria-hidden="true"`; when `usePauseMotion().paused` is true, do not autoplay — show the poster frame only (a static `<img>` in place of `<video>`).
-- [ ] **Step 3:** `variant="mix"`: render the mask filled with solid `var(--ink)` (`background:var(--ink)` behind the mask), no video.
-- [ ] **Step 4:** Size: `width:min(90vw, 62vh * 2.227)` when `!shrunk`, `width:96px` when `shrunk`, transition `width 0.3s cubic-bezier(0,0,0.2,1)` guarded by `usePauseMotion().paused` (no transition, snap directly, when paused).
-- [ ] **Step 5:** Manual verification: run `npm run dev` in `mcp-website/`, visit a throwaway route or Storybook-less check via temporarily rendering `<HomeMark variant="doel" shrunk={false}/>` inside `app/admin/home-preview/page.jsx` once Task 22 exists (defer final visual check to Task 22's own verification step; for now, verify with `npm run build` that the component compiles with no type/lint errors: `npm run lint`).
-- [ ] **Step 6: Commit**
+- [ ] **Step 1 (asset):** Produce the compressed clip and poster from the real production source now, since this task is the first to need them. Source `mcp-website/public/videos/oneshot.mp4`. Command exactly per Global Constraints' ffmpeg settings. Verify the clip is ≤6,291,456 bytes (`stat -f%z mcp-website/public/videos/oneshot-home.mp4`) and the poster ≤150 KB.
+- [ ] **Step 2:** Implement `HomeMark` using `/public/bimi-logo.svg` as a CSS luminance mask (`mask-image: url(/bimi-logo.svg)`, `mask-size: contain`, `mask-repeat: no-repeat`), exactly the mechanism the mockup's `.logo{...mask:var(--logo)...}` already uses, but pointing at the real file instead of an embedded base64 PNG (anti-goal: no mockup assets committed as-is).
+- [ ] **Step 3:** `variant="doel"`: render a `<video src="/videos/oneshot-home.mp4" poster="/videos/oneshot-home-poster.jpg">` (the Step 1 asset) behind the mask with `mix-blend-mode` unnecessary since the mask itself clips it to the logo shape; `muted loop playsinline aria-hidden="true"`; when `usePauseMotion().paused` is true, do not autoplay — show the poster frame only (a static `<img>` in place of `<video>`).
+- [ ] **Step 4:** `variant="mix"`: render the mask filled with solid `var(--ink)` (`background:var(--ink)` behind the mask), no video.
+- [ ] **Step 5:** Size: `width:min(90vw, 62vh * 2.227)` when `!shrunk`, `width:96px` when `shrunk`, transition `width 0.3s cubic-bezier(0,0,0.2,1)` guarded by `usePauseMotion().paused` (no transition, snap directly, when paused).
+- [ ] **Step 6:** Manual verification: run `npm run dev` in `mcp-website/`, visit a throwaway route or Storybook-less check via temporarily rendering `<HomeMark variant="doel" shrunk={false}/>` inside `app/admin/home-preview/page.jsx` once Task 22 exists (defer final visual check to Task 22's own verification step; for now, verify with `npm run build` that the component compiles with no type/lint errors: `npm run lint`).
+- [ ] **Step 7: Commit**
 
 ```bash
-git add mcp-website/components/home/HomeMark.jsx
-git commit -m "feat(home): add HomeMark giant-logo component"
+git add mcp-website/components/home/HomeMark.jsx mcp-website/public/videos/oneshot-home.mp4 mcp-website/public/videos/oneshot-home-poster.jpg
+git commit -m "feat(home): add HomeMark giant-logo component and compressed hero asset"
 ```
 
 ---
@@ -313,23 +319,19 @@ git commit -m "feat(home): add NextEvent section with empty-state fallback"
 
 **Files:**
 - Create: `mcp-website/components/home/Reel.jsx`
-- Create: `mcp-website/public/videos/oneshot-home.mp4` (binary, via ffmpeg)
-- Create: `mcp-website/public/videos/oneshot-home-poster.jpg` (binary, via ffmpeg)
 
 **Interfaces:**
-- Consumes: `usePauseMotion()` (Task 3).
+- Consumes: `usePauseMotion()` (Task 3); `mcp-website/public/videos/oneshot-home.mp4` and `oneshot-home-poster.jpg`, already produced by Task 5 Step 1 — this task does not run ffmpeg again, it only reads those two files (they must already exist on disk; if Task 5 has not landed yet, this task is blocked, not independently runnable).
 - Produces: `<Reel heading={string} />`. Heading defaults to the placeholder `"Hear it happen"`.
 
-- [ ] **Step 1:** Produce the compressed clip from the real production source exactly per Global Constraints' ffmpeg command, source `mcp-website/public/videos/oneshot.mp4`. Verify the output is ≤6,291,456 bytes: `stat -f%z mcp-website/public/videos/oneshot-home.mp4` (or `stat -c%s` on Linux).
-- [ ] **Step 2:** Produce the poster frame per the ffmpeg command in Global Constraints. Verify ≤150 KB.
-- [ ] **Step 3:** Render three `<video>` columns, one clip at three time offsets (`0`, `9.5`, `19`s — set via a `currentTime` seek on `loadedmetadata`, since a single MP4 cannot start three native playheads from one `src` attribute differently without three separate `<video>` elements each seeking independently), `loop muted playsinline`, two `aria-hidden="true"`, the center one with `aria-label="Open air MCP party"`. Mobile (`<520px`): mount only the center video (the other two are not rendered at all, not just hidden — spec §17, §16).
-- [ ] **Step 4:** Overlay `heading` in `.h-d` plus a `<button aria-pressed={soundOn}>Sound on ♪</button>` toggling the center video's `muted` property. Auto-mute when the section is less than 30% visible (`IntersectionObserver` with a 0.3 threshold) and never start with `muted={false}` on mount.
-- [ ] **Step 5:** When `usePauseMotion().paused`, do not autoplay any of the three videos — show each one's `poster` only, and hide the sound toggle (no audio source is playing to toggle).
-- [ ] **Step 6: Commit**
+- [ ] **Step 1:** Render three `<video>` columns, all three using `src="/videos/oneshot-home.mp4"` (Task 5's asset) at three time offsets (`0`, `9.5`, `19`s — set via a `currentTime` seek on `loadedmetadata`, since one `<video>` element can only hold one playhead; three separate elements each seek independently), `loop muted playsinline`, two `aria-hidden="true"`, the center one with `aria-label="Open air MCP party"`. Mobile (`<520px`): mount only the center video (the other two are not rendered at all, not just hidden — spec §17, §16).
+- [ ] **Step 2:** Overlay `heading` in `.h-d` plus a `<button aria-pressed={soundOn}>Sound on ♪</button>` toggling the center video's `muted` property. Auto-mute when the section is less than 30% visible (`IntersectionObserver` with a 0.3 threshold) and never start with `muted={false}` on mount.
+- [ ] **Step 3:** When `usePauseMotion().paused`, do not autoplay any of the three videos — show each one's `poster="/videos/oneshot-home-poster.jpg"` only, and hide the sound toggle (no audio source is playing to toggle).
+- [ ] **Step 4: Commit**
 
 ```bash
-git add mcp-website/components/home/Reel.jsx mcp-website/public/videos/oneshot-home.mp4 mcp-website/public/videos/oneshot-home-poster.jpg
-git commit -m "feat(home): add Reel section with compressed hero clip"
+git add mcp-website/components/home/Reel.jsx
+git commit -m "feat(home): add Reel section reusing the compressed hero clip"
 ```
 
 ---
@@ -546,7 +548,7 @@ git commit -m "feat(home): add HomeHeader with mobile menu and role-based accoun
 - Produces: `<HomeVariant variant={"mix"|"doel"} nextEvent={Event|null} latestEpisode={Episode|null} episodes={Episode[]} albums={Album[]} />`. This is what both `page.jsx` (Task 24) and the preview route (Task 22) render. Sets `data-home-root` on its outermost element and `data-home-variant={variant}` (Review Focus #1's test target).
 
 - [ ] **Step 1:** Render, in order, per spec §9.1: `HomeHeader`, then (`variant==="mix" ? OpeningMix : OpeningDoel`), `NextEvent`, (`variant==="mix" ? Reel : PhotoColumns`), `Manifesto`, `Band`, `Episodes` (passing `albums.slice(0,6)`), `Radio` (passing `episodes`), `Gallery`, `Join`, `Contact`, `HomeFooter`.
-- [ ] **Step 2:** Code-split the variant-specific pieces with `next/dynamic` (`dynamic(() => import("./OpeningMix"))` / `OpeningDoel`, `Reel`/`PhotoColumns`) so the unselected variant's component code is not in the bundle (spec §11.2 step 5).
+- [ ] **Step 2:** Code-split the variant-specific pieces with `next/dynamic`, so the unselected variant's component code is not in the bundle (spec §11.2 step 5). These components are named exports (this codebase never uses `export default` — confirmed in `AboutUs.jsx`, `ContactUs.jsx`, `Footer.jsx`, `RadioCard.jsx`), so each dynamic import must resolve the named export explicitly: `dynamic(() => import("./OpeningMix").then(mod => mod.OpeningMix))`, and the same `.then(mod => mod.X)` pattern for `OpeningDoel`, `Reel`, `PhotoColumns`.
 - [ ] **Step 3:** Import `home-tokens.css` here (the single entry point, so no other file needs to import it).
 - [ ] **Step 4:** Manual verification via Task 22's preview route once it exists: confirm `document.querySelector('[data-home-variant]')` shows exactly one value and no DOM nodes belonging to the other variant's component exist (`document.querySelectorAll('[data-home-root] [data-variant-only]')` — add a `data-variant-only={variant}` attribute to each variant-specific component's root for this check, or simply confirm via React DevTools that `OpeningDoel`/`Reel` are not mounted when `variant==="mix"`).
 - [ ] **Step 5: Commit**
@@ -562,11 +564,13 @@ git commit -m "feat(home): add HomeVariant root assembling both variants"
 
 **Files:**
 - Modify: `mcp-website/app/admin/settings/page.jsx`
+- Create: `mcp-website/lib/home/excludeHomeTheme.js`
+- Test: `mcp-website/lib/home/excludeHomeTheme.test.js`
 
 **Interfaces:**
 - Consumes: `getSetting("home_theme")`, `setSetting("home_theme", value)` from `@/services/admin/settings` (exact existing functions), `resolveHomeTheme` (Task 4), `Button`/`Input`/`Switch` from `@/components/ui/*` (already imported in this file), `Dialog` from `@/components/ui/dialog` (confirmed present in this repo).
 
-- [ ] **Step 1: Write the failing test.** Since this file has no existing test harness and this repo has no component-test runner, this task's correctness gate is the Review Focus #3 requirement expressed as an assertion inside `normalizeSettingsPayload`'s caller: add a pure helper `excludeHomeTheme(settingsMap)` in the same file (or a colocated `lib/home/excludeHomeTheme.js`) with a `node:test` unit test:
+- [ ] **Step 1: Write the failing test.** Since this file has no existing test harness and this repo has no component-test runner, this task's correctness gate is the Review Focus #3 requirement expressed as an assertion on a pure helper, kept in its own file (not inlined in the page component) so it is unit-testable with `node:test`:
 
 ```js
 import test from "node:test"
@@ -605,7 +609,7 @@ git commit -m "feat(admin): add Home page variant card with preview and activate
 **Interfaces:**
 - Consumes: `HomeVariant` (Task 20), `getNextEvent`, `getPublishedEpisodes`, `getEventPhotoAlbums` (same calls `page.jsx` will make in Task 24).
 
-- [ ] **Step 1:** In `app/admin/home-preview/page.jsx` (server component), read `searchParams.variant`; normalize with a small local wrapper around `resolveHomeTheme` that accepts the raw string directly rather than the `{success,data}` shape (`const variant = ["mix","doel"].includes(searchParams?.variant) ? searchParams.variant : "mix"`); fetch the same public data `page.jsx` will fetch; render a fixed, non-dismissable banner (`"PREVIEW — <variant> — <active|not active>"`, where "active" compares against the real current `home_theme` fetched via `getSetting`) with `Activate this variant` (same confirm-dialog flow as Task 21, extracted into a small shared `ActivateVariantDialog` component used by both the settings page and this banner) and `Close` (navigates back to `routes.admin.settings`); render `<HomeVariant variant={variant} .../>` below the banner. Add `export const metadata = { robots: { index: false, follow: false } }`.
+- [ ] **Step 1:** In `app/admin/home-preview/page.jsx` (server component), read `searchParams.variant`; normalize by reusing `resolveHomeTheme` itself (Task 4) rather than duplicating its allowlist check — wrap the raw param in the same shape it already accepts: `const variant = resolveHomeTheme({ success: true, data: { value: searchParams?.variant } })`. This is the one normalization function in the whole plan; both the preview route and `page.jsx` (Task 24) call it, never reimplement it. Fetch the same public data `page.jsx` will fetch; render a fixed, non-dismissable banner (`"PREVIEW — <variant> — <active|not active>"`, where "active" compares against the real current `home_theme` fetched via `getSetting`) with `Activate this variant` (same confirm-dialog flow as Task 21, extracted into a small shared `ActivateVariantDialog` component used by both the settings page and this banner) and `Close` (navigates back to `routes.admin.settings`); render `<HomeVariant variant={variant} .../>` below the banner. Add `export const metadata = { robots: { index: false, follow: false } }`.
 - [ ] **Step 2:** In `app/admin/layout.jsx`, import `usePathname` from `next/navigation`. After the existing `loading`/`!user || !isAdmin` guards (unchanged — spec §12.2 "the auth gate stays the same"), branch: if `pathname?.startsWith("/admin/home-preview")`, return `<ErrorProvider><Suspense fallback={<AdminLoading/>}>{children}</Suspense></ErrorProvider>` (no `SidebarProvider`/`CustomSidebar`/`SidebarInset` wrapper); otherwise return the existing sidebar-wrapped JSX unchanged.
 - [ ] **Step 3:** Manual verification: `npm run dev`, sign in as an admin, visit `/admin/home-preview?variant=mix` and `?variant=doel`, confirm no sidebar chrome renders and the banner shows correctly; visit `/admin/home-preview?variant=bogus` and confirm it falls back to Mix with a warning in the banner.
 - [ ] **Step 4: Commit**
