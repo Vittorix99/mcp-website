@@ -24,7 +24,6 @@ const inputStyle = {
   fontFamily: "inherit",
   fontSize: "15px",
   boxSizing: "border-box",
-  outline: "none",
 }
 
 export function Contact() {
