@@ -31,7 +31,7 @@ function EventFacts({ event }) {
         </p>
       )}
 
-      <h2
+      <h3
         className="h-d"
         style={{
           margin: "0 0 28px",
@@ -41,7 +41,7 @@ function EventFacts({ event }) {
         }}
       >
         {event.title}
-      </h2>
+      </h3>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "32px" }}>
         {[
@@ -60,7 +60,8 @@ function EventFacts({ event }) {
                   fontWeight: 700,
                   letterSpacing: "0.3em",
                   textTransform: "uppercase",
-                  color: "var(--orange)",
+                  color: "var(--ink)",
+                  opacity: 0.6,
                   minWidth: "72px",
                 }}
               >
@@ -80,7 +81,8 @@ function EventFacts({ event }) {
               fontWeight: 700,
               letterSpacing: "0.3em",
               textTransform: "uppercase",
-              color: "var(--orange)",
+              color: "var(--ink)",
+              opacity: 0.6,
             }}
           >
             Lineup
@@ -198,9 +200,7 @@ function NewsletterForm() {
           {status === "pending" ? "Sending…" : "Subscribe"}
         </button>
       </div>
-      {feedback && (
-        <p style={{ margin: 0, color: "var(--ink)", opacity: 0.75 }}>{feedback}</p>
-      )}
+      <p aria-live="polite" style={{ margin: 0, color: "var(--ink)", opacity: 0.75 }}>{feedback}</p>
     </form>
   )
 }
@@ -217,7 +217,8 @@ function EmptyState({ latestEpisode }) {
               fontWeight: 700,
               letterSpacing: "0.3em",
               textTransform: "uppercase",
-              color: "var(--orange)",
+              color: "var(--ink)",
+              opacity: 0.6,
             }}
           >
             Latest from the radio
@@ -248,7 +249,8 @@ function EmptyState({ latestEpisode }) {
           fontWeight: 700,
           letterSpacing: "0.3em",
           textTransform: "uppercase",
-          color: "var(--orange)",
+          color: "var(--ink)",
+          opacity: 0.6,
         }}
       >
         No event announced yet
@@ -272,18 +274,19 @@ export function NextEvent({ event, latestEpisode }) {
       }}
     >
       <div style={{ maxWidth: "960px", margin: "0 auto" }}>
-        <p
+        <h2
           style={{
             margin: "0 0 24px",
             fontSize: "11px",
             fontWeight: 700,
             letterSpacing: "0.3em",
             textTransform: "uppercase",
-            color: "var(--orange)",
+            color: "var(--ink)",
+            opacity: 0.6,
           }}
         >
           Next Event
-        </p>
+        </h2>
 
         {event ? <EventFacts event={event} /> : <EmptyState latestEpisode={latestEpisode} />}
       </div>
