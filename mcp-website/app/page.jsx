@@ -1,9 +1,11 @@
-
-import HomeClient from "./HomeClient"
+import { HomeVariant } from "@/components/home/HomeVariant"
 import { buildOrganizationJsonLd } from "@/lib/seo/jsonld"
 import { getBaseUrlFromEnv } from "@/lib/seo/base-url"
 import { getNextEvent } from "@/services/events"
 import { getPublishedEpisodes } from "@/services/radio"
+import { getEventPhotoAlbums } from "@/lib/event-photo-albums"
+import { getSetting } from "@/services/admin/settings"
+import { resolveHomeTheme } from "@/lib/home/resolveHomeTheme"
 
 const baseUrl = getBaseUrlFromEnv()
 export const metadata = {
@@ -30,6 +32,29 @@ export default async function LandingPage() {
     if (res?.success) radioEpisodes = res.episodes
   } catch {}
 
+  let variant = "mix"
+  try {
+    const themeRes = await Promise.race([
+      getSetting("home_theme"),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("home_theme timeout")), 1500)
+      ),
+    ])
+    variant = resolveHomeTheme(themeRes)
+  } catch {
+    // variant stays "mix"
+  }
+
+  let albums = []
+  try {
+    const albumsResult = await getEventPhotoAlbums()
+    albums = albumsResult?.events ?? []
+  } catch {}
+
+  const latestEpisode = radioEpisodes.length
+    ? [...radioEpisodes].sort((a, b) => (b.episodeNumber || 0) - (a.episodeNumber || 0))[0]
+    : null
+
   return (
     <>
       {orgJsonLd && (
@@ -38,7 +63,13 @@ export default async function LandingPage() {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(orgJsonLd) }}
         />
       )}
-      <HomeClient nextEvent={nextEvent} radioEpisodes={radioEpisodes} />
+      <HomeVariant
+        variant={variant}
+        nextEvent={nextEvent}
+        latestEpisode={latestEpisode}
+        episodes={radioEpisodes}
+        albums={albums}
+      />
     </>
   )
 }
