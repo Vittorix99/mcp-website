@@ -61,7 +61,7 @@ export function Manifesto() {
       }}
     >
       <div style={{ maxWidth: "1200px", margin: "0 auto" }}>
-        <p
+        <h2
           className="h-d"
           style={{
             margin: "0 0 clamp(16px, 2.5vw, 24px)",
@@ -71,7 +71,7 @@ export function Manifesto() {
           }}
         >
           {MANIFESTO_LINE}
-        </p>
+        </h2>
 
         <p
           style={{

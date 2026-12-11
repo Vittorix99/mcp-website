@@ -18,6 +18,11 @@ const COLUMN_OFFSETS = [
   "clamp(40px, 8vw, 88px)",
 ]
 
+// Matches Reel's own DEFAULT_HEADING: HomeVariant renders <Reveal /> with no
+// props for either variant, so without a default this section's headline
+// was rendering blank in the Doel variant (`line` was undefined).
+const DEFAULT_LINE = "Hear it happen"
+
 function pickRandomImages(urls, count) {
   const shuffled = [...urls]
   for (let i = shuffled.length - 1; i > 0; i -= 1) {
@@ -29,7 +34,7 @@ function pickRandomImages(urls, count) {
   return shuffled.slice(0, count)
 }
 
-export function PhotoColumns({ line }) {
+export function PhotoColumns({ line = DEFAULT_LINE }) {
   const [images, setImages] = useState([])
 
   useEffect(() => {
@@ -61,7 +66,7 @@ export function PhotoColumns({ line }) {
         background: "var(--ink)",
       }}
     >
-      <p
+      <h2
         className="h-d"
         style={{
           margin: "0 0 clamp(24px, 4vw, 48px)",
@@ -71,7 +76,7 @@ export function PhotoColumns({ line }) {
         }}
       >
         {line}
-      </p>
+      </h2>
 
       <div
         style={{
