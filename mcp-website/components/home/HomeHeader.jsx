@@ -214,6 +214,7 @@ export function HomeHeader({ variant = "mix" }) {
     <>
       <header
         ref={headerRef}
+        data-focus-bg={sectionIsOrange ? "orange" : undefined}
         style={{
           position: "fixed",
           top: 0,
