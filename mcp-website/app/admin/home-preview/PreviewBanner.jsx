@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { ActivateVariantDialog } from "@/components/admin/ActivateVariantDialog"
@@ -12,17 +12,35 @@ import { routes } from "@/config/routes"
  * page.jsx and passed in as the initial state; `isActive` is then kept
  * in sync client-side after a successful activation via the shared
  * ActivateVariantDialog.
+ *
+ * Reports its own rendered height to the caller via `onHeightChange` so
+ * the content below it (which contains the real fixed-position home
+ * header) can be shifted down by exactly that amount, regardless of
+ * whether the banner wraps to one or two lines.
  */
-export function PreviewBanner({ variant, isActive, isFallback }) {
+export function PreviewBanner({ variant, isActive, isFallback, onHeightChange }) {
   const [currentIsActive, setCurrentIsActive] = useState(isActive)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const rootRef = useRef(null)
 
   const handleActivated = (activatedVariant) => {
     setCurrentIsActive(activatedVariant === variant)
   }
 
+  useLayoutEffect(() => {
+    const el = rootRef.current
+    if (!el || typeof ResizeObserver === "undefined") return
+    const report = () => onHeightChange?.(el.offsetHeight)
+    report()
+    const observer = new ResizeObserver(report)
+    observer.observe(el)
+    return () => observer.disconnect()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFallback])
+
   return (
     <div
+      ref={rootRef}
       data-preview-banner
       className="fixed inset-x-0 top-0 z-[999] flex flex-col gap-2 border-b border-zinc-700 bg-black px-4 py-3 text-sm text-white sm:flex-row sm:items-center sm:justify-between"
     >

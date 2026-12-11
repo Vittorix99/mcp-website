@@ -4,7 +4,7 @@ import { getEventPhotoAlbums } from "@/lib/event-photo-albums"
 import { getSetting } from "@/services/admin/settings"
 import { resolveHomeTheme } from "@/lib/home/resolveHomeTheme"
 import { HomeVariant } from "@/components/home/HomeVariant"
-import { PreviewBanner } from "./PreviewBanner"
+import { PreviewFrame } from "./PreviewFrame"
 
 export const metadata = {
   robots: { index: false, follow: false },
@@ -53,15 +53,16 @@ export default async function HomePreviewPage({ searchParams }) {
   const isActive = variant === activeVariant
 
   return (
-    <div data-admin-home-preview style={{ paddingTop: 48 }}>
-      <PreviewBanner variant={variant} isActive={isActive} isFallback={isFallback} />
-      <HomeVariant
-        variant={variant}
-        nextEvent={nextEvent}
-        latestEpisode={latestEpisode}
-        episodes={episodes}
-        albums={albums}
-      />
+    <div data-admin-home-preview>
+      <PreviewFrame variant={variant} isActive={isActive} isFallback={isFallback}>
+        <HomeVariant
+          variant={variant}
+          nextEvent={nextEvent}
+          latestEpisode={latestEpisode}
+          episodes={episodes}
+          albums={albums}
+        />
+      </PreviewFrame>
     </div>
   )
 }
