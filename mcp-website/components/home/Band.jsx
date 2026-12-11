@@ -51,7 +51,7 @@ export function Band() {
         style={{
           display: "flex",
           width: "max-content",
-          animationPlayState: paused ? "paused" : "running",
+          ...(paused ? { animationPlayState: "paused" } : {}),
         }}
       >
         <span className="h-d" style={textStyle}>
