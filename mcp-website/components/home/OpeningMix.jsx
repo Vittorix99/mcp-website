@@ -134,6 +134,7 @@ export function OpeningMix({ tagline = DEFAULT_TAGLINE }) {
     <section
       ref={sectionRef}
       id="top"
+      data-focus-bg="orange"
       style={{
         position: "relative",
         display: "flex",

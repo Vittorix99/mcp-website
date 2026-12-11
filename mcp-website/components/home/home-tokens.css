@@ -20,3 +20,10 @@
   outline: 3px solid var(--orange);
   outline-offset: 2px;
 }
+
+/* Sections whose own background is var(--orange) (OpeningMix, Join) must
+   not use the orange focus ring above: it renders at ~1:1 contrast against
+   its own backdrop and is effectively invisible. Swap to ink there. */
+[data-home-root] [data-focus-bg="orange"] :focus-visible {
+  outline-color: var(--ink);
+}

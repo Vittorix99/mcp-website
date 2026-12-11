@@ -98,9 +98,7 @@ function NewsletterForm() {
           {status === "pending" ? "Sending…" : "Subscribe"}
         </button>
       </div>
-      {feedback && (
-        <p style={{ margin: 0, color: "var(--ink)", opacity: 0.8 }}>{feedback}</p>
-      )}
+      <p aria-live="polite" style={{ margin: 0, color: "var(--ink)", opacity: 0.8 }}>{feedback}</p>
     </form>
   )
 }
@@ -108,6 +106,7 @@ function NewsletterForm() {
 export function Join() {
   return (
     <section
+      data-focus-bg="orange"
       style={{
         padding: "clamp(64px, 10vw, 120px) var(--pad)",
         background: "var(--orange)",
