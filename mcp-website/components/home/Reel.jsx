@@ -30,6 +30,7 @@ export function Reel({ heading = DEFAULT_HEADING }) {
   const centerVideoRef = useRef(null)
   const [isMobile, setIsMobile] = useState(false)
   const [soundOn, setSoundOn] = useState(false)
+  const [centerVideoError, setCenterVideoError] = useState(false)
 
   // Below 520px only the center video mounts; watch the breakpoint live.
   useEffect(() => {
@@ -57,6 +58,25 @@ export function Reel({ heading = DEFAULT_HEADING }) {
   useEffect(() => {
     if (paused) setSoundOn(false)
   }, [paused])
+
+  // Detect a failed center-video load so the sound toggle can hide (spec
+  // §18: "video fails to load → poster stays, sound toggle hidden"). The
+  // native <video> element can start fetching its `src` (autoPlay) and
+  // fail before React finishes hydrating and attaching listeners, so an
+  // `onError` JSX prop alone misses errors that occurred pre-hydration;
+  // checking `.error` directly on mount covers that race, and the
+  // listener covers any failure that happens afterward.
+  useEffect(() => {
+    const el = centerVideoRef.current
+    if (!el || paused) return
+    if (el.error) {
+      setCenterVideoError(true)
+      return
+    }
+    const handleError = () => setCenterVideoError(true)
+    el.addEventListener("error", handleError)
+    return () => el.removeEventListener("error", handleError)
+  }, [paused, isMobile])
 
   // Auto-mute every time the section drops below 30% visible.
   useEffect(() => {
@@ -116,7 +136,7 @@ export function Reel({ heading = DEFAULT_HEADING }) {
         >
           {heading}
         </h2>
-        {!paused && (
+        {!paused && !centerVideoError && (
           <button
             type="button"
             aria-pressed={soundOn}
