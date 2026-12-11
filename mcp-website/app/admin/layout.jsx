@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, usePathname } from "next/navigation"
 import { motion, AnimatePresence } from "framer-motion"
 import { Suspense } from "react"
 import "@/app/style/admin.css"
@@ -21,6 +21,7 @@ export default function AdminLayout({ children }) {
   const { user, isAdmin, loading } = useUser()
   const isMobile = useIsMobile()
   const router = useRouter()
+  const pathname = usePathname()
   const [toast, setToast] = useState(null)
 
   const fadeIn = {
@@ -48,6 +49,14 @@ export default function AdminLayout({ children }) {
   }
 
   if (!user || !isAdmin) return null
+
+  if (pathname?.startsWith("/admin/home-preview")) {
+    return (
+      <ErrorProvider>
+        <Suspense fallback={<AdminLoading />}>{children}</Suspense>
+      </ErrorProvider>
+    )
+  }
 
   return (
     <ErrorProvider>

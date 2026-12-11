@@ -13,17 +13,10 @@ import {
   CardDescription,
   CardContent,
 } from "@/components/ui/card"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog"
 import { toast } from "sonner"
 import { motion } from "framer-motion"
 import { AdminLoading, AdminPageHeader } from "@/components/admin/AdminPageChrome"
+import { ActivateVariantDialog } from "@/components/admin/ActivateVariantDialog"
 import { resolveHomeTheme } from "@/lib/home/resolveHomeTheme"
 import { excludeHomeTheme } from "@/lib/home/excludeHomeTheme"
 
@@ -57,7 +50,6 @@ export default function SettingsPage() {
 
   const [homeThemeRaw, setHomeThemeRaw] = useState(null)
   const [homeThemeLoading, setHomeThemeLoading] = useState(true)
-  const [activatingVariant, setActivatingVariant] = useState(null)
   const [confirmVariant, setConfirmVariant] = useState(null)
 
   useEffect(() => {
@@ -99,17 +91,8 @@ export default function SettingsPage() {
     window.open(`/admin/home-preview?variant=${variant}`, "_blank")
   }
 
-  const handleActivateVariant = async (variant) => {
-    setActivatingVariant(variant)
-    const result = await setSetting("home_theme", variant)
-    if (result.error) {
-      toast.error(`Errore attivazione home "${variant}": ${result.error}`)
-    } else {
-      toast.success(`Home "${variant}" attivata con successo ✅`)
-      setHomeThemeRaw({ data: { value: variant } })
-    }
-    setActivatingVariant(null)
-    setConfirmVariant(null)
+  const handleVariantActivated = (variant) => {
+    setHomeThemeRaw({ data: { value: variant } })
   }
 
   const handleValueChange = (key, newValue) => {
@@ -157,16 +140,8 @@ export default function SettingsPage() {
             >
               Preview Mix
             </Button>
-            <Button
-              size="sm"
-              onClick={() => setConfirmVariant("mix")}
-              disabled={activatingVariant === "mix"}
-            >
-              {activatingVariant === "mix" ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                "Activate"
-              )}
+            <Button size="sm" onClick={() => setConfirmVariant("mix")}>
+              Activate
             </Button>
           </div>
 
@@ -179,46 +154,19 @@ export default function SettingsPage() {
             >
               Preview Doel
             </Button>
-            <Button
-              size="sm"
-              onClick={() => setConfirmVariant("doel")}
-              disabled={activatingVariant === "doel"}
-            >
-              {activatingVariant === "doel" ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                "Activate"
-              )}
+            <Button size="sm" onClick={() => setConfirmVariant("doel")}>
+              Activate
             </Button>
           </div>
         </CardContent>
       </Card>
 
-      <Dialog open={confirmVariant !== null} onOpenChange={(open) => !open && setConfirmVariant(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Conferma attivazione</DialogTitle>
-            <DialogDescription>
-              {`Activate ${confirmVariant} on the public home? It will be visible within about 2 minutes.`}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setConfirmVariant(null)}>
-              Annulla
-            </Button>
-            <Button
-              onClick={() => handleActivateVariant(confirmVariant)}
-              disabled={activatingVariant === confirmVariant}
-            >
-              {activatingVariant === confirmVariant ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                "Confirm"
-              )}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ActivateVariantDialog
+        open={confirmVariant !== null}
+        variant={confirmVariant}
+        onOpenChange={(open) => !open && setConfirmVariant(null)}
+        onActivated={handleVariantActivated}
+      />
 
       <div className="space-y-4">
         {Object.entries(settings).map(([key, value]) => (

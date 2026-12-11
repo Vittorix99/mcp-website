@@ -1,0 +1,60 @@
+"use client"
+
+import { useState } from "react"
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
+import { ActivateVariantDialog } from "@/components/admin/ActivateVariantDialog"
+import { routes } from "@/config/routes"
+
+/**
+ * Fixed, non-dismissable banner shown on the admin home preview route.
+ * `variant` / `isActive` / `isFallback` are computed server-side in
+ * page.jsx and passed in as the initial state; `isActive` is then kept
+ * in sync client-side after a successful activation via the shared
+ * ActivateVariantDialog.
+ */
+export function PreviewBanner({ variant, isActive, isFallback }) {
+  const [currentIsActive, setCurrentIsActive] = useState(isActive)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+
+  const handleActivated = (activatedVariant) => {
+    setCurrentIsActive(activatedVariant === variant)
+  }
+
+  return (
+    <div
+      data-preview-banner
+      className="fixed inset-x-0 top-0 z-[999] flex flex-col gap-2 border-b border-zinc-700 bg-black px-4 py-3 text-sm text-white sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono">
+          {`PREVIEW — ${variant} — ${currentIsActive ? "active" : "not active"}`}
+        </span>
+        {isFallback && (
+          <span className="text-amber-400">
+            Unknown or missing variant — showing default (Mix).
+          </span>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2">
+        <Button size="sm" onClick={() => setConfirmOpen(true)}>
+          Activate this variant
+        </Button>
+        <Link
+          href={routes.admin.settings}
+          className="text-zinc-300 underline hover:text-white"
+        >
+          Close
+        </Link>
+      </div>
+
+      <ActivateVariantDialog
+        open={confirmOpen}
+        variant={variant}
+        onOpenChange={setConfirmOpen}
+        onActivated={handleActivated}
+      />
+    </div>
+  )
+}
