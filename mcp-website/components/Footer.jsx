@@ -3,6 +3,7 @@
 import { useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { sendNewsLetterRequest } from "@/services/newsLetter"
 import { legalInfo, socialLinks, iubendaLinks } from "@/config/legal-info"
 import { WaveDivider } from "@/components/WavePattern"
@@ -31,9 +32,12 @@ const textStyle = {
 }
 
 export function Footer() {
+  const pathname = usePathname()
   const [email, setEmail] = useState("")
   const [done, setDone] = useState(false)
   const [loading, setLoading] = useState(false)
+
+  if (pathname === "/" || pathname?.startsWith("/admin/home-preview")) return null
 
   const handleNewsletter = async (e) => {
     e.preventDefault()

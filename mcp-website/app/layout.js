@@ -1,6 +1,7 @@
 
 import { charter, helveticaNeue, atlantico } from "./fonts";
 import { TopBar } from "@/components/TopBar";
+import { WavePatternOverlay } from "@/components/WavePatternOverlay";
 import "./globals.css";
 import { Toaster } from "react-hot-toast";
 import { UserProvider } from "@/contexts/userContext";
@@ -66,7 +67,7 @@ export default function RootLayout({ children }) {
         <MetaPixel />
 
         {/* pattern sottile opzionale */}
-        <div className="wave-pattern fixed inset-0 opacity-10 pointer-events-none" />
+        <WavePatternOverlay />
 
         {/* Background animato full-viewport (disattivato temporaneamente) */}
         {false && <AnimatedBackground />}

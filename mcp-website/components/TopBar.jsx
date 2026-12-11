@@ -6,6 +6,8 @@ import { Navigation } from "@/components/Navigation"
 export const TopBar = () => {
   const pathname = usePathname()
   if (
+    pathname === "/" ||
+    pathname?.startsWith("/admin/home-preview") ||
     pathname?.startsWith("/admin") ||
     pathname?.startsWith("/login") ||
     pathname?.startsWith("/dashboard") ||
