@@ -28,6 +28,8 @@ export function Reel({ heading = DEFAULT_HEADING }) {
   const { paused } = usePauseMotion()
   const sectionRef = useRef(null)
   const centerVideoRef = useRef(null)
+  const leftVideoRef = useRef(null)
+  const rightVideoRef = useRef(null)
   const [isMobile, setIsMobile] = useState(false)
   const [soundOn, setSoundOn] = useState(false)
   const [centerVideoError, setCenterVideoError] = useState(false)
@@ -78,7 +80,13 @@ export function Reel({ heading = DEFAULT_HEADING }) {
     return () => el.removeEventListener("error", handleError)
   }, [paused, isMobile])
 
-  // Auto-mute every time the section drops below 30% visible.
+  // Auto-mute every time the section drops below 30% visible, and (spec
+  // §14: "Video autoplay | IntersectionObserver: play while visible, pause
+  // off-screen") pause every currently-rendered video once the section is
+  // fully out of view, resuming when it's back in view. Both behaviors share
+  // one observer on the same sectionEl; the threshold array makes the
+  // callback fire at both the 0 (any-visibility) and 0.3 (auto-mute)
+  // crossings instead of needing a second observer.
   useEffect(() => {
     if (paused) return
     const sectionEl = sectionRef.current
@@ -90,8 +98,17 @@ export function Reel({ heading = DEFAULT_HEADING }) {
         if (entry.intersectionRatio < AUTO_MUTE_THRESHOLD) {
           setSoundOn(false)
         }
+
+        const videos = [leftVideoRef.current, centerVideoRef.current, rightVideoRef.current].filter(
+          Boolean
+        )
+        if (entry.isIntersecting) {
+          videos.forEach((video) => video.play().catch(() => {}))
+        } else {
+          videos.forEach((video) => video.pause())
+        }
       },
-      { threshold: AUTO_MUTE_THRESHOLD }
+      { threshold: [0, AUTO_MUTE_THRESHOLD] }
     )
     observer.observe(sectionEl)
     return () => observer.disconnect()
@@ -185,7 +202,7 @@ export function Reel({ heading = DEFAULT_HEADING }) {
           ) : (
             <video
               key={slot.key}
-              ref={slot.isCenter ? centerVideoRef : undefined}
+              ref={slot.isCenter ? centerVideoRef : slot.key === "left" ? leftVideoRef : rightVideoRef}
               src={VIDEO_SRC}
               poster={POSTER_SRC}
               loop
