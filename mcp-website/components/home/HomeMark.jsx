@@ -5,8 +5,9 @@ import { usePauseMotion } from "@/hooks/usePauseMotion"
 const MASK_URL = "url(/bimi-logo.svg)"
 const MASK_ASPECT_RATIO = "1835 / 824"
 
-export function HomeMark({ variant = "mix", shrunk = false }) {
+export function HomeMark({ variant = "mix", shrunk = false, asHeading = true }) {
   const { paused } = usePauseMotion()
+  const Tag = asHeading ? "h1" : "div"
 
   const wrapperStyle = {
     display: "block",
@@ -31,7 +32,7 @@ export function HomeMark({ variant = "mix", shrunk = false }) {
   }
 
   return (
-    <h1 style={{ margin: 0 }}>
+    <Tag style={{ margin: 0 }}>
       <a href="#top" aria-label="Music Connecting People" style={wrapperStyle}>
         <span style={maskStyle}>
           {variant === "doel" ? (
@@ -57,6 +58,6 @@ export function HomeMark({ variant = "mix", shrunk = false }) {
           ) : null}
         </span>
       </a>
-    </h1>
+    </Tag>
   )
 }

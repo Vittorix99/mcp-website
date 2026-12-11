@@ -59,11 +59,18 @@ function resolveOrangeRgb(root) {
  * whole home page (spec 13.2): a plain scrollY threshold drives `shrunk`
  * (passed to HomeMark) and the header's eventual solid background, while an
  * IntersectionObserver drives which section is "under" the header for the
- * Tickets button's colour-follow — never a getComputedStyle sweep over every
- * section on every scroll event. Each section's background is classified via
+ * header's own text colour-follow (nav links, account entry and the Tickets
+ * button all share the same `sectionIsOrange` signal and invert to ink
+ * together — never a getComputedStyle sweep over every section on every
+ * scroll event). Each section's background is classified via
  * getComputedStyle at most once per element (cached in a Map), the first time
  * the observer reports it; the observer crossings themselves are what react
  * to scroll afterwards.
+ *
+ * This header renders its own small `HomeMark` with `asHeading={false}`
+ * (a non-heading wrapper around the same visual mark/link) so it never
+ * introduces a second `<h1>` alongside whichever Opening section's own
+ * `HomeMark` (the page's single real `<h1>`, spec 13.3/15.4) is mounted.
  *
  * `variant` is accepted (default "mix") so a future HomeVariant integration
  * can pass the active theme through to this header's own HomeMark instance,
@@ -75,7 +82,7 @@ export function HomeHeader({ variant = "mix" }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [shrunk, setShrunk] = useState(false)
   const [solid, setSolid] = useState(false)
-  const [ticketsInverted, setTicketsInverted] = useState(false)
+  const [sectionIsOrange, setSectionIsOrange] = useState(false)
 
   const headerRef = useRef(null)
   const colorCacheRef = useRef(new Map())
@@ -118,14 +125,14 @@ export function HomeHeader({ variant = "mix" }) {
       // No IntersectionObserver support: fail gracefully (spec 18), default
       // to not-solid / not-inverted rather than attempting a sweep fallback.
       setSolid(false)
-      setTicketsInverted(false)
+      setSectionIsOrange(false)
       return
     }
 
     const sections = findCandidateSections(headerRef.current)
     if (sections.length === 0) {
       setSolid(false)
-      setTicketsInverted(false)
+      setSectionIsOrange(false)
       return
     }
 
@@ -156,13 +163,15 @@ export function HomeHeader({ variant = "mix" }) {
 
     // A thin band just below the header: whichever section crosses it is
     // "current". Classification is a cached lookup, not a fresh read, except
-    // the first time a given element is ever reported.
+    // the first time a given element is ever reported. This single signal
+    // drives the header's whole text colour-follow (nav links, account
+    // entry, Tickets button) — not just the Tickets button.
     const bandBottom = Math.max(window.innerHeight - HEADER_HEIGHT - 1, 0)
     const colorObserver = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (!entry.isIntersecting) return
-          setTicketsInverted(classify(entry.target))
+          setSectionIsOrange(classify(entry.target))
         })
       },
       { rootMargin: `-${HEADER_HEIGHT}px 0px -${bandBottom}px 0px`, threshold: 0 }
@@ -192,7 +201,14 @@ export function HomeHeader({ variant = "mix" }) {
     setMenuOpen(false)
   }, [])
 
-  const ticketColor = ticketsInverted ? "var(--ink)" : "var(--paper)"
+  // Shared colour-follow signal for every piece of header text/iconography
+  // (nav links, account entry, Tickets button, burger bars) — not a
+  // Tickets-only concern: the header floats transparently over whatever
+  // section is beneath it (including orange sections, e.g. OpeningMix,
+  // Band, Join) until `solid` flips, so anything rendered in `var(--paper)`
+  // by default must invert to an allowed pairing (spec 8.2: "orange | ink")
+  // whenever that section is orange.
+  const headerTextColor = sectionIsOrange ? "var(--ink)" : "var(--paper)"
 
   return (
     <>
@@ -254,7 +270,7 @@ export function HomeHeader({ variant = "mix" }) {
             zIndex: -1,
           }}
         >
-          <HomeMark variant={variant} shrunk={shrunk} />
+          <HomeMark variant={variant} shrunk={shrunk} asHeading={false} />
         </div>
 
         {/* Desktop left: primary nav */}
@@ -274,7 +290,7 @@ export function HomeHeader({ variant = "mix" }) {
                 fontWeight: 400,
                 letterSpacing: "0.22em",
                 textTransform: "uppercase",
-                color: "var(--paper)",
+                color: headerTextColor,
                 textDecoration: "none",
               }}
             >
@@ -299,7 +315,7 @@ export function HomeHeader({ variant = "mix" }) {
                   fontSize: "10px",
                   letterSpacing: "0.2em",
                   textTransform: "uppercase",
-                  color: "var(--paper)",
+                  color: headerTextColor,
                   textDecoration: "none",
                 }}
               >
@@ -319,7 +335,7 @@ export function HomeHeader({ variant = "mix" }) {
                   fontSize: "9px",
                   letterSpacing: "0.18em",
                   textTransform: "uppercase",
-                  color: "var(--paper)",
+                  color: headerTextColor,
                 }}
               >
                 Staff
@@ -337,7 +353,7 @@ export function HomeHeader({ variant = "mix" }) {
                 fontSize: "10px",
                 letterSpacing: "0.2em",
                 textTransform: "uppercase",
-                color: "var(--paper)",
+                color: headerTextColor,
                 textDecoration: "none",
               }}
             >
@@ -355,7 +371,7 @@ export function HomeHeader({ variant = "mix" }) {
                 fontSize: "10px",
                 letterSpacing: "0.2em",
                 textTransform: "uppercase",
-                color: "var(--paper)",
+                color: headerTextColor,
                 textDecoration: "none",
               }}
             >
@@ -367,13 +383,13 @@ export function HomeHeader({ variant = "mix" }) {
             href={routes.events.allevents}
             style={{
               padding: "10px 24px",
-              border: `1px solid ${ticketColor}`,
+              border: `1px solid ${headerTextColor}`,
               borderRadius: "2px",
               fontWeight: 700,
               fontSize: "10px",
               letterSpacing: "0.22em",
               textTransform: "uppercase",
-              color: ticketColor,
+              color: headerTextColor,
               textDecoration: "none",
               transition: "color 0.2s ease, border-color 0.2s ease",
             }}
@@ -407,7 +423,7 @@ export function HomeHeader({ variant = "mix" }) {
                 display: "block",
                 width: "20px",
                 height: "2px",
-                background: "var(--paper)",
+                background: headerTextColor,
                 transition: "all 0.25s",
                 transform:
                   menuOpen && i === 0
