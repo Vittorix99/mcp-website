@@ -5,7 +5,9 @@ import { routes } from "@/config/routes"
 import { useShowcaseImages } from "./useShowcaseImages"
 
 export function Gallery() {
-  const images = useShowcaseImages(4, 6)
+  const { status, images } = useShowcaseImages(4, 6)
+
+  if (status === "empty") return null
 
   return (
     <section className="gallery c-paper" id="photos">
@@ -20,8 +22,10 @@ export function Gallery() {
         </Link>
       </div>
       <div className="strip">
-        {[0, 1, 2, 3].map((i) => (
-          <figure key={i}>{images[i] && <img src={images[i]} alt="An MCP party" loading="lazy" />}</figure>
+        {images.map((src, i) => (
+          <figure key={i}>
+            <img src={src} alt="An MCP party" loading="lazy" />
+          </figure>
         ))}
       </div>
     </section>

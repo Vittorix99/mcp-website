@@ -36,21 +36,32 @@ function loadShowcase() {
   return pending
 }
 
-// Returns `count` showcase photos starting at `offset` of the shared shuffle
-// (wrapping when the folder is small), so sections rarely repeat each other.
+// Returns { status, images }: status is "loading" until the shared listing
+// settles, then "ready" (images has `count` photos starting at `offset` of the
+// shared shuffle, wrapping when the folder is small, so sections rarely repeat
+// each other) or "empty" (no photos, or the listing failed).
+const LOADING = { status: "loading", images: [] }
+
 export function useShowcaseImages(count, offset = 0) {
-  const [images, setImages] = useState([])
+  const [state, setState] = useState(LOADING)
 
   useEffect(() => {
     let alive = true
     loadShowcase().then((urls) => {
-      if (!alive || urls.length === 0) return
-      setImages(Array.from({ length: Math.min(count, urls.length) }, (_, i) => urls[(offset + i) % urls.length]))
+      if (!alive) return
+      setState(
+        urls.length === 0
+          ? { status: "empty", images: [] }
+          : {
+              status: "ready",
+              images: Array.from({ length: Math.min(count, urls.length) }, (_, i) => urls[(offset + i) % urls.length]),
+            }
+      )
     })
     return () => {
       alive = false
     }
   }, [count, offset])
 
-  return images
+  return state
 }

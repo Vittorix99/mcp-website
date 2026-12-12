@@ -64,6 +64,8 @@ export function HomeHeader({ variant = "mix" }) {
   // Scroll: logo size/position and the Doel video fade.
   useEffect(() => {
     let ticking = false
+    // Pin the mark now that JS is running (see .mark in home-tokens.css).
+    markRef.current?.setAttribute("data-js", "")
     const update = () => {
       ticking = false
       const mark = markRef.current

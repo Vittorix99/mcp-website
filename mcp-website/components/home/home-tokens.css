@@ -91,6 +91,12 @@
 [data-home-root] .home-header button.link {
   background: none; border: 0; padding: 0; color: inherit; cursor: pointer; font: inherit;
 }
+/* 44px touch targets (spec §15) without moving the text */
+[data-home-root] .home-header nav a:not(.btn),
+[data-home-root] .home-header button.link:not(.burger) {
+  display: inline-flex; align-items: center; min-height: 44px;
+}
+[data-home-root] .home-header .burger { min-height: 44px; align-items: center; }
 [data-home-root] .home-header.on-orange .btn.fill { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 [data-home-root] .home-header .burger { display: none; }
 
@@ -104,7 +110,10 @@
   overflow: hidden;
 }
 [data-home-root] .mark {
-  position: fixed;
+  /* Absolute by default so that without JS the giant logo scrolls away with
+     the opening instead of covering the page; HomeHeader sets data-js after
+     hydration, which pins it (same spot at scrollY = 0, so no jump). */
+  position: absolute;
   z-index: 301;
   left: 50%;
   top: 0;
@@ -113,6 +122,8 @@
   color: var(--header-fg, var(--ink));
   transition: color 0.25s;
 }
+[data-home-root] .mark[data-js] { position: fixed; }
+[data-home-root] .mark:focus-visible { outline-color: var(--header-fg, var(--ink)); }
 [data-home-root] .mark video,
 [data-home-root] .mark img {
   width: 100%;
@@ -348,7 +359,8 @@
 /* footer */
 [data-home-root] .home-footer { background: var(--ink); color: var(--paper); padding: 56px var(--pad) 40px; }
 [data-home-root] .home-footer .logo { width: 100%; }
-[data-home-root] .home-footer .links { display: flex; gap: 24px; flex-wrap: wrap; font-weight: 700; border-top: 1px solid; margin-top: 40px; padding-top: 20px; }
+[data-home-root] .home-footer .links { display: flex; gap: 0 24px; flex-wrap: wrap; font-weight: 700; border-top: 1px solid; margin-top: 40px; padding-top: 9px; margin-bottom: -11px; }
+[data-home-root] .home-footer .links a { display: inline-flex; align-items: center; min-height: 44px; }
 [data-home-root] .home-footer .links a:hover { text-decoration: underline; text-underline-offset: 5px; }
 [data-home-root] .home-footer .legal { display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; margin-top: 28px; font-size: 13px; }
 [data-home-root] .home-footer .legal p { opacity: 0.8; }
@@ -371,7 +383,10 @@
 [data-home-root]:has(.menu) .home-header { color: var(--paper) !important; background: transparent !important; }
 [data-home-root]:has(.menu) .home-header .btn.fill { background: var(--orange); border-color: var(--orange); color: var(--ink); }
 [data-home-root] .menu a.big { font-size: clamp(44px, 13vw, 72px); }
-[data-home-root] .menu .row { display: flex; gap: 18px; flex-wrap: wrap; align-items: center; margin-top: 28px; font-weight: 700; }
+[data-home-root] .menu .row { display: flex; gap: 0 18px; flex-wrap: wrap; align-items: center; margin-top: 28px; font-weight: 700; }
+[data-home-root] .menu .row a:not(.btn),
+[data-home-root] .menu .row button.link { display: inline-flex; align-items: center; min-height: 44px; }
+[data-home-root] .menu .row button.link { min-width: 44px; }
 [data-home-root] .menu .row button.link { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 
 /* focus */
@@ -380,6 +395,7 @@
 [data-home-root] [data-focus-bg="orange"] :focus-visible { outline-color: var(--ink); }
 
 @media (max-width: 860px) {
+  [data-home-root] .home-header button.link { min-width: 44px; }
   [data-home-root] .reel { grid-template-columns: 1fr; }
   [data-home-root] .reel .side { display: none; }
   [data-home-root] .reel .over { bottom: 104px; }

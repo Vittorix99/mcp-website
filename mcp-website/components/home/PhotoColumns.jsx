@@ -5,13 +5,20 @@ import { useShowcaseImages } from "./useShowcaseImages"
 const DEFAULT_LINE = "Day and night, indoors and outside."
 
 function Photo({ src }) {
-  return <figure>{src && <img src={src} alt="An MCP party" loading="lazy" />}</figure>
+  return (
+    <figure>
+      <img src={src} alt="An MCP party" loading="lazy" />
+    </figure>
+  )
 }
 
 // DOM order matches the mockup (two photos, the line, two photos): the
 // grid placement in home-tokens.css relies on it.
 export function PhotoColumns({ line = DEFAULT_LINE }) {
-  const images = useShowcaseImages(4, 0)
+  const { status, images } = useShowcaseImages(4, 0)
+
+  // Photos only: hidden until they are known, and for good if there are none.
+  if (status !== "ready") return null
 
   return (
     <div className="cols">

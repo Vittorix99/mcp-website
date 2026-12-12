@@ -4,12 +4,17 @@ import Link from "next/link"
 import { routes } from "@/config/routes"
 import { useShowcaseImages } from "./useShowcaseImages"
 
+// No photo (loading or empty showcase) → no chip, so no empty dark boxes.
 function Chip({ src }) {
-  return <span className="chip">{src && <img src={src} alt="" />}</span>
+  return src ? (
+    <span className="chip">
+      <img src={src} alt="" />
+    </span>
+  ) : null
 }
 
 export function Manifesto() {
-  const [first, second] = useShowcaseImages(2, 4)
+  const { images: [first, second] } = useShowcaseImages(2, 4)
 
   return (
     <section className="manifesto c-ink">
