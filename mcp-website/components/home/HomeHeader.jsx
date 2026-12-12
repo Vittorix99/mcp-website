@@ -6,10 +6,8 @@ import { useUser } from "@/contexts/userContext"
 import { logout } from "@/config/firebase"
 import { routes } from "@/config/routes"
 import LoginModal from "@/components/auth/LoginModal"
+import { usePauseMotion } from "@/hooks/usePauseMotion"
 import { HomeMark } from "./HomeMark"
-
-const HEADER_HEIGHT = 68
-const SHRUNK_RATIO = 0.75
 
 const NAV_LINKS = [
   { label: "Events", href: routes.events.allevents },
@@ -19,176 +17,142 @@ const NAV_LINKS = [
   { label: "Contact", href: routes.contact },
 ]
 
-// Finds the home content's section-level elements at runtime, without
-// assuming any shared tag name (the already-built sections mix <section>,
-// <div> and <footer>). Walks up from the header's own mount point to the
-// nearest [data-home-root] ancestor, then reads that root's <main>'s direct
-// children. Returns [] (never throws) when rendered outside that structure,
-// e.g. in isolation before HomeVariant exists.
-function findCandidateSections(headerEl) {
-  if (typeof document === "undefined") return []
-  const root =
-    (headerEl && headerEl.closest("[data-home-root]")) ||
-    document.querySelector("[data-home-root]")
-  if (!root) return []
-  const main = root.querySelector("main") || root
-  return Array.from(main.children).filter((el) => el !== headerEl)
-}
+// Logo geometry from the mockup: giant on the first screen, 96px in the
+// header once the visitor has scrolled 75% of a viewport.
+const LOGO_ASPECT = 2.227
+const SMALL_WIDTH = 96
+const PROBE_Y = 40
 
-// Resolves the real, computed value of the --orange token by letting the
-// browser compute it on a throwaway element inside the home root (so it is
-// comparable against a section's own computed backgroundColor, which is
-// also browser-normalized, e.g. "rgb(255, 90, 20)"). Called at most once.
-function resolveOrangeRgb(root) {
-  if (typeof document === "undefined" || !root) return null
-  const probe = document.createElement("div")
-  probe.style.position = "absolute"
-  probe.style.width = "0"
-  probe.style.height = "0"
-  probe.style.visibility = "hidden"
-  probe.style.pointerEvents = "none"
-  probe.style.backgroundColor = "var(--orange)"
-  root.appendChild(probe)
-  const rgb = window.getComputedStyle(probe).backgroundColor
-  root.removeChild(probe)
-  return rgb
+function sectionsOf(root) {
+  if (!root) return []
+  const main = root.querySelector("main")
+  return main ? Array.from(main.children) : []
 }
 
 /**
- * Fixed public-home header. Owns the single scroll-coupled listener for the
- * whole home page (spec 13.2): a plain scrollY threshold drives `shrunk`
- * (passed to HomeMark) and the header's eventual solid background, while an
- * IntersectionObserver drives which section is "under" the header for the
- * header's own text colour-follow (nav links, account entry and the Tickets
- * button all share the same `sectionIsOrange` signal and invert to ink
- * together — never a getComputedStyle sweep over every section on every
- * scroll event). Each section's background is classified via
- * getComputedStyle at most once per element (cached in a Map), the first time
- * the observer reports it; the observer crossings themselves are what react
- * to scroll afterwards.
- *
- * This header renders its own small `HomeMark` with `asHeading={false}`
- * (a non-heading wrapper around the same visual mark/link) so it never
- * introduces a second `<h1>` alongside whichever Opening section's own
- * `HomeMark` (the page's single real `<h1>`, spec 13.3/15.4) is mounted.
- *
- * `variant` is accepted (default "mix") so a future HomeVariant integration
- * can pass the active theme through to this header's own HomeMark instance,
- * matching HomeMark's own "mix" | "doel" contract.
+ * Fixed home header plus the single logo mark. One rAF-throttled scroll
+ * handler moves the mark; an IntersectionObserver on a 1px line under the
+ * header tells which section is beneath, and that section's colours (read
+ * once per element and cached) drive the header and mark colours.
  */
 export function HomeHeader({ variant = "mix" }) {
   const { user, isAdmin } = useUser()
+  const { paused } = usePauseMotion()
   const [loginOpen, setLoginOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [shrunk, setShrunk] = useState(false)
-  const [solid, setSolid] = useState(false)
-  const [sectionIsOrange, setSectionIsOrange] = useState(false)
 
   const headerRef = useRef(null)
+  const markRef = useRef(null)
+  const videoRef = useRef(null)
+  const progressRef = useRef(0)
+  const currentRef = useRef(null)
   const colorCacheRef = useRef(new Map())
-  const orangeRgbRef = useRef(null)
 
-  // (a) `shrunk`: a single global scalar read (window.scrollY vs. a fraction
-  // of the viewport height), rAF-throttled. This is a plain numeric compare,
-  // not a per-element style read, so it is not the forbidden "sweep".
-  useEffect(() => {
-    if (typeof window === "undefined") return
-
-    let ticking = false
-
-    const read = () => {
-      ticking = false
-      const threshold = window.innerHeight * SHRUNK_RATIO
-      setShrunk(window.scrollY > threshold)
-    }
-
-    const onScrollOrResize = () => {
-      if (ticking) return
-      ticking = true
-      window.requestAnimationFrame(read)
-    }
-
-    read()
-    window.addEventListener("scroll", onScrollOrResize, { passive: true })
-    window.addEventListener("resize", onScrollOrResize)
-    return () => {
-      window.removeEventListener("scroll", onScrollOrResize)
-      window.removeEventListener("resize", onScrollOrResize)
-    }
+  const applyColors = useCallback(() => {
+    const header = headerRef.current
+    const mark = markRef.current
+    const current = currentRef.current
+    if (!header || !mark || !current) return
+    const solid = progressRef.current >= 1
+    header.style.setProperty("--header-fg", current.fg)
+    header.style.setProperty("--header-bg", solid ? current.bg : "transparent")
+    header.classList.toggle("on-orange", current.orange)
+    header.dataset.focusBg = current.orange ? "orange" : ""
+    mark.style.setProperty("--header-fg", current.fg)
   }, [])
 
-  // (b) solid background once the opening has scrolled past, and (c) the
-  // Tickets button's colour-follow: both driven by IntersectionObserver, with
-  // getComputedStyle reads cached per element.
+  // Scroll: logo size/position and the Doel video fade.
   useEffect(() => {
-    if (typeof window === "undefined" || typeof IntersectionObserver === "undefined") {
-      // No IntersectionObserver support: fail gracefully (spec 18), default
-      // to not-solid / not-inverted rather than attempting a sweep fallback.
-      setSolid(false)
-      setSectionIsOrange(false)
-      return
+    let ticking = false
+    const update = () => {
+      ticking = false
+      const mark = markRef.current
+      if (!mark) return
+      const W = window.innerWidth
+      const H = window.innerHeight
+      const big = Math.min(W * 0.9, H * 0.62 * LOGO_ASPECT)
+      const p = Math.min(1, window.scrollY / (H * 0.75))
+      const e = 1 - Math.pow(1 - p, 3)
+      const startTop = (H - big / LOGO_ASPECT) / 2 - 10
+      mark.style.width = `${big + (SMALL_WIDTH - big) * e}px`
+      mark.style.top = `${startTop + (12 - startTop) * e}px`
+      const video = videoRef.current
+      if (video) {
+        const opacity = Math.max(0, 0.88 - p * 1.4)
+        video.style.opacity = String(opacity)
+        if (opacity === 0) video.pause()
+        else if (video.paused && document.visibilityState === "visible") video.play().catch(() => {})
+      }
+      const wasSolid = progressRef.current >= 1
+      progressRef.current = p
+      if (wasSolid !== p >= 1) applyColors()
     }
+    const onScroll = () => {
+      if (ticking) return
+      ticking = true
+      window.requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener("scroll", onScroll, { passive: true })
+    window.addEventListener("resize", onScroll)
+    return () => {
+      window.removeEventListener("scroll", onScroll)
+      window.removeEventListener("resize", onScroll)
+    }
+  }, [applyColors, paused])
 
-    const sections = findCandidateSections(headerRef.current)
-    if (sections.length === 0) {
-      setSolid(false)
-      setSectionIsOrange(false)
-      return
-    }
-
-    const root =
-      (headerRef.current && headerRef.current.closest("[data-home-root]")) ||
-      document.querySelector("[data-home-root]")
-    if (orangeRgbRef.current === null) {
-      orangeRgbRef.current = resolveOrangeRgb(root) || ""
-    }
+  // Section under the header.
+  useEffect(() => {
+    const root = headerRef.current?.closest("[data-home-root]")
+    const sections = sectionsOf(root)
+    if (!sections.length || typeof IntersectionObserver === "undefined") return
 
     const classify = (el) => {
       const cache = colorCacheRef.current
-      if (cache.has(el)) return cache.get(el)
-      const bg = window.getComputedStyle(el).backgroundColor
-      const isOrange = Boolean(orangeRgbRef.current) && bg === orangeRgbRef.current
-      cache.set(el, isOrange)
-      return isOrange
+      if (!cache.has(el)) {
+        const cs = window.getComputedStyle(el)
+        cache.set(el, { fg: cs.color, bg: cs.backgroundColor, orange: el.classList.contains("c-orange") })
+      }
+      return cache.get(el)
     }
 
-    // Watches only the very first section (always the opening, in DOM
-    // order). When it stops intersecting a line just below the header, the
-    // opening has been scrolled past. No style reads at all.
-    const openingObserver = new IntersectionObserver(
-      ([entry]) => setSolid(!entry.isIntersecting),
-      { rootMargin: `-${HEADER_HEIGHT}px 0px 0px 0px`, threshold: 0 }
-    )
-    openingObserver.observe(sections[0])
+    let observer = null
+    const observe = () => {
+      if (observer) observer.disconnect()
+      const bottom = Math.max(window.innerHeight - PROBE_Y - 1, 0)
+      observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return
+            currentRef.current = classify(entry.target)
+            applyColors()
+          })
+        },
+        { rootMargin: `-${PROBE_Y}px 0px -${bottom}px 0px`, threshold: 0 }
+      )
+      sections.forEach((el) => observer.observe(el))
+    }
 
-    // A thin band just below the header: whichever section crosses it is
-    // "current". Classification is a cached lookup, not a fresh read, except
-    // the first time a given element is ever reported. This single signal
-    // drives the header's whole text colour-follow (nav links, account
-    // entry, Tickets button) — not just the Tickets button.
-    const bandBottom = Math.max(window.innerHeight - HEADER_HEIGHT - 1, 0)
-    const colorObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (!entry.isIntersecting) return
-          setSectionIsOrange(classify(entry.target))
-        })
-      },
-      { rootMargin: `-${HEADER_HEIGHT}px 0px -${bandBottom}px 0px`, threshold: 0 }
-    )
-    sections.forEach((el) => colorObserver.observe(el))
-
+    currentRef.current = classify(sections[0])
+    applyColors()
+    observe()
+    window.addEventListener("resize", observe)
     return () => {
-      openingObserver.disconnect()
-      colorObserver.disconnect()
+      window.removeEventListener("resize", observe)
+      if (observer) observer.disconnect()
     }
-  }, [])
+  }, [applyColors])
 
   useEffect(() => {
-    if (menuOpen) document.body.style.overflow = "hidden"
-    else document.body.style.overflow = ""
+    document.body.style.overflow = menuOpen ? "hidden" : ""
+    if (!menuOpen) return undefined
+    const onKey = (event) => {
+      if (event.key === "Escape") setMenuOpen(false)
+    }
+    window.addEventListener("keydown", onKey)
     return () => {
       document.body.style.overflow = ""
+      window.removeEventListener("keydown", onKey)
     }
   }, [menuOpen])
 
@@ -201,404 +165,81 @@ export function HomeHeader({ variant = "mix" }) {
     setMenuOpen(false)
   }, [])
 
-  // Shared colour-follow signal for every piece of header text/iconography
-  // (nav links, account entry, Tickets button, burger bars) — not a
-  // Tickets-only concern: the header floats transparently over whatever
-  // section is beneath it (including orange sections, e.g. OpeningMix,
-  // Band, Join) until `solid` flips, so anything rendered in `var(--paper)`
-  // by default must invert to an allowed pairing (spec 8.2: "orange | ink")
-  // whenever that section is orange.
-  const headerTextColor = sectionIsOrange ? "var(--ink)" : "var(--paper)"
+  const accountLink = user
+    ? isAdmin
+      ? { label: "Admin", href: routes.admin.dashboard }
+      : { label: "Area soci", href: routes.dashboard }
+    : { label: "Area soci", href: routes.login }
+
+  const closeMenu = () => setMenuOpen(false)
 
   return (
     <>
-      <header
-        ref={headerRef}
-        data-focus-bg={sectionIsOrange ? "orange" : undefined}
-        style={{
-          position: "fixed",
-          top: 0,
-          left: 0,
-          right: 0,
-          zIndex: 300,
-          height: `${HEADER_HEIGHT}px`,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0 var(--pad)",
-          background: solid ? "rgba(17,16,14,0.94)" : "transparent",
-          borderBottom: solid ? "1px solid rgba(242,236,223,0.12)" : "1px solid transparent",
-          backdropFilter: solid ? "blur(14px)" : "none",
-          transition: "background 0.3s ease, border-color 0.3s ease",
-        }}
-      >
-        <style>{`
-          .home-header-desktop-nav,
-          .home-header-desktop-account {
-            display: none;
-          }
-          .home-header-burger {
-            display: inline-flex;
-          }
-          @media (min-width: 860px) {
-            .home-header-desktop-nav,
-            .home-header-desktop-account {
-              display: flex;
-            }
-            .home-header-burger {
-              display: none;
-            }
-          }
-          .home-header-link {
-            opacity: 0.82;
-            transition: opacity 0.2s ease;
-          }
-          .home-header-link:hover,
-          .home-header-link:focus-visible {
-            opacity: 1;
-          }
-        `}</style>
-
-        {/* Centred giant-to-small logo. Overflow stays visible so the giant
-            state (shared visual with OpeningMix/OpeningDoel's own in-flow
-            instance at scroll 0) is not clipped by the 68px bar. */}
-        <div
-          style={{
-            position: "absolute",
-            left: "50%",
-            top: "50%",
-            transform: "translate(-50%, -50%)",
-            zIndex: -1,
-          }}
-        >
-          <HomeMark variant={variant} shrunk={shrunk} asHeading={false} />
-        </div>
-
-        {/* Desktop left: primary nav */}
-        <nav
-          aria-label="Primary"
-          className="home-header-desktop-nav"
-          style={{ alignItems: "center", gap: "4px" }}
-        >
+      <header ref={headerRef} className="home-header">
+        <nav className="left" aria-label="Primary">
+          <button
+            type="button"
+            className="burger link"
+            aria-expanded={menuOpen}
+            aria-controls="home-menu"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            {menuOpen ? "Close" : "Menu"}
+          </button>
           {NAV_LINKS.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              className="home-header-link"
-              style={{
-                padding: "8px 16px",
-                fontSize: "11px",
-                fontWeight: 400,
-                letterSpacing: "0.22em",
-                textTransform: "uppercase",
-                color: headerTextColor,
-                textDecoration: "none",
-              }}
-            >
+            <Link key={l.href} href={l.href}>
               {l.label}
             </Link>
           ))}
         </nav>
-
-        {/* Desktop right: account entry + Tickets */}
-        <div
-          className="home-header-desktop-account"
-          style={{ alignItems: "center", gap: "12px" }}
-        >
+        <nav className="right" aria-label="Account">
+          <Link href={accountLink.href} className="hide-sm">
+            {accountLink.label}
+          </Link>
           {!user && (
-            <>
-              <Link
-                href={routes.login}
-                className="home-header-link"
-                style={{
-                  padding: "10px 16px",
-                  border: "1px solid rgba(242,236,223,0.3)",
-                  fontSize: "10px",
-                  letterSpacing: "0.2em",
-                  textTransform: "uppercase",
-                  color: headerTextColor,
-                  textDecoration: "none",
-                }}
-              >
-                Area soci
-              </Link>
-              <button
-                type="button"
-                aria-label="Login staff"
-                onClick={() => setLoginOpen(true)}
-                className="home-header-link"
-                style={{
-                  padding: "10px 12px",
-                  background: "none",
-                  border: "1px solid rgba(242,236,223,0.18)",
-                  borderRadius: "2px",
-                  cursor: "pointer",
-                  fontSize: "9px",
-                  letterSpacing: "0.18em",
-                  textTransform: "uppercase",
-                  color: headerTextColor,
-                }}
-              >
-                Staff
-              </button>
-            </>
+            <button type="button" className="link hide-sm" onClick={() => setLoginOpen(true)}>
+              Staff
+            </button>
           )}
-
-          {user && !isAdmin && (
-            <Link
-              href={routes.dashboard}
-              className="home-header-link"
-              style={{
-                padding: "10px 16px",
-                border: "1px solid rgba(242,236,223,0.3)",
-                fontSize: "10px",
-                letterSpacing: "0.2em",
-                textTransform: "uppercase",
-                color: headerTextColor,
-                textDecoration: "none",
-              }}
-            >
-              Area soci
-            </Link>
-          )}
-
-          {user && isAdmin && (
-            <Link
-              href={routes.admin.dashboard}
-              className="home-header-link"
-              style={{
-                padding: "10px 16px",
-                border: "1px solid rgba(242,236,223,0.3)",
-                fontSize: "10px",
-                letterSpacing: "0.2em",
-                textTransform: "uppercase",
-                color: headerTextColor,
-                textDecoration: "none",
-              }}
-            >
-              Admin
-            </Link>
-          )}
-
-          <Link
-            href={routes.events.allevents}
-            style={{
-              padding: "10px 24px",
-              border: `1px solid ${headerTextColor}`,
-              borderRadius: "2px",
-              fontWeight: 700,
-              fontSize: "10px",
-              letterSpacing: "0.22em",
-              textTransform: "uppercase",
-              color: headerTextColor,
-              textDecoration: "none",
-              transition: "color 0.2s ease, border-color 0.2s ease",
-            }}
-          >
+          <Link href={routes.events.allevents} className="btn fill">
             Tickets
           </Link>
-        </div>
-
-        {/* Mobile burger */}
-        <button
-          type="button"
-          className="home-header-burger"
-          aria-label={menuOpen ? "Close menu" : "Open menu"}
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((open) => !open)}
-          style={{
-            background: "none",
-            border: "1px solid rgba(242,236,223,0.3)",
-            borderRadius: "2px",
-            cursor: "pointer",
-            padding: "8px 10px",
-            flexDirection: "column",
-            gap: "5px",
-            zIndex: 1,
-          }}
-        >
-          {[0, 1, 2].map((i) => (
-            <span
-              key={i}
-              style={{
-                display: "block",
-                width: "20px",
-                height: "2px",
-                background: headerTextColor,
-                transition: "all 0.25s",
-                transform:
-                  menuOpen && i === 0
-                    ? "rotate(45deg) translate(5px,5px)"
-                    : menuOpen && i === 1
-                      ? "scaleX(0)"
-                      : menuOpen && i === 2
-                        ? "rotate(-45deg) translate(5px,-5px)"
-                        : "none",
-                opacity: menuOpen && i === 1 ? 0 : 1,
-              }}
-            />
-          ))}
-        </button>
+        </nav>
       </header>
 
-      {/* Mobile fullscreen overlay: same destinations as desktop, restyled. */}
+      <HomeMark ref={markRef} variant={variant} paused={paused} videoRef={videoRef} />
+
       {menuOpen && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 290,
-            background: "var(--ink)",
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: "20px",
-            overflowY: "auto",
-            padding: "80px 24px",
-          }}
-        >
+        <div id="home-menu" className="menu" role="dialog" aria-modal="true" aria-label="Menu">
           {NAV_LINKS.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              onClick={() => setMenuOpen(false)}
-              style={{
-                fontWeight: 700,
-                fontSize: "clamp(28px, 8vw, 40px)",
-                letterSpacing: "0.02em",
-                textTransform: "uppercase",
-                color: "var(--paper)",
-                textDecoration: "none",
-              }}
-            >
+            <Link key={l.href} href={l.href} className="d big" onClick={closeMenu}>
               {l.label}
             </Link>
           ))}
-
-          <Link
-            href={routes.events.allevents}
-            onClick={() => setMenuOpen(false)}
-            style={{
-              marginTop: "20px",
-              padding: "14px 44px",
-              background: "var(--orange)",
-              borderRadius: "2px",
-              fontWeight: 700,
-              fontSize: "12px",
-              letterSpacing: "0.22em",
-              textTransform: "uppercase",
-              color: "var(--ink)",
-              textDecoration: "none",
-            }}
-          >
-            Tickets
-          </Link>
-
-          {user ? (
-            <div
-              style={{
-                marginTop: "16px",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: "14px",
-              }}
-            >
-              {isAdmin ? (
-                <Link
-                  href={routes.admin.dashboard}
-                  onClick={() => setMenuOpen(false)}
-                  style={{
-                    fontSize: "12px",
-                    letterSpacing: "0.2em",
-                    textTransform: "uppercase",
-                    color: "var(--paper)",
-                    textDecoration: "none",
-                    opacity: 0.7,
-                  }}
-                >
-                  Admin
-                </Link>
-              ) : (
-                <Link
-                  href={routes.dashboard}
-                  onClick={() => setMenuOpen(false)}
-                  style={{
-                    fontSize: "12px",
-                    letterSpacing: "0.2em",
-                    textTransform: "uppercase",
-                    color: "var(--paper)",
-                    textDecoration: "none",
-                    opacity: 0.7,
-                  }}
-                >
-                  Area soci
-                </Link>
-              )}
-              <button
-                type="button"
-                onClick={handleLogout}
-                style={{
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: "12px",
-                  letterSpacing: "0.2em",
-                  textTransform: "uppercase",
-                  color: "var(--paper)",
-                  opacity: 0.5,
-                }}
-              >
+          <div className="row">
+            <Link href={routes.events.allevents} className="btn fill" onClick={closeMenu}>
+              Tickets
+            </Link>
+            <Link href={accountLink.href} onClick={closeMenu}>
+              {accountLink.label}
+            </Link>
+            {user ? (
+              <button type="button" className="link" onClick={handleLogout}>
                 Logout
               </button>
-            </div>
-          ) : (
-            <div
-              style={{
-                marginTop: "16px",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: "10px",
-              }}
-            >
-              <Link
-                href={routes.login}
-                onClick={() => setMenuOpen(false)}
-                style={{
-                  fontSize: "12px",
-                  letterSpacing: "0.2em",
-                  textTransform: "uppercase",
-                  color: "var(--paper)",
-                  textDecoration: "none",
-                  opacity: 0.75,
-                }}
-              >
-                Area soci
-              </Link>
+            ) : (
               <button
                 type="button"
-                aria-label="Login staff"
+                className="link"
                 onClick={() => {
-                  setMenuOpen(false)
+                  closeMenu()
                   setLoginOpen(true)
-                }}
-                style={{
-                  background: "none",
-                  border: "none",
-                  cursor: "pointer",
-                  fontSize: "10px",
-                  letterSpacing: "0.18em",
-                  textTransform: "uppercase",
-                  color: "var(--paper)",
-                  opacity: 0.4,
                 }}
               >
                 Staff
               </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
 

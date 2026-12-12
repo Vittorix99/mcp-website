@@ -1,50 +1,14 @@
-"use client"
-
-import { HomeMark } from "./HomeMark"
-
 const DEFAULT_TAGLINE = "A safe, emotionally immersive way of partying."
 
+// The logo itself (with the video inside it) is the fixed HomeMark owned by
+// HomeHeader; this section is the ink stage it sits on.
 export function OpeningDoel({ tagline = DEFAULT_TAGLINE }) {
   return (
-    <section
-      style={{
-        position: "relative",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: "clamp(16px, 3vw, 32px)",
-        height: "100svh",
-        minHeight: "560px",
-        padding: "var(--pad)",
-        background: "var(--ink)",
-        overflow: "hidden",
-        textAlign: "center",
-      }}
-    >
-      <div
-        style={{
-          position: "relative",
-          zIndex: 1,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: "clamp(16px, 3vw, 32px)",
-        }}
-      >
-        <HomeMark variant="doel" shrunk={false} />
-        <p
-          className="h-d"
-          style={{
-            margin: 0,
-            fontSize: "clamp(18px, 2.4vw, 28px)",
-            maxWidth: "40ch",
-            color: "var(--paper)",
-          }}
-        >
-          {tagline}
-        </p>
-        <a href="#next" style={{ color: "inherit", fontWeight: 700 }}>
+    <section id="top" className="hero c-ink grain">
+      <h1 className="sr-only">Music Connecting People</h1>
+      <div className="foot">
+        <p>{tagline}</p>
+        <a className="btn" href="#next">
           Next event ↓
         </a>
       </div>

@@ -1,7 +1,6 @@
 "use client"
 
 import { useEffect, useRef } from "react"
-import { HomeMark } from "./HomeMark"
 import { usePauseMotion } from "@/hooks/usePauseMotion"
 
 const DEFAULT_TAGLINE = "A safe, emotionally immersive way of partying."
@@ -10,7 +9,7 @@ const DISTURBANCE_COUNT = 20
 
 // Draws one frame of the pixel-disturbance effect: a scatter of blocky
 // rectangles kept clear of the centered content, in the design-token colors.
-function paintDisturbance(canvasEl) {
+function paintDisturbance(canvasEl, pointer) {
   if (!canvasEl) return
 
   const rect = canvasEl.getBoundingClientRect()
@@ -38,11 +37,13 @@ function paintDisturbance(canvasEl) {
   const cell = Math.max(14, width / 56)
 
   for (let i = 0; i < DISTURBANCE_COUNT; i++) {
-    let x =
-      Math.random() < 0.5
+    const near = pointer && i % 2 === 0
+    let x = near
+      ? pointer.x + (Math.random() - 0.5) * cell * 9
+      : Math.random() < 0.5
         ? Math.random() * width * 0.22
         : width * (0.78 + Math.random() * 0.22)
-    let y = Math.random() * height
+    let y = near ? pointer.y + (Math.random() - 0.5) * cell * 7 : Math.random() * height
 
     x = Math.round(x / cell) * cell
     y = Math.round(y / cell) * cell
@@ -72,8 +73,14 @@ export function OpeningMix({ tagline = DEFAULT_TAGLINE }) {
 
     let intervalId = null
     let isIntersecting = false
+    let pointer = null
 
-    const tick = () => paintDisturbance(canvasEl)
+    const tick = () => paintDisturbance(canvasEl, pointer)
+    const onPointerMove = (event) => {
+      const rect = sectionEl.getBoundingClientRect()
+      pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+    }
+    if (!paused) sectionEl.addEventListener("pointermove", onPointerMove)
 
     const staticFrame = () => {
       if (typeof window.requestAnimationFrame === "function") {
@@ -125,65 +132,19 @@ export function OpeningMix({ tagline = DEFAULT_TAGLINE }) {
 
     return () => {
       if (observer) observer.disconnect()
+      sectionEl.removeEventListener("pointermove", onPointerMove)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
       if (intervalId !== null) clearInterval(intervalId)
     }
   }, [paused])
 
   return (
-    <section
-      ref={sectionRef}
-      id="top"
-      data-focus-bg="orange"
-      style={{
-        position: "relative",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: "clamp(16px, 3vw, 32px)",
-        height: "100svh",
-        minHeight: "560px",
-        padding: "var(--pad)",
-        background: "var(--orange)",
-        overflow: "hidden",
-        textAlign: "center",
-      }}
-    >
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          inset: 0,
-          width: "100%",
-          height: "100%",
-          zIndex: 0,
-          pointerEvents: "none",
-        }}
-      />
-      <div
-        style={{
-          position: "relative",
-          zIndex: 1,
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          gap: "clamp(16px, 3vw, 32px)",
-        }}
-      >
-        <HomeMark variant="mix" shrunk={false} />
-        <p
-          className="h-d"
-          style={{
-            margin: 0,
-            fontSize: "clamp(18px, 2.4vw, 28px)",
-            maxWidth: "40ch",
-          }}
-        >
-          {tagline}
-        </p>
-        <a href="#next" style={{ color: "inherit", fontWeight: 700 }}>
+    <section ref={sectionRef} id="top" className="hero c-orange grain">
+      <h1 className="sr-only">Music Connecting People</h1>
+      <canvas ref={canvasRef} aria-hidden="true" />
+      <div className="foot">
+        <p>{tagline}</p>
+        <a className="btn" href="#next">
           Next event ↓
         </a>
       </div>
