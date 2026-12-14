@@ -51,6 +51,9 @@ function NewsletterForm() {
 
   return (
     <>
+      <label className="ulabel" htmlFor="join-email">
+        Email
+      </label>
       <form className="uform" onSubmit={handleSubmit}>
         <input
           id="join-email"
@@ -59,7 +62,6 @@ function NewsletterForm() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="your@email.com"
-          aria-label="Email address for the newsletter"
           disabled={status === "pending"}
         />
         <button type="submit" disabled={status === "pending"}>

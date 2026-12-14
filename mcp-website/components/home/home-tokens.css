@@ -253,7 +253,9 @@
   padding: 14px 0;
   margin: 0;
 }
-[data-home-root] .uform input::placeholder { color: inherit; opacity: 0.75; }
+[data-home-root] .uform input::placeholder { color: inherit; opacity: 1; font-weight: 500; }
+[data-home-root] .ulabel { display: block; margin-top: 24px; font-weight: 700; font-size: 14px; }
+[data-home-root] .ulabel + .uform { margin-top: 0; }
 [data-home-root] .uform button { background: none; border: 0; font: 700 20px var(--hn); color: inherit; cursor: pointer; padding: 0 0 0 12px; min-height: 44px; }
 [data-home-root] .uform button[disabled] { opacity: 0.6; cursor: default; }
 [data-home-root] .feedback { margin-top: 12px; font-weight: 700; min-height: 1.45em; }
@@ -312,6 +314,10 @@
   transition: transform 0.2s;
 }
 [data-home-root] .mix .play:hover { transform: scale(1.1); }
+[data-home-root] .mix .play { border: 0; padding: 0; cursor: pointer; font-family: inherit; }
+[data-home-root] .mix .play.on { top: 12px; right: 12px; width: 44px; height: 44px; font-size: 16px; z-index: 2; }
+[data-home-root] .mix .embed { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+[data-home-root] .head .actions { display: flex; gap: 12px; flex-wrap: wrap; }
 [data-home-root] .mix p { font-weight: 700; margin-top: 14px; font-size: 18px; }
 
 /* gallery */
@@ -342,7 +348,8 @@
 [data-home-root] .join .news { display: grid; grid-template-columns: 7fr 5fr; gap: clamp(28px, 5vw, 80px); align-items: end; margin-top: clamp(56px, 7vw, 112px); padding-top: 28px; border-top: 3px solid; }
 [data-home-root] .join .news h3 { font-size: clamp(24px, 2.4vw, 36px); margin-bottom: 10px; }
 [data-home-root] .join .news p { font-weight: 500; max-width: 46ch; }
-[data-home-root] .join .news .uform { margin-top: 0; }
+[data-home-root] .join .news .uform,
+[data-home-root] .join .news .ulabel { margin-top: 0; }
 
 /* contact */
 [data-home-root] .contact .grid { display: grid; grid-template-columns: 5fr 7fr; gap: clamp(28px, 5vw, 80px); align-items: start; }
@@ -398,9 +405,20 @@
 [data-home-root] .menu .row button.link { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 
 /* focus */
-[data-home-root] :focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
-[data-home-root] .c-orange :focus-visible,
-[data-home-root] [data-focus-bg="orange"] :focus-visible { outline-color: var(--ink); }
+/* Ring colour is set per surface (--ring) so it keeps 3:1 against it:
+   ink on paper/orange, paper on ink/green/teal. Orange is only used on ink. */
+[data-home-root] :focus-visible { outline: 3px solid var(--ring, var(--ink)); outline-offset: 2px; }
+[data-home-root] .c-paper,
+[data-home-root] .c-orange { --ring: var(--ink); }
+[data-home-root] .c-ink,
+[data-home-root] .c-green,
+[data-home-root] .c-teal,
+[data-home-root] .home-footer,
+[data-home-root] .menu { --ring: var(--paper); }
+[data-home-root] .home-header { --ring: var(--header-fg, var(--ink)); }
+[data-home-root]:has(.menu) .home-header { --ring: var(--paper); }
+/* Reel button sits on the dark scrim over video */
+[data-home-root] .reel .over { --ring: var(--paper); }
 /* Underline fields: a box around the bare input reads as a glitch next to
    the underline, so focus thickens the underline itself (no layout shift). */
 [data-home-root] .uform input:focus-visible,
@@ -414,6 +432,7 @@
   [data-home-root] .reel .side { display: none; }
   [data-home-root] .reel .over { bottom: 104px; }
   [data-home-root] .home-header nav.left a { display: none; }
+  [data-home-root] .home-header nav.right .hide-sm { display: none; }
   [data-home-root] .home-header .burger { display: inline-flex; }
   [data-home-root] .next,
   [data-home-root] .join .top,

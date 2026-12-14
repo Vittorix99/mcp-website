@@ -63,14 +63,17 @@ function NewsletterForm() {
 
   return (
     <>
+      <label className="ulabel" htmlFor="next-email">
+        Email
+      </label>
       <form className="uform" onSubmit={handleSubmit}>
         <input
+          id="next-email"
           type="email"
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="your@email.com"
-          aria-label="Email address"
         />
         <button type="submit" disabled={status === "pending"}>
           {status === "pending" ? "Sending…" : "Notify me →"}
@@ -112,7 +115,9 @@ function EventDetails({ event }) {
       </div>
       {isActive ? (
         <Link className="btn fill" href={href}>
-          Get your ticket{event.price != null ? ` · from €${event.price}` : ""}
+          {Number(event.price) === 0
+            ? "Get your free ticket"
+            : `Get your ticket${Number(event.price) > 0 ? ` · from €${Number(event.price)}` : ""}`}
         </Link>
       ) : (
         <Link className="btn" href={href}>
