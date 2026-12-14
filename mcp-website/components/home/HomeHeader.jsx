@@ -81,7 +81,10 @@ export function HomeHeader({ variant = "mix" }) {
       const band = Math.max(footTop - headerH - 2 * LOGO_GAP, 0)
       const big = Math.max(SMALL_WIDTH, Math.min(W * 0.9, H * 0.62 * LOGO_ASPECT, band * LOGO_ASPECT))
       const bigH = big / LOGO_ASPECT
-      const p = Math.min(1, window.scrollY / (H * 0.75))
+      const rawP = Math.min(1, window.scrollY / (H * 0.75))
+      // Reduced motion / Pause motion: no interpolation, jump between the
+      // big (p < 1) and small (p = 1) states.
+      const p = paused ? (rawP >= 1 ? 1 : 0) : rawP
       const e = 1 - Math.pow(1 - p, 3)
       // Mockup centring, pushed up just enough to clear the tagline and kept under the header.
       const startTop = Math.max(headerH + LOGO_GAP, Math.min((H - bigH) / 2 - 10, footTop - LOGO_GAP - bigH))
