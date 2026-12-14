@@ -393,6 +393,12 @@
 [data-home-root] :focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
 [data-home-root] .c-orange :focus-visible,
 [data-home-root] [data-focus-bg="orange"] :focus-visible { outline-color: var(--ink); }
+/* Underline fields: a box around the bare input reads as a glitch next to
+   the underline, so focus thickens the underline itself (no layout shift). */
+[data-home-root] .uform input:focus-visible,
+[data-home-root] .contact .field :is(input, textarea):focus-visible { outline: none; }
+[data-home-root] .uform:has(input:focus-visible),
+[data-home-root] .contact .field:has(:is(input, textarea):focus-visible) { box-shadow: 0 3px 0 currentColor; }
 
 @media (max-width: 860px) {
   [data-home-root] .home-header button.link { min-width: 44px; }
