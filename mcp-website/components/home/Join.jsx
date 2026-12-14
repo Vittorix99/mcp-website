@@ -81,6 +81,14 @@ export function Join() {
           <h2 className="d">Join the community</h2>
         </div>
         <div>
+          <img
+            className="card-pass"
+            src="/tessera-mockup.png"
+            alt="MCP membership card in a phone wallet"
+            width={670}
+            height={932}
+            loading="lazy"
+          />
           <p className="copy">
             Membership comes with your first ticket: one card in your phone wallet, every event loaded on it, no
             separate tickets.

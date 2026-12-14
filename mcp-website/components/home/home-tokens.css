@@ -336,6 +336,7 @@
 [data-home-root] .steps p { font-weight: 500; }
 [data-home-root] ol.steps { padding: 0; margin-bottom: 0; }
 [data-home-root] .join .top .btn { margin-top: 24px; }
+[data-home-root] .join .card-pass { display: block; width: min(240px, 60%); height: auto; margin: 0 0 36px 6px; transform: rotate(2.2deg); box-shadow: 12px 12px 0 var(--ink); border-radius: 14px; }
 [data-home-root] .join .btn.fill { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 /* newsletter: its own block, separate from membership */
 [data-home-root] .join .news { display: grid; grid-template-columns: 7fr 5fr; gap: clamp(28px, 5vw, 80px); align-items: end; margin-top: clamp(56px, 7vw, 112px); padding-top: 28px; border-top: 3px solid; }
