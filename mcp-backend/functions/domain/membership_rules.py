@@ -201,6 +201,7 @@ def combine_membership_models(source: Membership, target: Membership) -> Members
         except (TypeError, ValueError):
             continue
     merged.membership_years = sorted(set(years))
+    merged.uid = target.uid or source.uid
     merged.wallet_pass_id = None
     merged.wallet_url = None
     return merged

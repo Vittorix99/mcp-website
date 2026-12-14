@@ -430,6 +430,23 @@ def test_merge_keeps_account_bindings_unchanged_on_conflict(sample):
     assert database_state() == before and calls == []
 
 
+def test_merge_moves_source_account_binding_to_unbound_target(sample):
+    source, target = sample.people
+    db.document('memberships/' + source.id).update({'uid': 'source-account'})
+    calls, provider = wallet()
+    MergeService(pass2u_service=provider).merge(source.id, target.id)
+    assert not db.document('memberships/' + source.id).get().exists
+    assert db.document('memberships/' + target.id).get().to_dict()['uid'] == 'source-account'
+
+
+def test_merge_keeps_target_account_when_source_is_unbound(sample):
+    source, target = sample.people
+    db.document('memberships/' + target.id).update({'uid': 'target-account'})
+    calls, provider = wallet()
+    MergeService(pass2u_service=provider).merge(source.id, target.id)
+    assert db.document('memberships/' + target.id).get().to_dict()['uid'] == 'target-account'
+
+
 def test_merge_records_operator_and_original_source_for_history(http, sample, monkeypatch):
     from flask import request
     from api.admin import members_api
