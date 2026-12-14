@@ -1,6 +1,8 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
+import { routes } from "@/config/routes"
 import { sendNewsLetterRequest } from "@/services/newsLetter"
 
 const STEPS = [
@@ -57,11 +59,11 @@ function NewsletterForm() {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="your@email.com"
-          aria-label="Email address"
+          aria-label="Email address for the newsletter"
           disabled={status === "pending"}
         />
         <button type="submit" disabled={status === "pending"}>
-          {status === "pending" ? "Sending…" : "Subscribe →"}
+          {status === "pending" ? "Sending…" : "Sign up →"}
         </button>
       </form>
       <p className="feedback" aria-live="polite">
@@ -80,13 +82,16 @@ export function Join() {
         </div>
         <div>
           <p className="copy">
-            One membership card in your phone wallet. Every event is loaded on it, so there are no separate tickets.
+            Membership comes with your first ticket: one card in your phone wallet, every event loaded on it, no
+            separate tickets.
           </p>
           <div className="wallets">
             <img src="/apple_wallet.png" alt="Apple Wallet" />
             <img src="/google_wallet.png" alt="Google Wallet" />
           </div>
-          <NewsletterForm />
+          <Link href={routes.events.allevents} className="btn fill">
+            Get your first ticket →
+          </Link>
         </div>
       </div>
       <ol className="steps" aria-label="How it works">
@@ -98,6 +103,15 @@ export function Join() {
           </li>
         ))}
       </ol>
+      <div className="news">
+        <div>
+          <h3 className="d">Newsletter</h3>
+          <p>Event dates and new radio episodes by email. Updates only: signing up doesn&apos;t make you a member.</p>
+        </div>
+        <div>
+          <NewsletterForm />
+        </div>
+      </div>
     </section>
   )
 }

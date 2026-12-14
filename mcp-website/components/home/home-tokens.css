@@ -335,6 +335,13 @@
 [data-home-root] .steps h3 { font-size: clamp(24px, 2.4vw, 36px); margin-bottom: 12px; }
 [data-home-root] .steps p { font-weight: 500; }
 [data-home-root] ol.steps { padding: 0; margin-bottom: 0; }
+[data-home-root] .join .top .btn { margin-top: 24px; }
+[data-home-root] .join .btn.fill { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+/* newsletter: its own block, separate from membership */
+[data-home-root] .join .news { display: grid; grid-template-columns: 7fr 5fr; gap: clamp(28px, 5vw, 80px); align-items: end; margin-top: clamp(56px, 7vw, 112px); padding-top: 28px; border-top: 3px solid; }
+[data-home-root] .join .news h3 { font-size: clamp(24px, 2.4vw, 36px); margin-bottom: 10px; }
+[data-home-root] .join .news p { font-weight: 500; max-width: 46ch; }
+[data-home-root] .join .news .uform { margin-top: 0; }
 
 /* contact */
 [data-home-root] .contact .grid { display: grid; grid-template-columns: 5fr 7fr; gap: clamp(28px, 5vw, 80px); align-items: start; }
@@ -409,6 +416,7 @@
   [data-home-root] .home-header .burger { display: inline-flex; }
   [data-home-root] .next,
   [data-home-root] .join .top,
+  [data-home-root] .join .news,
   [data-home-root] .contact .grid { grid-template-columns: 1fr; }
   [data-home-root] .posters,
   [data-home-root] .mixes,
