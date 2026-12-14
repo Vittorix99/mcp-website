@@ -201,7 +201,11 @@ def combine_membership_models(source: Membership, target: Membership) -> Members
         except (TypeError, ValueError):
             continue
     merged.membership_years = sorted(set(years))
-    merged.uid = target.uid or source.uid
+    # Accounts resolve their membership by email (get_for_account), so the source binding only
+    # moves when the survivor keeps the source email; otherwise it stays unbound and the owner
+    # of the surviving email links it on their next verified login.
+    same_email = (merged.email or '').strip().lower() == (source.email or '').strip().lower()
+    merged.uid = target.uid or (source.uid if same_email else None)
     merged.wallet_pass_id = None
     merged.wallet_url = None
     return merged

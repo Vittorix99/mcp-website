@@ -430,13 +430,25 @@ def test_merge_keeps_account_bindings_unchanged_on_conflict(sample):
     assert database_state() == before and calls == []
 
 
-def test_merge_moves_source_account_binding_to_unbound_target(sample):
+def test_merge_moves_source_account_binding_when_survivor_keeps_source_email(sample):
     source, target = sample.people
+    db.document('memberships/' + source.id).update({'uid': 'source-account'})
+    db.document('memberships/' + target.id).update({'email': None})
+    calls, provider = wallet()
+    MergeService(pass2u_service=provider).merge(source.id, target.id)
+    assert not db.document('memberships/' + source.id).get().exists
+    survivor = db.document('memberships/' + target.id).get().to_dict()
+    assert (survivor['email'], survivor['uid']) == (source.email, 'source-account')
+
+
+def test_merge_leaves_survivor_unbound_when_emails_differ(sample):
+    source, target = sample.people
+    assert source.email != target.email
     db.document('memberships/' + source.id).update({'uid': 'source-account'})
     calls, provider = wallet()
     MergeService(pass2u_service=provider).merge(source.id, target.id)
     assert not db.document('memberships/' + source.id).get().exists
-    assert db.document('memberships/' + target.id).get().to_dict()['uid'] == 'source-account'
+    assert db.document('memberships/' + target.id).get().to_dict().get('uid') in (None, '')
 
 
 def test_merge_keeps_target_account_when_source_is_unbound(sample):
