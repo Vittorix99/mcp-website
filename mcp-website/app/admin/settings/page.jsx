@@ -13,7 +13,7 @@ import {
   CardDescription,
   CardContent,
 } from "@/components/ui/card"
-import { toast } from "sonner"
+import toast from "react-hot-toast"
 import { motion } from "framer-motion"
 import { AdminLoading, AdminPageHeader } from "@/components/admin/AdminPageChrome"
 import { ActivateVariantDialog } from "@/components/admin/ActivateVariantDialog"

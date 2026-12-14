@@ -14,9 +14,9 @@ import { routes } from "@/config/routes"
  * ActivateVariantDialog.
  *
  * Reports its own rendered height to the caller via `onHeightChange` so
- * the content below it (which contains the real fixed-position home
- * header) can be shifted down by exactly that amount, regardless of
- * whether the banner wraps to one or two lines.
+ * the content above it can reserve that much space at the bottom, so the
+ * banner never hides the page end. The banner sits at the bottom of the
+ * viewport so the real fixed home header and logo mark stay untouched.
  */
 export function PreviewBanner({ variant, isActive, isFallback, onHeightChange }) {
   const [currentIsActive, setCurrentIsActive] = useState(isActive)
@@ -42,7 +42,7 @@ export function PreviewBanner({ variant, isActive, isFallback, onHeightChange })
     <div
       ref={rootRef}
       data-preview-banner
-      className="fixed inset-x-0 top-0 z-[999] flex flex-col gap-2 border-b border-zinc-700 bg-black px-4 py-3 text-sm text-white sm:flex-row sm:items-center sm:justify-between"
+      className="fixed inset-x-0 bottom-0 z-[999] flex flex-col gap-2 border-t border-zinc-700 bg-black px-4 py-3 text-sm text-white sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-mono">

@@ -12,7 +12,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog"
-import { toast } from "sonner"
+import toast from "react-hot-toast"
 
 /**
  * Shared confirm/activate dialog for the home_theme setting.
@@ -35,7 +35,8 @@ export function ActivateVariantDialog({ open, variant, onOpenChange, onActivated
       onActivated?.(variant)
     }
     setActivating(false)
-    onOpenChange?.(false)
+    // Stay open on error so the admin can retry.
+    if (!result.error) onOpenChange?.(false)
   }
 
   return (
