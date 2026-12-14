@@ -21,6 +21,7 @@ const NAV_LINKS = [
 // header once the visitor has scrolled 75% of a viewport.
 const LOGO_ASPECT = 2.227
 const SMALL_WIDTH = 96
+const LOGO_GAP = 16
 const PROBE_Y = 40
 
 function sectionsOf(root) {
@@ -72,10 +73,18 @@ export function HomeHeader({ variant = "mix" }) {
       if (!mark) return
       const W = window.innerWidth
       const H = window.innerHeight
-      const big = Math.min(W * 0.9, H * 0.62 * LOGO_ASPECT)
+      // Free band on the first screen: below the header, above the opening's
+      // tagline/button. Read before any style write so layout stays clean.
+      const headerH = headerRef.current?.offsetHeight ?? 0
+      const foot = mark.closest("[data-home-root]")?.querySelector(".hero .foot")
+      const footTop = foot ? foot.getBoundingClientRect().top + window.scrollY : H
+      const band = Math.max(footTop - headerH - 2 * LOGO_GAP, 0)
+      const big = Math.max(SMALL_WIDTH, Math.min(W * 0.9, H * 0.62 * LOGO_ASPECT, band * LOGO_ASPECT))
+      const bigH = big / LOGO_ASPECT
       const p = Math.min(1, window.scrollY / (H * 0.75))
       const e = 1 - Math.pow(1 - p, 3)
-      const startTop = (H - big / LOGO_ASPECT) / 2 - 10
+      // Mockup centring, pushed up just enough to clear the tagline and kept under the header.
+      const startTop = Math.max(headerH + LOGO_GAP, Math.min((H - bigH) / 2 - 10, footTop - LOGO_GAP - bigH))
       mark.style.width = `${big + (SMALL_WIDTH - big) * e}px`
       mark.style.top = `${startTop + (12 - startTop) * e}px`
       const video = videoRef.current
@@ -97,9 +106,14 @@ export function HomeHeader({ variant = "mix" }) {
     update()
     window.addEventListener("scroll", onScroll, { passive: true })
     window.addEventListener("resize", onScroll)
+    // The opening (and its tagline) is lazy-loaded and fonts swap in late:
+    // re-fit the logo whenever the page's layout size changes.
+    const resizeObserver = typeof ResizeObserver !== "undefined" ? new ResizeObserver(onScroll) : null
+    resizeObserver?.observe(document.body)
     return () => {
       window.removeEventListener("scroll", onScroll)
       window.removeEventListener("resize", onScroll)
+      resizeObserver?.disconnect()
     }
   }, [applyColors, paused])
 

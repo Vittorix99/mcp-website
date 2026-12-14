@@ -35,6 +35,8 @@ function paintDisturbance(canvasEl, pointer) {
   ]
 
   const cell = Math.max(14, width / 56)
+  const foot = canvasEl.parentElement?.querySelector(".foot")
+  const clearBottom = foot ? foot.getBoundingClientRect().top - rect.top - cell : height - 140
 
   for (let i = 0; i < DISTURBANCE_COUNT; i++) {
     const near = pointer && i % 2 === 0
@@ -48,8 +50,9 @@ function paintDisturbance(canvasEl, pointer) {
     x = Math.round(x / cell) * cell
     y = Math.round(y / cell) * cell
 
-    // Keep clear of the header/footer-adjacent band where content sits.
-    if (y < 84 || y > height - 140) continue
+    // Keep clear of the header band and of the tagline/button block (its
+    // height and offset change with the breakpoint, so measure it).
+    if (y < 84 || y + cell > clearBottom) continue
 
     ctx.fillStyle = i % 3 ? colors[0] : i % 2 ? colors[1] : colors[2]
     ctx.fillRect(
