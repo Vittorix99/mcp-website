@@ -115,7 +115,7 @@ function EventDetails({ event }) {
       </div>
       {isActive ? (
         <Link className="btn fill" href={href}>
-          {Number(event.price) === 0
+          {event.price != null && event.price !== "" && Number(event.price) === 0
             ? "Get your free ticket"
             : `Get your ticket${Number(event.price) > 0 ? ` · from €${Number(event.price)}` : ""}`}
         </Link>

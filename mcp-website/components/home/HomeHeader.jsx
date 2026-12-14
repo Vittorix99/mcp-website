@@ -84,7 +84,9 @@ export function HomeHeader({ variant = "mix" }) {
       const rawP = Math.min(1, window.scrollY / (H * 0.75))
       // Reduced motion / Pause motion: no interpolation, jump between the
       // big (p < 1) and small (p = 1) states.
-      const p = paused ? (rawP >= 1 ? 1 : 0) : rawP
+      // Motion off: no interpolation, and the giant logo must not sit fixed
+      // over the content while scrolling, so it goes small on the first scroll.
+      const p = paused ? (window.scrollY > 8 ? 1 : 0) : rawP
       const e = 1 - Math.pow(1 - p, 3)
       // Mockup centring, pushed up just enough to clear the tagline and kept under the header.
       const startTop = Math.max(headerH + LOGO_GAP, Math.min((H - bigH) / 2 - 10, footTop - LOGO_GAP - bigH))
