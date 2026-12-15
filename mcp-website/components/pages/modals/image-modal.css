@@ -1,0 +1,79 @@
+/* Photo lightbox: ink surface, paper controls. Carries its own tokens so it
+   does not depend on being inside [data-ws9]. */
+.phm {
+  --ink: #11100e;
+  --paper: #f2ecdf;
+  --orange: #ff5a14;
+  --hn: var(--font-helvetica), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--hn);
+  font-weight: 700;
+}
+.phm *, .phm *::before, .phm *::after { box-sizing: border-box; }
+.phm-stage { position: absolute; inset: 64px 0 72px; }
+.phm-img { object-fit: contain; }
+.phm-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 0 var(--pad, 16px);
+  border-bottom: 2px solid var(--paper);
+  background: var(--ink);
+}
+.phm-count { font-size: 15px; }
+.phm-foot {
+  position: absolute;
+  inset: auto 0 0;
+  height: 72px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 var(--pad, 16px);
+  border-top: 2px solid var(--paper);
+  background: var(--ink);
+}
+.phm-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--paper);
+  border-radius: 0;
+  background: var(--ink);
+  color: var(--paper);
+  font: 700 15px/1 var(--hn);
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+.phm-btn:hover { background: var(--paper); color: var(--ink); }
+.phm-btn:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+.phm-nav { position: absolute; top: 50%; transform: translateY(-50%); padding: 0; width: 52px; height: 52px; }
+.phm-prev { left: 12px; }
+.phm-next { right: 12px; }
+.phm-spin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border: 4px solid var(--paper);
+  border-top-color: var(--orange);
+  border-radius: 50%;
+  animation: phm-spin 0.9s linear infinite;
+}
+@keyframes phm-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .phm-spin { animation: none; border-top-color: var(--paper); }
+  .phm-btn { transition: none; }
+}

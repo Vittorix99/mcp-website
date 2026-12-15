@@ -1,0 +1,34 @@
+/* Masonry photo grid (WS9). Columns keep each photo at its natural ratio. */
+[data-ws9] .mg { column-count: 3; column-gap: 8px; }
+[data-ws9] .mg-item {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 0;
+  background: var(--ink);
+  color: inherit;
+  cursor: zoom-in;
+  overflow: hidden;
+  break-inside: avoid;
+  aspect-ratio: 4 / 3;
+}
+[data-ws9] .mg-item.is-loaded { aspect-ratio: auto; background: none; }
+[data-ws9] .mg-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.3s, transform 0.5s;
+}
+[data-ws9] .mg-item.is-loaded img { height: auto; opacity: 1; }
+[data-ws9] .mg-item:hover img { transform: scale(1.03); }
+[data-ws9] .mg-item:focus-visible { outline-offset: 3px; }
+/* Fallback lightbox (only used when no onImageClick is passed) */
+.mg-lightbox { background: rgba(17, 16, 14, 0.96); }
+@media (max-width: 1023px) { [data-ws9] .mg { column-count: 2; } }
+@media (min-width: 1536px) { [data-ws9] .mg { column-count: 4; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-ws9] .mg-item img { transition: opacity 0.3s; }
+  [data-ws9] .mg-item:hover img { transform: none; }
+}

@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo, useRef, useCallback, memo } from "react"
 import { motion, AnimatePresence } from "framer-motion"
 import { X, Download } from "lucide-react"
 import Image from "next/image"
+import "./mason-gallery.css"
 
 async function safeDownload(src, filename = "image.jpg") {
   try {
@@ -137,41 +138,30 @@ export const MasonryGallery = memo(function MasonryGallery({
 
   return (
     <>
-      <div className="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2">
+      <div className="mg">
         {images.map((image, index) => {
           const key = image?.id || image?.src || `img-${index}`
           const isLoaded = loadedMap[key]
           const isEager = index < eagerCount
           return (
-            <motion.div
+            <button
               key={key}
-              className="relative cursor-pointer overflow-hidden"
-              style={{
-                aspectRatio: "1",
-                contentVisibility: isEager ? "visible" : "auto",
-                containIntrinsicSize: "320px 320px",
-              }}
-              whileHover={{ scale: 1.02 }}
-              transition={{ duration: 0.2 }}
+              type="button"
+              className={`mg-item${isLoaded ? " is-loaded" : ""}`}
+              aria-label={image?.alt ? `View ${image.alt}` : `View photo ${index + 1}`}
               onClick={() => handleImageClick(image)}
             >
-              {!isLoaded && <div className="absolute inset-0 bg-zinc-900 animate-pulse" />}
-              <Image
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
                 src={image?.src || "/placeholder.svg"}
-                alt={image?.alt || ""}
-                fill
-                sizes="(max-width: 1023px) 50vw, (max-width: 1535px) 33vw, 25vw"
-                suppressHydrationWarning
-                className={`object-cover ${isLoaded ? "opacity-100" : "opacity-0"}`}
+                alt=""
                 decoding="async"
-                {...(isEager
-                  ? { priority: true, fetchPriority: "high" }
-                  : { loading: "lazy", fetchPriority: "low" })}
-                unoptimized
+                loading={isEager ? "eager" : "lazy"}
+                fetchPriority={isEager ? "high" : "low"}
                 onLoad={() => markLoaded(key)}
                 onError={() => markLoaded(key)}
               />
-            </motion.div>
+            </button>
           )
         })}
       </div>
@@ -182,7 +172,7 @@ export const MasonryGallery = memo(function MasonryGallery({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[9999] bg-black/90"
+            className="fixed inset-0 z-[9999] mg-lightbox"
             style={{ paddingTop: "env(safe-area-inset-top)" }}
           >
             <div className="absolute inset-0" onClick={onCloseModal} />
