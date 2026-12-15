@@ -188,7 +188,7 @@ export default function EventsClient({ initialEvents, initialError }) {
   }, [sorted, activeFilter])
 
   const today = new Date()
-  const upcoming = filtered.filter((e) => parseEventDate(e.date) >= today)
+  const upcoming = filtered.filter((e) => parseEventDate(e.date) >= today).reverse()
   const past = filtered.filter((e) => parseEventDate(e.date) < today)
   const empty = !loading && !error && filtered.length === 0
 
@@ -220,6 +220,9 @@ export default function EventsClient({ initialEvents, initialError }) {
       </section>
       {past.length > 0 && (
         <section className="c-green ev-past">
+          <div className="head">
+            <h2 className="d">Past events</h2>
+          </div>
           <div className="posters">
             {past.map((ev, i) => (
               <PastEvent key={ev.id || ev.slug || i} ev={ev} />
