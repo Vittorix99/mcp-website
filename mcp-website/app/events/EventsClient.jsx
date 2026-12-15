@@ -72,7 +72,7 @@ function Labels({ ev }) {
   )
 }
 
-function EventImage({ image, alt }) {
+function EventImage({ image, alt, priority = false }) {
   const [src, setSrc] = useState(null)
   useEffect(() => {
     let alive = true
@@ -82,10 +82,10 @@ function EventImage({ image, alt }) {
       .catch(() => {})
     return () => { alive = false }
   }, [image])
-  return <img src={src || FALLBACK_POSTER} alt={src ? alt : ""} loading="lazy" />
+  return <img src={src || FALLBACK_POSTER} alt={src ? alt : ""} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : undefined} />
 }
 
-function UpcomingEvent({ ev }) {
+function UpcomingEvent({ ev, first = false }) {
   const href = getRoute(routes.events.details, ev.slug)
   const lineup = (ev.lineup || []).filter((a) => a && a.trim() !== "")
   const doors = ev.startTime && ev.endTime ? `${ev.startTime} – ${ev.endTime}` : ev.startTime || ""
@@ -100,7 +100,7 @@ function UpcomingEvent({ ev }) {
   return (
     <article className="next ev-next">
       <Link className="poster" href={href} tabIndex={-1} aria-hidden="true">
-        <EventImage image={ev.image} alt="" />
+        <EventImage image={ev.image} alt="" priority={first} />
       </Link>
       <div>
         <Labels ev={ev} />
@@ -215,7 +215,7 @@ export default function EventsClient({ initialEvents, initialError }) {
         {error && <p className="ev-msg ev-error" role="alert">{error}</p>}
         {empty && <p className="ev-msg">No events found.</p>}
         {upcoming.map((ev, i) => (
-          <UpcomingEvent key={ev.id || ev.slug || i} ev={ev} />
+          <UpcomingEvent key={ev.id || ev.slug || i} ev={ev} first={i === 0} />
         ))}
       </section>
       {past.length > 0 && (

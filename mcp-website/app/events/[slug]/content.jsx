@@ -64,7 +64,7 @@ function EventTop({ event, imageUrl, imageResolved }) {
   const timeStr = event?.startTime ? `${event.startTime}${event.endTime ? ` — ${event.endTime}` : ""}` : null
   const facts = [
     ["Date", formatDateDisplay(event?.date)],
-    timeStr ? ["Doors", timeStr] : null,
+    timeStr ? ["Time", timeStr] : null,
     lineup.length ? ["Line-up", lineup.join(" · ")] : null,
     location ? ["Area", location] : null,
     ["Location", "Exact address revealed after purchase"],

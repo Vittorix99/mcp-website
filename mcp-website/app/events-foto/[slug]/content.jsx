@@ -179,7 +179,7 @@ export function EventContent({
               onClose={() => setSelectedImage(null)}
               onPrev={goPrev}
               onNext={goNext}
-              position={hasIndex && images.length > 1 ? `${selectedImage.index + 1} / ${images.length}` : undefined}
+              position={hasIndex && images.length > 1 ? `${(currentPage - 1) * pageSize + selectedImage.index + 1} / ${totalLength > 0 ? totalLength : images.length}` : undefined}
               onDownload={() => {
                 const link = document.createElement("a")
                 link.href = selectedImage?.fullSrc || selectedImage?.src
