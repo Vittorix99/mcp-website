@@ -58,7 +58,7 @@ function Labels({ event }) {
   )
 }
 
-function EventTop({ event, imageUrl }) {
+function EventTop({ event, imageUrl, imageResolved }) {
   const lineup = (event?.lineup || []).filter((a) => a?.trim?.())
   const location = event?.locationHint || event?.location
   const timeStr = event?.startTime ? `${event.startTime}${event.endTime ? ` — ${event.endTime}` : ""}` : null
@@ -70,13 +70,20 @@ function EventTop({ event, imageUrl }) {
     ["Location", "Exact address revealed after purchase"],
   ].filter((row) => row && row[1])
   const canBuy = (event?.status || EVENT_STATUSES.ACTIVE) === EVENT_STATUSES.ACTIVE
+  // Generic poster only when the event has no image (or it failed to load); while the URL
+  // resolves the 4:5 box is reserved and left empty, so there is no wrong-art flash or shift.
+  const showFallback = !event?.image || (imageResolved && !imageUrl)
 
   return (
     <section className="c-paper evd-top">
       <Link href="/events" className="evd-back">← All Events</Link>
       <div className="next evd-next">
-        <div className={`poster${imageUrl ? "" : " is-fallback"}`}>
-          <img src={imageUrl || FALLBACK_POSTER} alt={imageUrl ? event?.title || "Event poster" : ""} />
+        <div className={`poster${showFallback ? " is-fallback" : ""}`}>
+          {showFallback ? (
+            <img src={FALLBACK_POSTER} alt="" loading="eager" fetchPriority="high" />
+          ) : (
+            imageUrl && <img src={imageUrl} alt={event?.title || "Event poster"} loading="eager" fetchPriority="high" />
+          )}
         </div>
         <div className="evd-main">
           <Labels event={event} />
@@ -141,7 +148,10 @@ function EventInfo({ event }) {
           </div>
 
           <div className="evd-block">
-            <h2 className="evd-label">From the Night</h2>
+            <div className="evd-label-row">
+              <h2 className="evd-label">From the Night</h2>
+              {hasPhotos && <Link href={galleryHref} className="btn evd-gallery-link">View Full Gallery →</Link>}
+            </div>
             {hasPhotos ? (
               <>
                 <p className="evd-note">
@@ -197,6 +207,7 @@ function ErrorBanner({ msg }) {
 export function EventContent({ id, event, settings, error }) {
   const [showInfo, setShowInfo] = useState(Boolean(settings?.payment_blocked))
   const [eventImageUrl, setEventImageUrl] = useState(null)
+  const [imageResolved, setImageResolved] = useState(false)
 
   useEffect(() => {
     if (event && analytics) {
@@ -219,17 +230,25 @@ export function EventContent({ id, event, settings, error }) {
 
     if (!event?.image) {
       setEventImageUrl(null)
+      setImageResolved(true)
       return () => {
         mounted = false
       }
     }
 
+    setImageResolved(false)
     getImageUrl("events", `${event.image}.jpg`)
       .then((url) => {
-        if (mounted) setEventImageUrl(url)
+        if (mounted) {
+          setEventImageUrl(url)
+          setImageResolved(true)
+        }
       })
       .catch(() => {
-        if (mounted) setEventImageUrl(null)
+        if (mounted) {
+          setEventImageUrl(null)
+          setImageResolved(true)
+        }
       })
 
     return () => {
@@ -252,7 +271,7 @@ export function EventContent({ id, event, settings, error }) {
         intestatario={settings.company_intestatario}
       />
 
-      <EventTop event={event} imageUrl={eventImageUrl} />
+      <EventTop event={event} imageUrl={eventImageUrl} imageResolved={imageResolved} />
 
       {/* Purchase section */}
       <Suspense fallback={<LoadingSpinner />}>

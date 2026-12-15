@@ -19,10 +19,9 @@
   align-items: center;
 }
 [data-ws9] .evd-next > * { min-width: 0; }
-[data-ws9] .next.evd-next .poster { display: block; aspect-ratio: auto; }
-[data-ws9] .next.evd-next .poster img { height: auto; object-fit: contain; }
-[data-ws9] .next.evd-next .poster.is-fallback { aspect-ratio: 4 / 5; }
-[data-ws9] .next.evd-next .poster.is-fallback img { height: 100%; object-fit: cover; }
+[data-ws9] .next.evd-next .poster { display: block; }
+[data-ws9] .next.evd-next .poster img { object-fit: contain; }
+[data-ws9] .next.evd-next .poster.is-fallback img { object-fit: cover; }
 [data-ws9] .evd-tags { display: flex; gap: 8px; flex-wrap: wrap; }
 [data-ws9] .evd-next .title {
   display: block;
@@ -51,6 +50,18 @@
   padding-top: 10px;
   margin-bottom: 20px;
 }
+[data-ws9] .evd-label-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  border-top: 3px solid currentColor;
+  padding-top: 10px;
+  margin-bottom: 20px;
+}
+[data-ws9] .evd-label-row .evd-label { border: 0; padding: 0; margin: 0; }
+[data-ws9] .evd-gallery-link { min-height: 44px; }
 [data-ws9] .evd-note {
   max-width: 62ch;
   font-size: 20px;
@@ -96,6 +107,7 @@
 [data-ws9] .evd-error p { font-weight: 700; font-size: clamp(22px, 3vw, 32px); margin-bottom: 24px; }
 
 /* ---------- purchase band ---------- */
+[data-ws9] .evp { scroll-margin-top: var(--header-h, 68px); }
 [data-ws9] .evp-grid {
   display: grid;
   grid-template-columns: 5fr 7fr;
