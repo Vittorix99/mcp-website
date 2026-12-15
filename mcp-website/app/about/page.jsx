@@ -1,5 +1,6 @@
 import { AboutUs } from "@/components/pages/AboutUs"
 import { getBaseUrlFromEnv } from "@/lib/seo/base-url"
+import "./about.css"
 
 const baseUrl = getBaseUrlFromEnv()
 
@@ -10,9 +11,5 @@ export const metadata = {
 }
 
 export default function AboutPage() {
-  return (
-    <div style={{ minHeight: "100svh", background: "#080808", paddingTop: "80px" }}>
-      <AboutUs />
-    </div>
-  )
+  return <AboutUs />
 }
