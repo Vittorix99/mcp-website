@@ -1,10 +1,12 @@
 "use client"
 
 import { usePathname } from "next/navigation"
+import { usesSiteChrome } from "@/components/site/SiteShell"
 
 export function WavePatternOverlay() {
   const pathname = usePathname()
-  if (pathname === "/" || pathname?.startsWith("/admin/home-preview")) return null
+  // Legacy decoration: only for routes that keep the legacy chrome (admin); WS9 pages draw their own bands.
+  if (pathname === "/" || pathname?.startsWith("/admin/home-preview") || usesSiteChrome(pathname)) return null
   return <div className="wave-pattern fixed inset-0 opacity-10 pointer-events-none" />
 }
 

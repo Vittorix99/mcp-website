@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useRef } from "react"
+import { useCallback, useEffect, useRef } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { HeaderBar } from "./HeaderBar"
@@ -15,7 +15,12 @@ export function SiteHeader() {
 
   const apply = useCallback(() => {
     applyHeaderColors(headerRef.current, markRef.current, currentRef.current, true)
+    // The page canvas (overscroll, rubber band) takes the colour of the band under the header,
+    // so the legacy dark body never shows as a strip on paper pages.
+    if (currentRef.current) document.body.style.backgroundColor = currentRef.current.bg
   }, [])
+
+  useEffect(() => () => document.body.style.removeProperty("background-color"), [])
 
   useSectionColors({
     headerRef,

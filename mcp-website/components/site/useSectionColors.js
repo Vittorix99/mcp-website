@@ -137,11 +137,33 @@ export function useSectionColors({
       window.addEventListener("scroll", onScroll, { passive: true })
     }
     window.addEventListener("resize", observe)
-    const mutations = observeChanges && main && typeof MutationObserver !== "undefined" ? new MutationObserver(rescan) : null
-    mutations?.observe(main, { childList: true, subtree: true })
+    // Bands only live as children of <main> or of a [data-ws9-reset] wrapper that is a
+    // direct child of <main>, so those are the only nodes watched (childList, no subtree):
+    // DOM churn deeper in the pages (lists, forms, galleries) no longer triggers rescans.
+    // Rescans are coalesced to one per frame.
+    let mutations = null
+    let rescanFrame = 0
+    if (observeChanges && main && typeof MutationObserver !== "undefined") {
+      const watch = () => {
+        mutations.observe(main, { childList: true })
+        Array.from(main.children).forEach((el) => {
+          if (el.hasAttribute("data-ws9-reset")) mutations.observe(el, { childList: true })
+        })
+      }
+      mutations = new MutationObserver(() => {
+        if (rescanFrame) return
+        rescanFrame = window.requestAnimationFrame(() => {
+          rescanFrame = 0
+          watch()
+          rescan()
+        })
+      })
+      watch()
+    }
     return () => {
       window.removeEventListener("resize", observe)
       window.removeEventListener("scroll", onScroll)
+      if (rescanFrame) window.cancelAnimationFrame(rescanFrame)
       mutations?.disconnect()
       if (observer) observer.disconnect()
     }
