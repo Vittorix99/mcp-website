@@ -78,6 +78,23 @@ const ImageModal = ({ imageUrl, onClose, onDownload, onPrev, onNext, position })
     }
   }, [])
 
+  // Backdrop click closes; clicks on controls or on the visible photo do not.
+  // The <img> fills the stage (object-fit: contain), so test the drawn photo rect.
+  const handleBackdropClick = (e) => {
+    const t = e.target
+    if (t.closest && t.closest("button")) return
+    if (t.tagName === "IMG" && t.naturalWidth && t.naturalHeight) {
+      const box = t.getBoundingClientRect()
+      const scale = Math.min(box.width / t.naturalWidth, box.height / t.naturalHeight)
+      const w = t.naturalWidth * scale
+      const h = t.naturalHeight * scale
+      const left = box.left + (box.width - w) / 2
+      const top = box.top + (box.height - h) / 2
+      if (e.clientX >= left && e.clientX <= left + w && e.clientY >= top && e.clientY <= top + h) return
+    }
+    onClose?.()
+  }
+
   return (
     <motion.div
       ref={dialogRef}
@@ -88,9 +105,9 @@ const ImageModal = ({ imageUrl, onClose, onDownload, onPrev, onNext, position })
       role="dialog"
       aria-modal="true"
       aria-label="Photo viewer"
-      onClick={onClose}
+      onClick={handleBackdropClick}
     >
-      <div className="phm-stage" onClick={(e) => e.stopPropagation()}>
+      <div className="phm-stage">
         {imageLoaded ? (
           <NextImage
             src={imageUrl || "/placeholder.svg"}
@@ -105,7 +122,7 @@ const ImageModal = ({ imageUrl, onClose, onDownload, onPrev, onNext, position })
         )}
       </div>
 
-      <div className="phm-bar" onClick={(e) => e.stopPropagation()}>
+      <div className="phm-bar">
         {position ? <span className="phm-count" aria-live="polite">{position}</span> : <span />}
         <button ref={closeRef} type="button" className="phm-btn" onClick={onClose} aria-label="Close photo">
           <X size={24} aria-hidden="true" />
@@ -133,7 +150,7 @@ const ImageModal = ({ imageUrl, onClose, onDownload, onPrev, onNext, position })
         </button>
       )}
 
-      <div className="phm-foot" onClick={(e) => e.stopPropagation()}>
+      <div className="phm-foot">
         <button type="button" className="phm-btn phm-dl" onClick={onDownload}>
           <Download size={22} aria-hidden="true" />
           <span>Download Original</span>
