@@ -2,7 +2,7 @@
    (.d .head .btn .wave .mixes .mix .play .next .poster .facts .tag .c-*). */
 
 /* ---------- shared ---------- */
-[data-ws9] .rd-page h1.d { font-size: clamp(52px, 9vw, 150px); overflow-wrap: anywhere; }
+[data-ws9] .rd-top h1.d { font-size: clamp(52px, 9vw, 150px); overflow-wrap: anywhere; }
 [data-ws9] .rd-back {
   display: inline-flex;
   align-items: center;
@@ -83,8 +83,8 @@
 [data-ws9] .rd-tags { display: flex; gap: 8px; flex-wrap: wrap; }
 [data-ws9] .rd-next .title {
   display: block;
-  font-size: clamp(36px, 6vw, 96px);
-  margin: 14px 0 28px;
+  font-size: clamp(32px, 4.6vw, 72px); /* episode titles run long: keep facts and Play above the fold */
+  margin: 14px 0 24px;
   overflow-wrap: anywhere;
 }
 [data-ws9] .rd-next .facts div { min-width: 0; }
