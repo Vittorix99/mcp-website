@@ -3,15 +3,15 @@
 import { useState, useMemo, useEffect } from "react"
 import Link from "next/link"
 import { RadioCard } from "@/components/pages/RadioCard"
-import { useReveal } from "@/hooks/useReveal"
+import { usePauseMotion } from "@/hooks/usePauseMotion"
 import { getPublishedEpisodes, getRadioSeasons } from "@/services/radio"
 
-const ACC = "#E07800"
-const HN = "var(--font-helvetica), Helvetica, Arial, sans-serif"
-const CH = "var(--font-charter), Georgia, serif"
+import "./radio.css"
+
+const SOUNDCLOUD_URL = "https://soundcloud.com/music_connectingpeople"
 
 export default function RadioClient({ initialEpisodes = [], initialSeasons = [] }) {
-  useReveal()
+  const { paused } = usePauseMotion()
   const [episodes, setEpisodes] = useState(initialEpisodes)
   const [seasons, setSeasons] = useState(initialSeasons)
   const [loading, setLoading] = useState(false)
@@ -68,129 +68,59 @@ export default function RadioClient({ initialEpisodes = [], initialSeasons = [] 
   const totalEpisodes = episodes.length
 
   return (
-    <div style={{ minHeight: "100svh", background: "#080808", paddingTop: "100px" }}>
+    <div data-ws9-reset className="rd-page">
+      <section className="c-teal rd-top">
+        <Link href="/" className="rd-back">← Home</Link>
 
-      {/* Page header */}
-      <div style={{ padding: "40px 40px 0" }}>
-        <Link href="/" style={{
-          fontFamily: HN, fontSize: "9px", letterSpacing: "0.32em",
-          textTransform: "uppercase", color: "rgba(245,243,239,0.35)",
-          textDecoration: "none", display: "block", marginBottom: "28px",
-        }}>← Home</Link>
-
-        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", flexWrap: "wrap", gap: "16px", marginBottom: "16px" }}>
-          <h1 style={{
-            fontFamily: HN, fontWeight: 900,
-            fontSize: "clamp(48px,10vw,120px)", letterSpacing: "-0.04em",
-            textTransform: "uppercase", color: "#F5F3EF", lineHeight: 0.84,
-            margin: 0,
-          }}>MCP Radio</h1>
-          <a
-            href="https://soundcloud.com/music_connectingpeople"
-            target="_blank"
-            rel="noreferrer"
-            style={{
-              fontFamily: HN, fontSize: "10px", fontWeight: 700,
-              letterSpacing: "0.26em", textTransform: "uppercase",
-              color: "rgba(245,243,239,0.4)", textDecoration: "none",
-              borderBottom: "1px solid rgba(245,243,239,0.14)", paddingBottom: "2px",
-              marginBottom: "12px",
-            }}
-          >SoundCloud ↗</a>
-        </div>
-        <p style={{
-          fontFamily: CH, fontSize: "16px", fontStyle: "italic",
-          color: "rgba(245,243,239,0.35)", marginBottom: "64px",
-        }}>
-          {totalEpisodes > 0 ? `${totalEpisodes} episode${totalEpisodes !== 1 ? "s" : ""} · available on SoundCloud` : "Available on SoundCloud"}
-        </p>
-      </div>
-
-      {/* Loading / error */}
-      {loading && (
-        <p style={{ fontFamily: HN, fontSize: "10px", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,243,239,0.3)", padding: "0 40px" }}>
-          Loading…
-        </p>
-      )}
-      {error && (
-        <p style={{ fontFamily: CH, fontSize: "14px", color: "#D10000", padding: "0 40px" }}>{error}</p>
-      )}
-      {!loading && !error && totalEpisodes === 0 && (
-        <p style={{ fontFamily: CH, fontSize: "16px", fontStyle: "italic", color: "rgba(245,243,239,0.35)", padding: "0 40px" }}>
-          No episodes available yet.
-        </p>
-      )}
-
-      {/* Seasons + episode grids */}
-      {seasonedGroups.map(({ season, episodes: eps }, gi) => (
-        <div key={season?.id || gi} style={{ marginBottom: "80px" }}>
-
-          {/* Season header */}
-          {season && (
-            <div style={{
-              padding: "0 40px", marginBottom: "32px",
-              display: "flex", alignItems: "baseline", gap: "24px",
-            }}>
-              <div style={{ width: "3px", height: "36px", background: ACC, flexShrink: 0, alignSelf: "center" }} />
-              <div>
-                <p style={{
-                  fontFamily: HN, fontSize: "8px", fontWeight: 700,
-                  letterSpacing: "0.4em", textTransform: "uppercase",
-                  color: ACC, margin: "0 0 4px",
-                }}>Season · {season.year}</p>
-                <h2 style={{
-                  fontFamily: HN, fontWeight: 900,
-                  fontSize: "clamp(22px,3vw,38px)", letterSpacing: "-0.025em",
-                  textTransform: "uppercase", color: "#F5F3EF", margin: 0,
-                  lineHeight: 1,
-                }}>{season.name}</h2>
-                {season.description && (
-                  <p style={{
-                    fontFamily: CH, fontSize: "14px", fontStyle: "italic",
-                    color: "rgba(245,243,239,0.45)", margin: "8px 0 0", maxWidth: "480px",
-                  }}>{season.description}</p>
-                )}
-              </div>
-              <span style={{
-                fontFamily: HN, fontSize: "10px", letterSpacing: "0.2em",
-                textTransform: "uppercase", color: "rgba(245,243,239,0.18)",
-                marginLeft: "auto",
-              }}>{eps.length} ep.</span>
-            </div>
-          )}
-
-          {/* Episodes grid */}
-          <div className="radio-grid">
-            {eps.map((ep, i) => (
-              <RadioCard key={ep.id || i} episode={ep} index={i} />
-            ))}
+        <div className="head">
+          <div>
+            <h1 className="d">MCP radio</h1>
+            <p className="rd-count">
+              {totalEpisodes > 0 ? `${totalEpisodes} episode${totalEpisodes !== 1 ? "s" : ""} · available on SoundCloud` : "Available on SoundCloud"}
+            </p>
           </div>
-
-          {/* Season separator */}
-          {gi < seasonedGroups.length - 1 && (
-            <div style={{
-              margin: "64px 40px 0",
-              height: "1px",
-              background: "linear-gradient(to right, rgba(224,120,0,0.25), transparent)",
-            }} />
-          )}
+          <div className="actions">
+            <a className="btn" href={SOUNDCLOUD_URL} target="_blank" rel="noreferrer">
+              SoundCloud ↗
+            </a>
+          </div>
         </div>
-      ))}
+        <div className={`wave${paused ? " is-paused" : ""}`} aria-hidden="true" />
 
-      {/* Footer link */}
-      <div style={{ padding: "0 40px 80px", textAlign: "center" }}>
-        <a
-          href="https://soundcloud.com/music_connectingpeople"
-          target="_blank"
-          rel="noreferrer"
-          style={{
-            fontFamily: HN, fontSize: "10px", fontWeight: 700,
-            letterSpacing: "0.26em", textTransform: "uppercase",
-            color: "rgba(245,243,239,0.4)", textDecoration: "none",
-            borderBottom: "1px solid rgba(245,243,239,0.14)", paddingBottom: "2px",
-          }}
-        >Explore on SoundCloud ↗</a>
-      </div>
+        {loading && <p className="rd-msg" role="status">Loading…</p>}
+        {error && <p className="rd-msg rd-error" role="alert">{error}</p>}
+        {!loading && !error && totalEpisodes === 0 && (
+          <p className="rd-msg">No episodes available yet.</p>
+        )}
+
+        {seasonedGroups.map(({ season, episodes: eps }, gi) => (
+          eps.length > 0 && (
+            <div key={season?.id || gi} className="rd-group">
+              {season && (
+                <div className="rd-season">
+                  <div>
+                    <p className="rd-kicker">Season · {season.year}</p>
+                    <h2 className="d">{season.name}</h2>
+                    {season.description && <p className="rd-season-desc">{season.description}</p>}
+                  </div>
+                  <span className="rd-eps">{eps.length} ep.</span>
+                </div>
+              )}
+              <div className="mixes">
+                {eps.map((ep, i) => (
+                  <RadioCard key={ep.id || i} episode={ep} />
+                ))}
+              </div>
+            </div>
+          )
+        ))}
+
+        <div className="rd-more">
+          <a className="btn" href={SOUNDCLOUD_URL} target="_blank" rel="noreferrer">
+            Explore on SoundCloud ↗
+          </a>
+        </div>
+      </section>
     </div>
   )
 }
