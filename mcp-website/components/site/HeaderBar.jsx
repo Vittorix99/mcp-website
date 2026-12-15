@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { useUser } from "@/contexts/userContext"
 import { logout } from "@/config/firebase"
 import { routes } from "@/config/routes"
@@ -22,6 +23,9 @@ const NAV_LINKS = [
  */
 export function HeaderBar({ headerRef, mark }) {
   const { user, isAdmin } = useUser()
+  const pathname = usePathname()
+  const current = (href) =>
+    pathname && (pathname === href || pathname.startsWith(`${href}/`)) ? "page" : undefined
   const [loginOpen, setLoginOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
 
@@ -69,7 +73,7 @@ export function HeaderBar({ headerRef, mark }) {
             {menuOpen ? "Close" : "Menu"}
           </button>
           {NAV_LINKS.map((l) => (
-            <Link key={l.href} href={l.href}>
+            <Link key={l.href} href={l.href} aria-current={current(l.href)}>
               {l.label}
             </Link>
           ))}
@@ -94,7 +98,7 @@ export function HeaderBar({ headerRef, mark }) {
       {menuOpen && (
         <div id="home-menu" className="menu" role="dialog" aria-modal="true" aria-label="Menu" data-ws9-reset>
           {NAV_LINKS.map((l) => (
-            <Link key={l.href} href={l.href} className="d big" onClick={closeMenu}>
+            <Link key={l.href} href={l.href} className="d big" aria-current={current(l.href)} onClick={closeMenu}>
               {l.label}
             </Link>
           ))}

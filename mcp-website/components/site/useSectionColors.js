@@ -5,10 +5,16 @@ import { useEffect } from "react"
 // A 1px line this far below the viewport top tells which section is under the header.
 const PROBE_Y = 40
 
+const NON_RENDERED = new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT", "LINK", "META"])
+
+// Rendered element children of <main>: skips script/style/template and display:none.
 function sectionsOf(root) {
   if (!root) return []
   const main = root.querySelector("main")
-  return main ? Array.from(main.children) : []
+  if (!main) return []
+  return Array.from(main.children).filter(
+    (el) => !NON_RENDERED.has(el.tagName) && window.getComputedStyle(el).display !== "none"
+  )
 }
 
 function isTransparent(color) {
@@ -98,12 +104,34 @@ export function useSectionColors({
       observe()
     }
 
+    // Site pages: <main> has top padding, so the probe can sit above every
+    // section (scroll 0); then the first rendered section drives the colours.
+    let ticking = false
+    const checkTop = () => {
+      ticking = false
+      const first = sectionsOf(root)[0]
+      if (first && first.getBoundingClientRect().top > PROBE_Y) {
+        currentRef.current = classify(first)
+        apply()
+      }
+    }
+    const onScroll = () => {
+      if (ticking) return
+      ticking = true
+      window.requestAnimationFrame(checkTop)
+    }
+
     rescan()
+    if (observeChanges) {
+      checkTop()
+      window.addEventListener("scroll", onScroll, { passive: true })
+    }
     window.addEventListener("resize", observe)
     const mutations = observeChanges && main && typeof MutationObserver !== "undefined" ? new MutationObserver(rescan) : null
     mutations?.observe(main, { childList: true })
     return () => {
       window.removeEventListener("resize", observe)
+      window.removeEventListener("scroll", onScroll)
       mutations?.disconnect()
       if (observer) observer.disconnect()
     }

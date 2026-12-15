@@ -5,11 +5,12 @@ import { legalInfo, socialLinks, iubendaLinks } from "@/config/legal-info"
 import { routes } from "@/config/routes"
 import { usePauseMotion } from "@/hooks/usePauseMotion"
 
-export function HomeFooter() {
+export function HomeFooter({ extra = null }) {
   const { paused, toggle } = usePauseMotion()
 
   return (
     <footer className="home-footer" data-ws9-reset>
+      {extra}
       <span className="logo" role="img" aria-label="Music Connecting People" />
       <div className="links">
         <a href={socialLinks.instagram} target="_blank" rel="noreferrer">

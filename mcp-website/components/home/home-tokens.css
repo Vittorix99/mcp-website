@@ -138,7 +138,7 @@
 [data-home-root] .join .news .ulabel { margin-top: 0; }
 
 /* Reel button sits on the dark scrim over video */
-[data-home-root] .reel .over { --ring: var(--paper); }
+[data-home-root] .reel .over { --ws9-ring: var(--paper); }
 
 @media (max-width: 860px) {
   [data-home-root] .reel { grid-template-columns: 1fr; }
