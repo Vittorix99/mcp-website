@@ -1,5 +1,4 @@
 /* /events: WS9 restyle. Reuses ws9-base primitives (.d .head .btn .facts .tag .posters .card). */
-[data-ws9] .ev-page { min-height: 60svh; }
 [data-ws9] .ev-page h1.d { font-size: clamp(52px, 9vw, 150px); }
 [data-ws9] .ev-top .head .actions { display: flex; gap: 12px; flex-wrap: wrap; }
 [data-ws9] .ev-filter { text-transform: capitalize; }
@@ -14,7 +13,7 @@
   padding: clamp(24px, 3vw, 48px) 0;
 }
 [data-ws9] .ev-next + .ev-next { border-top: 3px solid var(--ink); margin-top: clamp(16px, 3vw, 40px); padding-top: clamp(40px, 5vw, 72px); }
-[data-ws9] .ev-next .poster { display: block; aspect-ratio: 4 / 5; transform: rotate(-2.2deg); box-shadow: 14px 14px 0 var(--orange); background: var(--ink); overflow: hidden; }
+[data-ws9] .ev-next .poster { display: block; }
 [data-ws9] .ev-next:nth-of-type(even) .poster { transform: rotate(1.8deg); }
 [data-ws9] .ev-next .title { display: block; font-size: clamp(40px, 6.4vw, 108px); margin: 14px 0 28px; }
 [data-ws9] .ev-tags { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -27,7 +26,8 @@
   [data-ws9] .ev-next .poster { max-width: 420px; width: calc(100% - 14px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-ws9] .ev-next .poster { transform: none; }
+  [data-ws9] .next.ev-next .poster,
+  [data-ws9] .next.ev-next:nth-of-type(even) .poster { transform: none; }
 }
 
 /* long unbroken titles must not stretch the grid tracks */

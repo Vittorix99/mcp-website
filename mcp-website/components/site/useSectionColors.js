@@ -7,14 +7,24 @@ const PROBE_Y = 40
 
 const NON_RENDERED = new Set(["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT", "LINK", "META"])
 
-// Rendered element children of <main>: skips script/style/template and display:none.
+// Bands: rendered <section> children of <main>, plus the <section> children of a
+// [data-ws9-reset] page wrapper that is a direct child of <main>, in document order.
+// Other main children (home sections are plain children) are taken as they are.
 function sectionsOf(root) {
   if (!root) return []
   const main = root.querySelector("main")
   if (!main) return []
-  return Array.from(main.children).filter(
-    (el) => !NON_RENDERED.has(el.tagName) && window.getComputedStyle(el).display !== "none"
-  )
+  const rendered = (el) => !NON_RENDERED.has(el.tagName) && window.getComputedStyle(el).display !== "none"
+  const out = []
+  Array.from(main.children).forEach((el) => {
+    if (!rendered(el)) return
+    if (el.hasAttribute("data-ws9-reset")) {
+      Array.from(el.children).filter((c) => c.tagName === "SECTION" && rendered(c)).forEach((c) => out.push(c))
+    } else {
+      out.push(el)
+    }
+  })
+  return out
 }
 
 function isTransparent(color) {
@@ -128,7 +138,7 @@ export function useSectionColors({
     }
     window.addEventListener("resize", observe)
     const mutations = observeChanges && main && typeof MutationObserver !== "undefined" ? new MutationObserver(rescan) : null
-    mutations?.observe(main, { childList: true })
+    mutations?.observe(main, { childList: true, subtree: true })
     return () => {
       window.removeEventListener("resize", observe)
       window.removeEventListener("scroll", onScroll)

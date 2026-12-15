@@ -98,7 +98,7 @@ function UpcomingEvent({ ev }) {
   const isActive = ev.status === EVENT_STATUSES.ACTIVE
 
   return (
-    <article className="ev-next">
+    <article className="next ev-next">
       <Link className="poster" href={href} tabIndex={-1} aria-hidden="true">
         <EventImage image={ev.image} alt="" />
       </Link>

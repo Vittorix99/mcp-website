@@ -138,6 +138,14 @@
 [data-ws9][data-site-root] .dash-topbar { top: var(--header-h); }
 [data-ws9][data-site-root] > main { padding-top: var(--header-h); }
 
+/* restyled site pages fill the viewport under the header; the last band stretches to the footer */
+[data-ws9][data-site-root] main > [data-ws9-reset] {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--vh, 1vh) * 100 - var(--header-h));
+}
+[data-ws9][data-site-root] main > [data-ws9-reset] > section:last-child { flex: 1 0 auto; }
+
 /* sections */
 [data-ws9-reset] section {
   position: relative;
