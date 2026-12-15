@@ -5,11 +5,11 @@ import Link from "next/link"
 import { getAllEvents } from "@/services/events"
 import { routes, getRoute } from "@/config/routes"
 import { useReveal } from "@/hooks/useReveal"
-import { EVENT_STATUSES } from "@/config/events-utils"
+import { EVENT_STATUSES, PURCHASE_MODES } from "@/config/events-utils"
+import { getImageUrl } from "@/config/firebaseStorage"
+import "./events.css"
 
-const ACC = "#E07800"
-const HN = "var(--font-helvetica), Helvetica, Arial, sans-serif"
-const CH = "var(--font-charter), Georgia, serif"
+const FALLBACK_POSTER = "/videos/oneshot-home-poster.jpg"
 
 function parseEventDate(dateString) {
   try {
@@ -29,92 +29,120 @@ function formatEventDate(dateString) {
   }
 }
 
-function EventRow({ ev, index }) {
-  const [hov, setHov] = useState(false)
-  const eventHref = getRoute(routes.events.details, ev.slug)
-  const today = new Date()
-  const eventDate = parseEventDate(ev.date)
-  const isPast = eventDate < today
-  const isSoon = ev.status === EVENT_STATUSES.COMING_SOON
-  const isActive = !isSoon && (ev.status === EVENT_STATUSES.ACTIVE || !isPast)
+function formatLongDate(dateStr) {
+  const [day, month, year] = String(dateStr || "").split("-").map(Number)
+  if (!day || !month || !year) return dateStr || ""
+  return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString("en-GB", {
+    weekday: "long", day: "numeric", month: "long", timeZone: "UTC",
+  })
+}
+
+function formatMonth(dateStr) {
+  const [, month, year] = String(dateStr || "").split("-").map(Number)
+  if (!month || !year) return "MCP"
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("en-GB", {
+    month: "short", year: "numeric", timeZone: "UTC",
+  })
+}
+
+// Labels that must stay visible: availability and who can buy.
+function eventLabels(ev) {
+  const labels = []
+  if (ev.status === EVENT_STATUSES.COMING_SOON) labels.push("Coming soon")
+  if (ev.status === EVENT_STATUSES.SOLD_OUT) labels.push("Sold out")
+  if (ev.status === EVENT_STATUSES.ENDED) labels.push("Ended")
+  const mode = ev.purchase_mode || ev.purchaseMode
+  if (mode === PURCHASE_MODES.ONLY_MEMBERS || mode === PURCHASE_MODES.ONLY_ALREADY_REGISTERED_MEMBERS) {
+    labels.push("Members only")
+  } else if (mode === PURCHASE_MODES.ON_REQUEST) {
+    labels.push("On request")
+  }
+  return labels
+}
+
+function Labels({ ev }) {
+  const labels = eventLabels(ev)
+  if (labels.length === 0) return null
+  return (
+    <span className="ev-tags">
+      {labels.map((label) => (
+        <span key={label} className="tag">{label}</span>
+      ))}
+    </span>
+  )
+}
+
+function EventImage({ image, alt }) {
+  const [src, setSrc] = useState(null)
+  useEffect(() => {
+    let alive = true
+    if (!image) return undefined
+    getImageUrl("events", `${image}.jpg`)
+      .then((url) => { if (alive && url) setSrc(url) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [image])
+  return <img src={src || FALLBACK_POSTER} alt={src ? alt : ""} loading="lazy" />
+}
+
+function UpcomingEvent({ ev }) {
+  const href = getRoute(routes.events.details, ev.slug)
+  const lineup = (ev.lineup || []).filter((a) => a && a.trim() !== "")
+  const doors = ev.startTime && ev.endTime ? `${ev.startTime} – ${ev.endTime}` : ev.startTime || ""
+  const facts = [
+    ["Date", formatLongDate(ev.date)],
+    ["Doors", doors],
+    ["Line-up", lineup.join(" · ")],
+    ["Location", ev.locationHint || ev.location || "Sent after purchase"],
+  ].filter(([, value]) => value)
+  const isActive = ev.status === EVENT_STATUSES.ACTIVE
 
   return (
-    <div
-      onMouseEnter={() => setHov(true)}
-      onMouseLeave={() => setHov(false)}
-      style={{
-        display: "grid", gridTemplateColumns: "72px 1fr auto",
-        gap: "28px", alignItems: "center",
-        padding: `28px 0 28px ${hov ? "18px" : "0"}`,
-        borderBottom: "1px solid rgba(245,243,239,0.06)",
-        borderLeft: hov ? `3px solid ${ACC}` : "3px solid transparent",
-        background: hov ? "rgba(224,120,0,0.025)" : "transparent",
-        cursor: "pointer", transition: "all 0.2s",
-      }}
-      onClick={() => window.location.href = eventHref}
-    >
-      <p style={{ fontFamily: HN, fontSize: "11px", fontWeight: 700, color: ACC, letterSpacing: "0.1em", margin: 0 }}>
-        {String(index + 1).padStart(2, "0")}
-      </p>
+    <article className="ev-next">
+      <Link className="poster" href={href} tabIndex={-1} aria-hidden="true">
+        <EventImage image={ev.image} alt="" />
+      </Link>
       <div>
-        <h3 style={{
-          fontFamily: HN, fontWeight: 900,
-          fontSize: "clamp(18px,3vw,34px)", letterSpacing: "-0.02em",
-          textTransform: "uppercase",
-          color: hov ? "#F5F3EF" : "rgba(245,243,239,0.82)",
-          transition: "color 0.2s", margin: 0,
-        }}>{ev.title}</h3>
-        <div style={{ display: "flex", gap: "20px", marginTop: "6px", flexWrap: "wrap" }}>
-          <span style={{ fontFamily: CH, fontSize: "13px", fontStyle: "italic", color: "rgba(245,243,239,0.35)" }}>
-            {formatEventDate(ev.date)}
-          </span>
-          {ev.location && (
-            <span style={{ fontFamily: HN, fontSize: "10px", letterSpacing: "0.1em", color: "rgba(245,243,239,0.28)", textTransform: "uppercase" }}>
-              {ev.location}
-            </span>
-          )}
-          {ev.lineup?.length > 0 && (
-            <span style={{ fontFamily: HN, fontSize: "11px", color: "rgba(245,243,239,0.25)" }}>
-              {ev.lineup.filter(a => a.trim()).join(", ")}
-            </span>
-          )}
+        <Labels ev={ev} />
+        <h2 className="d title">{ev.title}</h2>
+        <div className="facts">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <span>{label}</span>
+              <b>{value}</b>
+            </div>
+          ))}
         </div>
+        {isActive ? (
+          <Link className="btn fill" href={href}>
+            {ev.price != null && ev.price !== "" && Number(ev.price) === 0
+              ? "Get your free ticket"
+              : `Get your ticket${Number(ev.price) > 0 ? ` · from €${Number(ev.price)}` : ""}`}
+          </Link>
+        ) : (
+          <Link className="btn" href={href}>
+            More info →
+          </Link>
+        )}
       </div>
-      {isActive && !isPast ? (
-        <Link
-          href={eventHref}
-          onClick={e => e.stopPropagation()}
-          style={{
-            padding: "11px 26px", background: ACC, borderRadius: "2px",
-            fontFamily: HN, fontWeight: 700, fontSize: "9px",
-            letterSpacing: "0.26em", textTransform: "uppercase",
-            color: "#fff", textDecoration: "none", whiteSpace: "nowrap",
-            display: "inline-block",
-          }}
-        >Tickets →</Link>
-      ) : isSoon ? (
-        <span style={{
-          fontFamily: HN, fontSize: "8px", fontWeight: 700,
-          letterSpacing: "0.26em", textTransform: "uppercase",
-          color: "rgba(245,243,239,0.28)",
-          border: "1px solid rgba(245,243,239,0.12)",
-          padding: "10px 18px", whiteSpace: "nowrap",
-        }}>Coming Soon</span>
-      ) : (
-        <Link
-          href={eventHref}
-          onClick={e => e.stopPropagation()}
-          style={{
-            padding: "11px 26px", background: "transparent",
-            border: "1px solid rgba(245,243,239,0.14)", borderRadius: "2px",
-            fontFamily: HN, fontWeight: 400, fontSize: "9px",
-            letterSpacing: "0.2em", textTransform: "uppercase",
-            color: "rgba(245,243,239,0.38)", textDecoration: "none",
-            whiteSpace: "nowrap", display: "inline-block",
-          }}
-        >View Details</Link>
-      )}
-    </div>
+    </article>
+  )
+}
+
+function PastEvent({ ev }) {
+  const href = getRoute(routes.events.details, ev.slug)
+  return (
+    <Link className="card" href={href}>
+      <div className="ph">
+        <EventImage image={ev.image} alt={ev.title || "MCP event"} />
+        <Labels ev={ev} />
+      </div>
+      <h3 className="d">{ev.title}</h3>
+      <small>
+        <span>{formatMonth(ev.date)}</span>
+        <span>DETAILS →</span>
+      </small>
+    </Link>
   )
 }
 
@@ -159,51 +187,46 @@ export default function EventsClient({ initialEvents, initialError }) {
     return sorted
   }, [sorted, activeFilter])
 
+  const today = new Date()
+  const upcoming = filtered.filter((e) => parseEventDate(e.date) >= today)
+  const past = filtered.filter((e) => parseEventDate(e.date) < today)
+  const empty = !loading && !error && filtered.length === 0
+
   return (
-    <div style={{ minHeight: "100svh", background: "#080808", paddingTop: "100px" }}>
-      <div style={{ padding: "40px 40px 0" }}>
-        <h1 style={{
-          fontFamily: HN, fontWeight: 900,
-          fontSize: "clamp(48px,10vw,120px)", letterSpacing: "-0.04em",
-          textTransform: "uppercase", color: "#F5F3EF", lineHeight: 0.84,
-          marginBottom: "40px",
-        }}>All Events</h1>
-
-        {/* Tab filters */}
-        <div style={{ display: "flex", gap: 0, marginBottom: "52px", borderBottom: "1px solid rgba(245,243,239,0.07)" }}>
-          {FILTERS.map(f => (
-            <button key={f} onClick={() => setActiveFilter(f)} style={{
-              background: "none", border: "none", cursor: "pointer",
-              fontFamily: HN, fontSize: "10px",
-              fontWeight: activeFilter === f ? 700 : 400,
-              letterSpacing: "0.28em", textTransform: "uppercase",
-              color: activeFilter === f ? ACC : "rgba(245,243,239,0.32)",
-              padding: "12px 24px 16px",
-              borderBottom: activeFilter === f ? `2px solid ${ACC}` : "2px solid transparent",
-              marginBottom: "-1px", transition: "all 0.2s",
-            }}>{f}</button>
-          ))}
+    <div data-ws9-reset className="ev-page">
+      <section className="c-paper ev-top">
+        <div className="head">
+          <h1 className="d">Events</h1>
+          <div className="actions" role="group" aria-label="Filter events">
+            {FILTERS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={`btn ev-filter${activeFilter === f ? " fill" : ""}`}
+                aria-pressed={activeFilter === f}
+                onClick={() => setActiveFilter(f)}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
-
-      <div style={{ padding: "0 40px 80px" }}>
-        {loading && (
-          <p style={{ fontFamily: HN, fontSize: "11px", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,243,239,0.3)" }}>
-            Loading…
-          </p>
-        )}
-        {error && (
-          <p style={{ fontFamily: CH, fontSize: "14px", color: "#D10000" }}>{error}</p>
-        )}
-        {!loading && !error && filtered.length === 0 && (
-          <p style={{ fontFamily: CH, fontSize: "16px", fontStyle: "italic", color: "rgba(245,243,239,0.35)" }}>
-            No events found.
-          </p>
-        )}
-        {filtered.map((ev, i) => (
-          <EventRow key={ev.id || ev.slug || i} ev={ev} index={i} />
+        {loading && <p className="ev-msg" role="status">Loading…</p>}
+        {error && <p className="ev-msg ev-error" role="alert">{error}</p>}
+        {empty && <p className="ev-msg">No events found.</p>}
+        {upcoming.map((ev, i) => (
+          <UpcomingEvent key={ev.id || ev.slug || i} ev={ev} />
         ))}
-      </div>
+      </section>
+      {past.length > 0 && (
+        <section className="c-green ev-past">
+          <div className="posters">
+            {past.map((ev, i) => (
+              <PastEvent key={ev.id || ev.slug || i} ev={ev} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   )
 }
