@@ -1,0 +1,84 @@
+/* /login and /login/verify: WS9 restyle. One ink band, a big "AREA SOCI" type block and a
+   paper panel (offset orange shadow, like the home poster) holding the underline form.
+   Reuses ws9-base primitives: .d .btn.fill .tag .contact .field .error .c-*. */
+
+[data-ws9] .au-band { display: flex; flex-direction: column; justify-content: center; gap: clamp(24px, 4vw, 56px); }
+[data-ws9] .au-grid {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: clamp(28px, 5vw, 80px);
+  align-items: center;
+}
+[data-ws9] .au-grid > * { min-width: 0; }
+[data-ws9] .au-grid.is-single { grid-template-columns: minmax(0, 640px); justify-content: center; }
+
+[data-ws9] .au-big { font-size: clamp(64px, 11vw, 190px); line-height: 0.86; }
+[data-ws9] .au-big span { display: block; }
+[data-ws9] .au-accent { color: var(--orange); }
+[data-ws9] .au-tag { margin-top: 28px; }
+[data-ws9] .au-copy { font-size: 13px; opacity: 0.8; }
+
+[data-ws9] .au-panel {
+  width: 100%;
+  max-width: 640px;
+  padding: clamp(24px, 3.4vw, 52px);
+  box-shadow: 14px 14px 0 var(--orange);
+}
+[data-ws9] .au-grid.is-single .au-panel { justify-self: center; }
+[data-ws9] .au-panel h1.d { font-size: clamp(40px, 5.2vw, 76px); overflow-wrap: anywhere; }
+[data-ws9] .au-kicker { font: 700 14px/1.2 var(--hn); border-top: 3px solid currentColor; padding-top: 10px; margin-bottom: 20px; }
+[data-ws9] .au-intro { margin-top: 20px; font-weight: 500; font-size: 18px; max-width: 36ch; }
+[data-ws9] .au-panel form { margin-top: 28px; }
+[data-ws9] .au-panel .field { margin-bottom: 20px; }
+[data-ws9] .au-panel.contact input::placeholder { color: inherit; opacity: 0.6; font-weight: 500; }
+[data-ws9] .au-panel.contact .error {
+  color: var(--ink);
+  border-left: 6px solid var(--orange);
+  padding-left: 12px;
+  margin-bottom: 20px;
+}
+[data-ws9] .au-panel .btn { margin-top: 8px; white-space: normal; text-align: left; }
+[data-ws9] .au-panel .au-actions { margin-top: 28px; }
+[data-ws9] .au-panel .au-actions .btn { margin-top: 0; }
+[data-ws9] .au-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: 700 15px/1.2 var(--hn);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  cursor: pointer;
+}
+[data-ws9] .au-link:hover { text-decoration-thickness: 3px; }
+
+/* verify: waiting state */
+[data-ws9] .au-wait { text-align: left; }
+[data-ws9] .au-spin {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 24px;
+  border: 5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+}
+
+@media (max-width: 860px) {
+  [data-ws9] .au-grid,
+  [data-ws9] .au-grid.is-single { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  [data-ws9] .au-big { font-size: clamp(64px, 20vw, 140px); }
+  [data-ws9] .au-tag { margin-top: 18px; }
+  [data-ws9] .au-panel { max-width: none; box-shadow: 8px 8px 0 var(--orange); }
+}
+@media (max-width: 520px) {
+  [data-ws9] .au-panel .btn { width: 100%; justify-content: space-between; }
+  [data-ws9] .au-panel .au-actions .btn { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ws9] .au-spin { animation: none; }
+}

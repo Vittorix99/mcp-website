@@ -1,0 +1,117 @@
+/* /dashboard (member area): WS9 restyle. The site header stays on top; the area has its own
+   in-page paper head, then one band per block. Reuses .d .btn .tag .facts .posters/.card .c-*. */
+
+[data-ws9] .dash-shell > section { padding-block: clamp(40px, 5.6vw, 88px); }
+[data-ws9] .dash-shell > .mb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block: 10px;
+  border-bottom: 3px solid currentColor;
+}
+[data-ws9] .mb-crumb { font-weight: 700; font-size: 14px; }
+[data-ws9] .mb-crumb a { display: inline-flex; align-items: center; min-height: 44px; }
+[data-ws9] .mb-crumb a:hover { text-decoration: underline; text-underline-offset: 5px; }
+[data-ws9] .mb-head .btn { min-height: 44px; padding: 0 18px; font-size: 14px; }
+
+/* loading and error bands */
+[data-ws9] .dash-shell > .mb-state { display: grid; place-items: center; min-height: 40vh; }
+[data-ws9] .mb-spin {
+  width: 48px;
+  height: 48px;
+  border: 5px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+}
+[data-ws9] .mb-error {
+  max-width: 36ch;
+  border-left: 6px solid var(--orange);
+  padding-left: 16px;
+  font-weight: 700;
+  font-size: clamp(20px, 2.6vw, 32px);
+  line-height: 1.2;
+}
+
+/* section label */
+[data-ws9] .mb-label {
+  font: 700 15px/1.2 var(--hn);
+  border-top: 3px solid currentColor;
+  padding-top: 10px;
+  margin-bottom: clamp(20px, 3vw, 36px);
+}
+
+/* membership */
+[data-ws9] .mb-member-grid {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: clamp(28px, 5vw, 80px);
+  align-items: center;
+}
+[data-ws9] .mb-member-grid > * { min-width: 0; }
+[data-ws9] .mb-status { margin-bottom: 20px; }
+[data-ws9] .mb-status.is-on { background: var(--orange); border: 1px solid var(--orange); color: var(--ink); }
+[data-ws9] .mb-name { font-size: clamp(44px, 7vw, 120px); overflow-wrap: anywhere; }
+[data-ws9] .mb-card {
+  padding: clamp(20px, 2.6vw, 36px);
+  box-shadow: 14px 14px 0 var(--orange);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 20px;
+}
+[data-ws9] .mb-logo { width: 120px; }
+[data-ws9] .mb-valid { font-weight: 700; font-size: clamp(18px, 1.8vw, 24px); border-top: 3px solid currentColor; padding-top: 14px; align-self: stretch; }
+
+/* next event */
+[data-ws9] .mb-next-grid {
+  display: grid;
+  grid-template-columns: 7fr 5fr;
+  gap: clamp(24px, 4vw, 64px);
+  align-items: end;
+}
+[data-ws9] .mb-next-grid > * { min-width: 0; }
+[data-ws9] .mb-next-title { font-size: clamp(36px, 5.4vw, 88px); overflow-wrap: anywhere; }
+[data-ws9] .mb-next-date { margin-top: 16px; font-weight: 700; font-size: clamp(18px, 2vw, 26px); }
+[data-ws9] .mb-next .btn { white-space: normal; text-align: left; }
+[data-ws9] .mb-next .btn.fill { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+
+/* lists */
+[data-ws9] .mb-block .btn { white-space: normal; }
+[data-ws9] .mb-empty { font-size: 15px; padding: 8px 14px; }
+[data-ws9] .mb-facts { margin-bottom: 0; border-top: 0; }
+[data-ws9] .mb-facts div { flex-wrap: wrap; align-items: baseline; }
+[data-ws9] .mb-facts div > * { min-width: 0; overflow-wrap: anywhere; }
+[data-ws9] .mb-facts span { font-weight: 500; }
+[data-ws9] .mb-facts .is-now span { font-weight: 700; }
+[data-ws9] .mb-now { margin-left: 12px; vertical-align: middle; }
+
+/* attended events: paper cards on the ink band, no link so no hover tilt */
+[data-ws9] .mb-posters { align-items: start; }
+[data-ws9] .mb-posters .card:hover { transform: none; }
+[data-ws9] .mb-posters .card h3 { font-size: clamp(22px, 2.4vw, 34px); min-height: 0; overflow-wrap: anywhere; }
+[data-ws9] .mb-posters .card small { gap: 12px; flex-wrap: wrap; }
+[data-ws9] .mb-ph { width: 100%; height: 100%; display: grid; place-items: center; background: var(--ink); color: var(--orange); font: 700 clamp(40px, 5vw, 72px)/1 var(--hn); letter-spacing: -0.045em; }
+
+/* preferences */
+[data-ws9] .mb-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  margin-bottom: 20px;
+  cursor: pointer;
+  font: 700 20px/1.2 var(--hn);
+}
+[data-ws9] .mb-check input { width: 28px; height: 28px; margin: 0; accent-color: var(--ink); cursor: pointer; flex: none; }
+[data-ws9] .mb-prefs .btn { display: flex; }
+
+@media (max-width: 860px) {
+  [data-ws9] .mb-member-grid,
+  [data-ws9] .mb-next-grid { grid-template-columns: minmax(0, 1fr); align-items: start; }
+  [data-ws9] .mb-card { box-shadow: 8px 8px 0 var(--orange); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-ws9] .mb-spin { animation: none; }
+}

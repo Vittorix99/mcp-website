@@ -7,8 +7,7 @@ import { auth } from "@/config/firebase"
 import { useUser } from "@/contexts/userContext"
 import { clearMemberSession, persistMemberSession } from "@/lib/member-session"
 import Link from "next/link"
-
-const HN = "var(--font-helvetica), Helvetica, Arial, sans-serif"
+import "./dashboard.css"
 
 export default function DashboardLayout({ children }) {
   const { user, loading } = useUser()
@@ -36,21 +35,10 @@ export default function DashboardLayout({ children }) {
 
   if (loading) {
     return (
-      <div style={{
-        minHeight: "100vh",
-        backgroundColor: "#080808",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-      }}>
-        <div style={{
-          width: "28px",
-          height: "28px",
-          border: "2px solid #1a1a1a",
-          borderTopColor: "#E07800",
-          borderRadius: "50%",
-          animation: "spin 0.75s linear infinite",
-        }} />
+      <div data-ws9-reset className="dash-shell">
+        <section className="c-ink mb-state">
+          <div className="mb-spin" role="status" aria-label="Caricamento…" />
+        </section>
       </div>
     )
   }
@@ -58,33 +46,18 @@ export default function DashboardLayout({ children }) {
   if (!user) return null
 
   return (
-    <div className="dash-shell">
-      <header className="dash-topbar">
-        <div style={{ display: "flex", alignItems: "center", gap: "1.25rem" }}>
-          <Link href="/" style={{ textDecoration: "none" }}>
-            <span style={{
-              fontFamily: HN,
-              fontWeight: 900,
-              fontSize: "0.875rem",
-              color: "#E07800",
-              letterSpacing: "0.32em",
-              textTransform: "uppercase",
-            }}>MCP</span>
-          </Link>
-          <span style={{
-            fontFamily: HN,
-            fontWeight: 300,
-            fontSize: "0.5625rem",
-            letterSpacing: "0.22em",
-            textTransform: "uppercase",
-            color: "rgba(255,255,255,0.2)",
-          }}>/ Area soci</span>
-        </div>
-        <button onClick={handleLogout} className="dash-logout-btn">
+    <div data-ws9-reset className="dash-shell">
+      <section className="c-paper mb-head">
+        <p className="mb-crumb">
+          <Link href="/">MCP</Link>
+          <span aria-hidden="true"> / </span>
+          <span>Area soci</span>
+        </p>
+        <button type="button" onClick={handleLogout} className="btn">
           Esci
         </button>
-      </header>
-      <main className="dash-main">{children}</main>
+      </section>
+      {children}
     </div>
   )
 }

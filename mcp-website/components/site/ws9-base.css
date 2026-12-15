@@ -134,8 +134,6 @@
 [data-ws9][data-site-root] { --header-h: 68px; --ws9-ring: var(--paper); }
 /* before the colour effect runs the header must already be readable on dark legacy pages */
 [data-ws9][data-site-root] .home-header { --header-fg: var(--paper); --header-bg: var(--ink); }
-/* stopgap until Task 7: the member area's sticky bar sits below the fixed site header */
-[data-ws9][data-site-root] .dash-topbar { top: var(--header-h); }
 [data-ws9][data-site-root] > main { padding-top: var(--header-h); }
 
 /* restyled site pages fill the viewport under the header; the last band stretches to the footer */
