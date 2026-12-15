@@ -134,6 +134,13 @@
 [data-ws9][data-site-root] { --header-h: 68px; --ws9-ring: var(--paper); }
 /* before the colour effect runs the header must already be readable on dark legacy pages */
 [data-ws9][data-site-root] .home-header { --header-fg: var(--paper); --header-bg: var(--ink); }
+/* first paint without JS: take the colours of the first band (the same ones the colour effect sets at the top);
+   the effect's inline values win after hydration, and routes whose first child is not a band keep the ink fallback */
+[data-ws9][data-site-root]:has(main > [data-ws9-reset] > section:first-child.c-paper) :is(.home-header, .site-mark) { --header-fg: var(--ink); --header-bg: var(--paper); }
+[data-ws9][data-site-root]:has(main > [data-ws9-reset] > section:first-child.c-teal) :is(.home-header, .site-mark) { --header-fg: var(--paper); --header-bg: var(--teal); }
+[data-ws9][data-site-root]:has(main > [data-ws9-reset] > section:first-child.c-green) :is(.home-header, .site-mark) { --header-fg: var(--paper); --header-bg: var(--green); }
+[data-ws9][data-site-root]:has(main > [data-ws9-reset] > section:first-child.c-orange) :is(.home-header, .site-mark) { --header-fg: var(--ink); --header-bg: var(--orange); }
+[data-ws9][data-site-root]:has(main > [data-ws9-reset] > section:first-child.c-orange) .home-header .btn.fill { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 [data-ws9][data-site-root] > main { padding-top: var(--header-h); }
 
 /* restyled site pages fill the viewport under the header; the last band stretches to the footer */
