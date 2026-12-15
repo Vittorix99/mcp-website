@@ -11,10 +11,6 @@ import { analytics } from "@/config/firebase"
 import { logEvent } from "firebase/analytics"
 import { resolvePurchaseMode } from "@/config/events-utils"
 
-const ACC = "#E07800"
-const HN = "var(--font-helvetica), Helvetica, Arial, sans-serif"
-const CH = "var(--font-charter), Georgia, serif"
-
 export function PayPalSection({ event, cart, purchaseMode, disabled = false }) {
   const [showSuccess, setShowSuccess] = useState(false)
   const [isProcessing, setProcessing] = useState(false)
@@ -144,51 +140,20 @@ export function PayPalSection({ event, cart, purchaseMode, disabled = false }) {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "22px" }}>
-      <div
-        style={{
-          borderTop: "1px solid rgba(245,243,239,0.08)",
-          borderBottom: "1px solid rgba(245,243,239,0.08)",
-          padding: "16px 0",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "baseline",
-          gap: "20px",
-        }}
-      >
-        <span
-          style={{
-            fontFamily: HN,
-            fontSize: "8px",
-            fontWeight: 700,
-            letterSpacing: "0.35em",
-            textTransform: "uppercase",
-            color: ACC,
-          }}
-        >
-          Totale
-        </span>
-        <span
-          style={{
-            fontFamily: HN,
-            fontSize: "26px",
-            fontWeight: 900,
-            letterSpacing: "-0.02em",
-            color: "#F5F3EF",
-          }}
-        >
-          {totalLabel}
-        </span>
+    <div className="evp-pay">
+      <div className="evp-total">
+        <span className="evp-total-label">Totale</span>
+        <span className="evp-total-value">{totalLabel}</span>
       </div>
 
       {isFakePayment ? (
         <div>
-          {orderError && <p role="alert">{orderError}</p>}
+          {orderError && <p role="alert" className="evp-pay-error">{orderError}</p>}
           <button
             type="button"
             onClick={handleFakePayment}
             disabled={disabled || isProcessing || locked}
-            style={{ width: "100%", padding: "14px", background: ACC, color: "#fff", fontFamily: HN, border: 0, cursor: "pointer" }}
+            className="btn fill evp-pay-fake"
           >
             {isProcessing ? "Elaborazione..." : "Conferma pagamento simulato"}
           </button>
@@ -196,16 +161,16 @@ export function PayPalSection({ event, cart, purchaseMode, disabled = false }) {
       ) : (
       <PayPalScriptProvider options={initialOptions}>
         {isProcessing && (
-          <div style={{ display: "flex", justifyContent: "center", alignItems: "center", padding: "16px 0", color: "rgba(245,243,239,0.55)" }}>
-            <Loader2 style={{ width: 20, height: 20, color: ACC }} className="animate-spin" />
-            <span style={{ marginLeft: 10, fontFamily: HN, fontSize: 12, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+          <div className="evp-pay-busy">
+            <Loader2 style={{ width: 20, height: 20 }} className="animate-spin" />
+            <span className="evp-pay-busy-text">
               Elaborazione...
             </span>
           </div>
         )}
 
         {orderError && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: 14, border: "1px solid rgba(209,0,0,0.35)", color: "#ffb6b6" }}>
+          <div className="evp-pay-error">
             <AlertCircle style={{ width: 18, height: 18, marginRight: 8 }} />
             <span>{orderError}</span>
           </div>
@@ -232,11 +197,11 @@ export function PayPalSection({ event, cart, purchaseMode, disabled = false }) {
       </PayPalScriptProvider>
       )}
 
-      <p style={{ fontFamily: CH, fontSize: "13px", lineHeight: 1.6, color: "rgba(245,243,239,0.38)", textAlign: "center", margin: 0 }}>
+      <p className="evp-terms">
         Procedendo con il pagamento, accetti i nostri&nbsp;
         <a
           href="https://www.iubenda.com/termini-e-condizioni/78147975"
-          style={{ color: ACC, textDecoration: "none", borderBottom: `1px solid ${ACC}` }}
+          className="evp-link"
         >
           Termini e Condizioni
         </a>

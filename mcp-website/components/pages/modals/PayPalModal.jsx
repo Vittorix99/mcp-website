@@ -31,7 +31,7 @@ export function PaymentSuccessDialog({ open, onOpenChange, purchaseMode }) {
     <AnimatePresence>
       {open && (
         <Dialog open={open} onOpenChange={onOpenChange}>
-          <DialogContent className="bg-black border border-mcp-orange/50 sm:max-w-[425px] z-[9999]">
+          <DialogContent className="evm evm-dialog sm:max-w-[425px] z-[9999]">
             <motion.div initial="initial" animate="animate" exit="exit" variants={fadeIn}>
               <DialogHeader className="space-y-6">
                 <DialogTitle className="text-center flex flex-col items-center gap-4">
@@ -40,20 +40,20 @@ export function PaymentSuccessDialog({ open, onOpenChange, purchaseMode }) {
                     animate={{ scale: 1 }}
                     transition={{ type: "spring", stiffness: 260, damping: 20 }}
                   >
-                    <CheckCircle2 className="h-16 w-16 text-green-500" />
+                    <CheckCircle2 className="evm-check h-16 w-16" />
                   </motion.div>
-                  <span className="text-2xl font-light gradient-text tracking-wider md:tracking-normal">
+                  <span className="evm-title">
                     Pagamento completato
                   </span>
                 </DialogTitle>
-              <DialogDescription className="text-center text-gray-300 font-light">
+              <DialogDescription className="evm-desc">
                   {getSuccessMessage(purchaseMode)}
                 </DialogDescription>
               </DialogHeader>
               <div className="mt-6 flex justify-center">
                 <Button
                   onClick={() => onOpenChange(false)}
-                  className="bg-mcp-gradient hover:opacity-90 text-white font-light py-2 px-4 rounded-md transition-all duration-300 transform hover:scale-105"
+                  className="evm-btn primary"
                 >
                   Chiudi
                 </Button>
