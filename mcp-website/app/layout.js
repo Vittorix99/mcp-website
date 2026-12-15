@@ -1,12 +1,12 @@
 
 import { charter, helveticaNeue, atlantico } from "./fonts";
-import { TopBar } from "@/components/TopBar";
 import { WavePatternOverlay } from "@/components/WavePatternOverlay";
 import "./globals.css";
 import { Toaster } from "react-hot-toast";
 import { UserProvider } from "@/contexts/userContext";
 import { AnimatedBackground } from "@/components/AnimatedBackground";
-import { Footer } from "@/components/Footer";
+import { SiteShell } from "@/components/site/SiteShell";
+import "@/components/site/ws9-base.css";
 import Script from "next/script";
 import { ConsoleErrorSilencer } from "./suppress-errors";
 import { MetaPixel } from "@/config/metaPixel";
@@ -74,11 +74,7 @@ export default function RootLayout({ children }) {
 
         <UserProvider>
           <ConsoleErrorSilencer />
-          <TopBar />
-
-          <div className="min-h-[calc(var(--vh,1vh)*100)] pb-0">{children}</div>
-
-          <Footer />
+          <SiteShell>{children}</SiteShell>
           <Toaster position="top-right" />
         </UserProvider>
 

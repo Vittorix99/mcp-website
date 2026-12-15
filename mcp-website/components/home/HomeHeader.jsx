@@ -1,34 +1,16 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState } from "react"
-import Link from "next/link"
-import { useUser } from "@/contexts/userContext"
-import { logout } from "@/config/firebase"
-import { routes } from "@/config/routes"
-import LoginModal from "@/components/auth/LoginModal"
+import { useCallback, useEffect, useRef } from "react"
 import { usePauseMotion } from "@/hooks/usePauseMotion"
+import { HeaderBar } from "@/components/site/HeaderBar"
+import { applyHeaderColors, useSectionColors } from "@/components/site/useSectionColors"
 import { HomeMark } from "./HomeMark"
-
-const NAV_LINKS = [
-  { label: "Events", href: routes.events.allevents },
-  { label: "Radio", href: routes.radio },
-  { label: "Photos", href: routes.events.foto.gallery },
-  { label: "About", href: routes.about },
-  { label: "Contact", href: routes.contact },
-]
 
 // Logo geometry from the mockup: giant on the first screen, 96px in the
 // header once the visitor has scrolled 75% of a viewport.
 const LOGO_ASPECT = 2.227
 const SMALL_WIDTH = 96
 const LOGO_GAP = 16
-const PROBE_Y = 40
-
-function sectionsOf(root) {
-  if (!root) return []
-  const main = root.querySelector("main")
-  return main ? Array.from(main.children) : []
-}
 
 /**
  * Fixed home header plus the single logo mark. One rAF-throttled scroll
@@ -37,29 +19,16 @@ function sectionsOf(root) {
  * once per element and cached) drive the header and mark colours.
  */
 export function HomeHeader({ variant = "mix" }) {
-  const { user, isAdmin } = useUser()
   const { paused } = usePauseMotion()
-  const [loginOpen, setLoginOpen] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
 
   const headerRef = useRef(null)
   const markRef = useRef(null)
   const videoRef = useRef(null)
   const progressRef = useRef(0)
   const currentRef = useRef(null)
-  const colorCacheRef = useRef(new Map())
 
   const applyColors = useCallback(() => {
-    const header = headerRef.current
-    const mark = markRef.current
-    const current = currentRef.current
-    if (!header || !mark || !current) return
-    const solid = progressRef.current >= 1
-    header.style.setProperty("--header-fg", current.fg)
-    header.style.setProperty("--header-bg", solid ? current.bg : "transparent")
-    header.classList.toggle("on-orange", current.orange)
-    header.dataset.focusBg = current.orange ? "orange" : ""
-    mark.style.setProperty("--header-fg", current.fg)
+    applyHeaderColors(headerRef.current, markRef.current, currentRef.current, progressRef.current >= 1)
   }, [])
 
   // Scroll: logo size/position and the Doel video fade.
@@ -123,148 +92,12 @@ export function HomeHeader({ variant = "mix" }) {
   }, [applyColors, paused])
 
   // Section under the header.
-  useEffect(() => {
-    const root = headerRef.current?.closest("[data-home-root]")
-    const sections = sectionsOf(root)
-    if (!sections.length || typeof IntersectionObserver === "undefined") return
-
-    const classify = (el) => {
-      const cache = colorCacheRef.current
-      if (!cache.has(el)) {
-        const cs = window.getComputedStyle(el)
-        cache.set(el, { fg: cs.color, bg: cs.backgroundColor, orange: el.classList.contains("c-orange") })
-      }
-      return cache.get(el)
-    }
-
-    let observer = null
-    const observe = () => {
-      if (observer) observer.disconnect()
-      const bottom = Math.max(window.innerHeight - PROBE_Y - 1, 0)
-      observer = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (!entry.isIntersecting) return
-            currentRef.current = classify(entry.target)
-            applyColors()
-          })
-        },
-        { rootMargin: `-${PROBE_Y}px 0px -${bottom}px 0px`, threshold: 0 }
-      )
-      sections.forEach((el) => observer.observe(el))
-    }
-
-    currentRef.current = classify(sections[0])
-    applyColors()
-    observe()
-    window.addEventListener("resize", observe)
-    return () => {
-      window.removeEventListener("resize", observe)
-      if (observer) observer.disconnect()
-    }
-  }, [applyColors])
-
-  useEffect(() => {
-    document.body.style.overflow = menuOpen ? "hidden" : ""
-    if (!menuOpen) return undefined
-    const onKey = (event) => {
-      if (event.key === "Escape") setMenuOpen(false)
-    }
-    window.addEventListener("keydown", onKey)
-    return () => {
-      document.body.style.overflow = ""
-      window.removeEventListener("keydown", onKey)
-    }
-  }, [menuOpen])
-
-  const handleLogout = useCallback(async () => {
-    try {
-      await logout()
-    } catch {
-      // Nothing actionable from the header if this fails.
-    }
-    setMenuOpen(false)
-  }, [])
-
-  const accountLink = user
-    ? isAdmin
-      ? { label: "Admin", href: routes.admin.dashboard }
-      : { label: "Area soci", href: routes.dashboard }
-    : { label: "Area soci", href: routes.login }
-
-  const closeMenu = () => setMenuOpen(false)
+  useSectionColors({ headerRef, currentRef, apply: applyColors })
 
   return (
-    <>
-      <header ref={headerRef} className="home-header">
-        <nav className="left" aria-label="Primary">
-          <button
-            type="button"
-            className="burger link"
-            aria-expanded={menuOpen}
-            aria-controls="home-menu"
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            {menuOpen ? "Close" : "Menu"}
-          </button>
-          {NAV_LINKS.map((l) => (
-            <Link key={l.href} href={l.href}>
-              {l.label}
-            </Link>
-          ))}
-        </nav>
-        <nav className="right" aria-label="Account">
-          <Link href={accountLink.href} className="hide-sm">
-            {accountLink.label}
-          </Link>
-          {!user && (
-            <button type="button" className="link hide-sm" onClick={() => setLoginOpen(true)}>
-              Staff
-            </button>
-          )}
-          <Link href={routes.events.allevents} className="btn fill">
-            Tickets
-          </Link>
-        </nav>
-      </header>
-
-      <HomeMark ref={markRef} variant={variant} paused={paused} videoRef={videoRef} />
-
-      {menuOpen && (
-        <div id="home-menu" className="menu" role="dialog" aria-modal="true" aria-label="Menu">
-          {NAV_LINKS.map((l) => (
-            <Link key={l.href} href={l.href} className="d big" onClick={closeMenu}>
-              {l.label}
-            </Link>
-          ))}
-          <div className="row">
-            <Link href={routes.events.allevents} className="btn fill" onClick={closeMenu}>
-              Tickets
-            </Link>
-            <Link href={accountLink.href} onClick={closeMenu}>
-              {accountLink.label}
-            </Link>
-            {user ? (
-              <button type="button" className="link" onClick={handleLogout}>
-                Logout
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="link"
-                onClick={() => {
-                  closeMenu()
-                  setLoginOpen(true)
-                }}
-              >
-                Staff
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      <LoginModal open={loginOpen} onOpenChange={setLoginOpen} hideTrigger />
-    </>
+    <HeaderBar
+      headerRef={headerRef}
+      mark={<HomeMark ref={markRef} variant={variant} paused={paused} videoRef={videoRef} />}
+    />
   )
 }

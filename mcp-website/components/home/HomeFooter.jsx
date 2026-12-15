@@ -9,7 +9,7 @@ export function HomeFooter() {
   const { paused, toggle } = usePauseMotion()
 
   return (
-    <footer className="home-footer">
+    <footer className="home-footer" data-ws9-reset>
       <span className="logo" role="img" aria-label="Music Connecting People" />
       <div className="links">
         <a href={socialLinks.instagram} target="_blank" rel="noreferrer">

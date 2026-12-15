@@ -28,7 +28,7 @@ export function HomeVariant({ variant, nextEvent, latestEpisode, episodes, album
   const Reveal = variant === "mix" ? Reel : PhotoColumns
 
   return (
-    <div data-home-root data-home-variant={variant}>
+    <div data-home-root data-ws9 data-ws9-reset data-home-variant={variant}>
       <HomeHeader variant={variant} />
       <main>
         <Opening />
