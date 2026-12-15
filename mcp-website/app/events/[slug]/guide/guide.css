@@ -30,6 +30,4 @@
   [data-ws9] .gd-actions .btn.fill { display: none; }
   [data-ws9] .gd-block.warn { border-left-color: #000; }
   [data-ws9] .gd .btn { border-width: 1px; }
-  /* the legacy footer that SiteShell still renders after the guide */
-  body:has(.gd) footer { display: none; }
 }

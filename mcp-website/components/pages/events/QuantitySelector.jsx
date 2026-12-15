@@ -20,6 +20,7 @@ export default function QuantitySelector({ quantity, setQuantity, disabled = fal
           type="button"
           onClick={() => quantity > 1 && setQuantity(quantity - 1)}
           disabled={quantity <= 1 || disabled}
+          aria-label="Diminuisci partecipanti"
           className="evp-qty-btn"
         >
           -
@@ -38,6 +39,7 @@ export default function QuantitySelector({ quantity, setQuantity, disabled = fal
           type="button"
           onClick={() => quantity < MAX_TICKETS && setQuantity(quantity + 1)}
           disabled={quantity >= MAX_TICKETS || disabled}
+          aria-label="Aumenta partecipanti"
           className="evp-qty-btn"
         >
           +

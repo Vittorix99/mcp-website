@@ -318,6 +318,7 @@ function DiscountCodePanel({
         type="button"
         onClick={onToggle}
         className="evp-discount-toggle"
+        aria-expanded={open}
       >
         <span className="evp-discount-label">
           <Tag style={{ width: 15, height: 15 }} />
@@ -328,8 +329,10 @@ function DiscountCodePanel({
 
       {open && (
         <div className="evp-discount-body">
+          <label htmlFor="discount-code" className="evp-label">Codice sconto</label>
           <div className="evp-discount-row">
             <input
+              id="discount-code"
               value={code}
               onChange={(event) => onCodeChange(event.target.value)}
               placeholder="CODICE"
