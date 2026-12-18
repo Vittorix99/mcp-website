@@ -75,7 +75,8 @@ class FakePayPalGateway:
             return PayPalGatewayResponse(404, {"error": "Unknown fake order"})
         if order_id in self._captures:
             return PayPalGatewayResponse(200, deepcopy(self._captures[order_id]))
-        return PayPalGatewayResponse(200, {"id": order_id, "status": "CREATED"})
+        return PayPalGatewayResponse(200, {"id": order_id, "status": "CREATED",
+            "purchase_units": deepcopy(self._orders[order_id]["purchase_units"])})
 
     def capture_order(self, order_id: str) -> PayPalGatewayResponse:
         if order_id not in self._orders:

@@ -505,10 +505,16 @@ class EventPaymentService:
             # A definitive refusal (e.g. declined card) with the order still uncaptured at PayPal
             # frees the seats at once; anything uncertain keeps them, as before.
             if getattr(exc, "provider_status", None) in (400, 422) and self._paypal_order_uncaptured(order_id):
-                self.capacity_repository.release(event_id, stored_order.capacity_reservation_id, order_id)
-                if reservation_token:
-                    self.discount_code_repository.release_reservation(
-                        stored_order.discount_code_id, order_id, reservation_token)
+                for release in (
+                    lambda: self.capacity_repository.release(event_id, stored_order.capacity_reservation_id, order_id),
+                    lambda: reservation_token and self.discount_code_repository.release_reservation(
+                        stored_order.discount_code_id, order_id, reservation_token),
+                ):
+                    try:
+                        release()
+                    except Exception:
+                        # Never hide the PayPal error; an unreleased hold still expires or is reconciled.
+                        logger.exception("Unable to release checkout state after declined payment")
             raise
         order_info = PayPalOrderInfo.from_payload(order_data)
         try:
@@ -710,7 +716,7 @@ class EventPaymentService:
             if not 200 <= response.status_code < 300:
                 return False
             body = response.payload
-            if body.get("id") != order_id or body.get("status") not in {
+            if not body.get("purchase_units") or body.get("id") != order_id or body.get("status") not in {
                     "CREATED", "APPROVED", "PAYER_ACTION_REQUIRED", "VOIDED"}:
                 return False
             return not any((unit.get("payments") or {}).get("captures") for unit in body.get("purchase_units") or [])

@@ -62,8 +62,17 @@ def test_retry_cannot_replace_a_payment_being_captured(http, sample, gateway):
     first = create_order(http, sample)
     reservation(first).update({'state': 'capturing'})
     second = http.post('/orders', json=order_payload(sample))
-    assert second.status_code == 409 and 'pagamento in corso' in second.get_json()['error']
+    assert second.status_code == 409 and 'checkout in corso' in second.get_json()['error']
     assert reservation(first).get().to_dict()['state'] == 'capturing'
+
+
+def test_other_group_sharing_a_person_cannot_cancel_a_checkout(http, sample, gateway):
+    first = create_order(http, sample)
+    solo = order_payload(sample)
+    solo['cart'][0]['participants'] = solo['cart'][0]['participants'][:1]
+    response = http.post('/orders', json=solo)
+    assert response.status_code == 409 and 'riprova tra 10 minuti' in response.get_json()['error']
+    assert reservation(first).get().to_dict()['state'] == 'reserved'
 
 
 @pytest.mark.parametrize('status', [400, 422])

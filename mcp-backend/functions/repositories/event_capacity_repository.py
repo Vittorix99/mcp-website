@@ -95,7 +95,7 @@ class EventCapacityRepository:
             snapshots = list(self._reservations(event_id).stream())
             holds = [(doc.id, doc.to_dict() or {}) for doc in snapshots]
             # The same person starting again (closed PayPal, new tab) replaces their own unpaid checkout.
-            replaced = superseded_holds(set(identity_keys), holds, now)
+            replaced = superseded_holds(set(identity_keys), count, holds, now)
             assert_registration_available(set(identity_keys), people, holds, now, skip=replaced)
             occupied = len(people)
             for token_id, hold in holds:
@@ -171,6 +171,8 @@ class EventCapacityRepository:
                 raise ConflictError('Prenotazione collegata a un altro ordine')
             order_changes = {'captureStarted': raw.get('captureStarted')} if order else None
             if operation == 'capture':
+                if state == 'released':
+                    raise ConflictError('Checkout sostituito da un nuovo tentativo: ricomincia dall\'inizio')
                 self._validate_event(event.to_dict() or {})
                 if (state != 'reserved' or data['expiresAt'] <= datetime.now(timezone.utc)
                         or raw.get('captured') is not False or raw.get('captureStarted') is not False):
