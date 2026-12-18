@@ -161,6 +161,7 @@ function Analytics() {
   return (
     <>
       <PageHeader title="Analytics" description="Vendite, ingressi e pubblico per evento, più l'andamento delle tessere."
+        back={{ href: "/admin-next/more", label: "Altro" }}
         actions={<button type="button" className="an-btn" onClick={() => setRefreshKey((k) => k + 1)}>Aggiorna</button>} />
       <div className="an-seg an-seg-scroll" role="group" aria-label="Vista" style={{ marginBottom: 14 }}>
         {VIEWS.map(([key, label]) => <button key={key} type="button" aria-pressed={view === key} onClick={() => router.replace(`/admin-next/more/analytics?vista=${key}`)}>{label}</button>)}

@@ -265,7 +265,11 @@ function EntranceScreen() {
 
   return (
     <>
-      <PageHeader title="Ingressi e posizione" description={`${enteredCount(participants)} entrati su ${participants.length}`} />
+      <PageHeader
+        title="Ingressi e posizione"
+        description={`${enteredCount(participants)} entrati su ${participants.length}`}
+        back={{ href: eventId ? `/admin-next/events/${eventId}` : "/admin-next/events", label: "Evento" }}
+      />
       <div className="an-toolbar"><div className="grow"><EventPicker events={events} value={eventId} onChange={select} /></div></div>
 
       <div className="an-split">

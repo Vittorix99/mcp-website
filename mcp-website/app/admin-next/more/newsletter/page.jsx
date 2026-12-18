@@ -27,7 +27,7 @@ function Newsletter() {
   const Tab = current[2]
   return (
     <>
-      <PageHeader title="Newsletter" description="Campagne email, iscritti, consensi ed email automatiche." />
+      <PageHeader title="Newsletter" description="Campagne email, iscritti, consensi ed email automatiche." back={{ href: "/admin-next/more", label: "Altro" }} />
       <div className="an-seg an-seg-scroll" role="group" aria-label="Sezioni della newsletter" style={{ marginBottom: 14 }}>
         {TABS.map(([key, label]) => <button key={key} type="button" aria-pressed={current[0] === key} onClick={() => router.replace(`/admin-next/more/newsletter?tab=${key}`)}>{label}</button>)}
       </div>

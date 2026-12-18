@@ -64,7 +64,7 @@ export default function PhotosPage() {
 
   return (
     <>
-      <PageHeader title="Foto" description="Album fotografici collegati agli eventi." actions={<button type="button" className="an-btn" onClick={refresh} disabled={loading}>Aggiorna</button>} />
+      <PageHeader title="Foto" description="Album fotografici collegati agli eventi." back={{ href: "/admin-next/more", label: "Altro" }} actions={<button type="button" className="an-btn" onClick={refresh} disabled={loading}>Aggiorna</button>} />
       <form className="an-box" onSubmit={create} key={formKey}>
         <h2 style={{ fontSize: "1rem" }}>Nuovo album</h2>
         <div className="an-form">

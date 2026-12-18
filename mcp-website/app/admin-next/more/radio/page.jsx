@@ -70,7 +70,7 @@ export default function RadioPage() {
 
   return (
     <>
-      <PageHeader title="Radio" description="Stagioni ed episodi." />
+      <PageHeader title="Radio" description="Stagioni ed episodi." back={{ href: "/admin-next/more", label: "Altro" }} />
       {failed ? <ErrorState onRetry={load}>La radio non si è caricata.</ErrorState> : !seasons || !episodes ? <LoadingList /> : (
         <div className="an-stack">
           <section aria-label="Stagioni">

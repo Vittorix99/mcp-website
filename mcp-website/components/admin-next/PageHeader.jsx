@@ -1,7 +1,10 @@
-export function PageHeader({ title, description, actions }) {
+import Link from "next/link"
+
+export function PageHeader({ title, description, actions, back }) {
   return (
     <header className="an-head">
       <div>
+        {back ? <Link className="an-back" href={back.href}>← {back.label}</Link> : null}
         <h1>{title}</h1>
         {description ? <p>{description}</p> : null}
       </div>

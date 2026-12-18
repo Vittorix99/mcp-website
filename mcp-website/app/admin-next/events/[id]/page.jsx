@@ -63,11 +63,11 @@ export default function EventDetailPage() {
       <PageHeader
         title={event.title || "Evento"}
         description={`${formatEventDate(event)}${event.startTime ? ` · ${event.startTime}` : ""} · ${status ?? "—"}`}
+        back={{ href: "/admin-next/events", label: "Eventi" }}
         actions={
           <>
             <Link className="an-btn" href={`/admin-next/participants?event=${id}`}>Partecipanti ({event.participantsCount ?? 0})</Link>
             <Link className="an-btn" href={`/admin-next/entrance?event=${id}`}>Ingresso</Link>
-            <Link className="an-btn" href="/admin-next/events">Tutti gli eventi</Link>
           </>
         }
       />

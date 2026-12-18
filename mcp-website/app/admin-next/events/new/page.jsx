@@ -1,7 +1,6 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import Link from "next/link"
 import { PageHeader } from "@/components/admin-next/PageHeader"
 import { EventForm } from "@/components/admin-next/EventForm"
 import { createEvent } from "@/services/admin/events"
@@ -18,7 +17,7 @@ export default function NewEventPage() {
 
   return (
     <>
-      <PageHeader title="Nuovo evento" actions={<Link className="an-btn" href="/admin-next/events">Torna agli eventi</Link>} />
+      <PageHeader title="Nuovo evento" back={{ href: "/admin-next/events", label: "Eventi" }} />
       <div className="an-box"><EventForm onSubmit={create} onCancel={() => router.push("/admin-next/events")} submitLabel="Crea evento" /></div>
     </>
   )

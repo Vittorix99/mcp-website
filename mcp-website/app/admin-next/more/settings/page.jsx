@@ -48,7 +48,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Impostazioni" description="Valori del sito. Ogni riga si salva da sola." />
+      <PageHeader title="Impostazioni" description="Valori del sito. Ogni riga si salva da sola." back={{ href: "/admin-next/more", label: "Altro" }} />
       {failed ? <ErrorState onRetry={load}>Le impostazioni non si sono caricate.</ErrorState>
         : !saved ? <LoadingList rows={4} />
         : Object.keys(saved).length === 0 ? <p className="an-note">Nessuna impostazione.</p>

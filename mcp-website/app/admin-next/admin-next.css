@@ -23,7 +23,8 @@
 .an-skip:focus { left: 8px; top: 8px; z-index: 60; background: var(--an-white); padding: 10px 14px; }
 .an-side { position: fixed; inset: 0 auto 0 0; width: var(--an-side); background: var(--an-ink); color: var(--an-paper); padding: 20px 12px; overflow-y: auto; z-index: 5; display: flex; flex-direction: column; }
 .an-side :focus-visible, .an-tabbar :focus-visible { outline-color: var(--an-orange); }
-.an-brand { display: block; font-size: 2.125rem; font-weight: 700; letter-spacing: -.04em; text-decoration: none; color: inherit; padding: 0 10px 20px; }
+.an-brand { display: block; text-decoration: none; padding: 0 10px 20px; }
+.an-brand img { display: block; height: 36px; width: auto; }
 .an-side ul { display: grid; gap: 4px; }
 .an-side a:not(.an-brand) { display: flex; align-items: center; min-height: 44px; padding: 0 10px; font-weight: 700; text-decoration: none; color: inherit; }
 .an-side a:not(.an-brand):hover { background: #2a2721; }
@@ -57,6 +58,8 @@
 /* page chrome */
 .an-head { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: end; justify-content: space-between; margin-bottom: 18px; }
 .an-head p { color: var(--an-ink-2); }
+.an-back { display: inline-flex; align-items: center; min-height: 44px; margin: 0 0 2px; padding-right: 12px; color: var(--an-ink-2); font-weight: 700; text-decoration: none; }
+.an-back:hover { color: var(--an-ink); text-decoration: underline; text-underline-offset: 3px; }
 .an-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .an-section { margin-top: 28px; }
 
@@ -191,7 +194,7 @@ a.an-num:hover, button.an-num:hover { background: var(--an-white); }
 @media (max-width: 520px) { .an-form { grid-template-columns: 1fr; } }
 
 /* inline links must look like links */
-.an-main a:not(.an-btn):not(.an-num) { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; font-weight: 700; }
+.an-main a:not(.an-btn):not(.an-num):not(.an-back) { color: inherit; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; font-weight: 700; }
 .an-night .an-btn.primary { border-color: var(--an-ink); }
 .an-section > h2 { margin-bottom: 8px; }
 

@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { logout } from "@/config/firebase"
@@ -30,7 +31,9 @@ export function AdminShell({ children }) {
       <a className="an-skip" href="#an-main">Vai al contenuto</a>
 
       <nav className="an-side" aria-label="Admin">
-        <Link className="an-brand" href={ADMIN_NEXT_BASE}>MCP</Link>
+        <Link className="an-brand" href={ADMIN_NEXT_BASE}>
+          <Image src="/logo_white.png" alt="MCP" width={1835} height={824} priority />
+        </Link>
         <ul>
           {visibleItems("desktop").map((item) => (
             <li key={item.key}>
