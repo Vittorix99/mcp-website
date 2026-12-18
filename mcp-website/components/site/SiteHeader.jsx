@@ -32,13 +32,18 @@ export function SiteHeader() {
   })
 
   return (
-    <HeaderBar
-      headerRef={headerRef}
-      mark={
-        <Link ref={markRef} href="/" className="site-mark" aria-label="Music Connecting People" data-ws9-reset>
-          <span className="logo" />
-        </Link>
-      }
-    />
+    <>
+      <a href="#main" className="skip-link" data-ws9-reset>
+        Skip to content
+      </a>
+      <HeaderBar
+        headerRef={headerRef}
+        mark={
+          <Link ref={markRef} href="/" className="site-mark" aria-label="Music Connecting People" data-ws9-reset>
+            <span className="logo" />
+          </Link>
+        }
+      />
+    </>
   )
 }

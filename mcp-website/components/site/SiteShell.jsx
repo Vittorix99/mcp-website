@@ -35,7 +35,7 @@ export function SiteShell({ children }) {
   return (
     <div data-ws9 data-site-root>
       <SiteHeader />
-      <main className="min-h-[calc(var(--vh,1vh)*100)] pb-0">{children}</main>
+      <main id="main" tabIndex={-1} className="min-h-[calc(var(--vh,1vh)*100)] pb-0">{children}</main>
       <SiteFooter />
     </div>
   )
