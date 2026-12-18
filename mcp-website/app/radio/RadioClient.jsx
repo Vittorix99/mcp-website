@@ -16,6 +16,7 @@ export default function RadioClient({ initialEpisodes = [], initialSeasons = [] 
   const [seasons, setSeasons] = useState(initialSeasons)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  const [playingKey, setPlayingKey] = useState(null)
 
   useEffect(() => {
     if (initialEpisodes.length > 0) return
@@ -70,11 +71,11 @@ export default function RadioClient({ initialEpisodes = [], initialSeasons = [] 
   return (
     <div data-ws9-reset className="rd-page">
       <section className="c-teal rd-top">
-        <Link href="/" className="rd-back">← Home</Link>
+        <Link href="/" className="back">← Home</Link>
 
         <div className="head">
           <div>
-            <h1 className="d">MCP radio</h1>
+            <h1 className="d pg-title">MCP radio</h1>
             <p className="rd-count">
               {totalEpisodes > 0 ? `${totalEpisodes} episode${totalEpisodes !== 1 ? "s" : ""} · available on SoundCloud` : "Available on SoundCloud"}
             </p>
@@ -107,9 +108,17 @@ export default function RadioClient({ initialEpisodes = [], initialSeasons = [] 
                 </div>
               )}
               <div className="mixes">
-                {eps.map((ep, i) => (
-                  <RadioCard key={ep.id || i} episode={ep} />
-                ))}
+                {eps.map((ep, i) => {
+                  const key = ep.id || `${gi}-${i}`
+                  return (
+                    <RadioCard
+                      key={key}
+                      episode={ep}
+                      playing={playingKey === key}
+                      onToggle={() => setPlayingKey(playingKey === key ? null : key)}
+                    />
+                  )
+                })}
               </div>
             </div>
           )

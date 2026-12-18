@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import Link from "next/link"
 import { getEpisodeSlug } from "@/lib/utils/radio"
 
@@ -10,9 +9,8 @@ function embedSrc(url) {
 }
 
 // WS9 mix card (same markup and classes as the home Radio block). Needs a [data-ws9] ancestor.
-export function RadioCard({ episode }) {
-  const [playing, setPlaying] = useState(false)
-
+// `playing` and `onToggle` are controlled by the page so only one embed plays at a time.
+export function RadioCard({ episode, playing = false, onToggle }) {
   const scUrl = episode.soundcloudUrl
   const artwork = episode.customArtworkUrl || episode.soundcloudArtworkUrl
   const href = episode.id ? `/radio/${getEpisodeSlug(episode)}` : null
@@ -33,9 +31,9 @@ export function RadioCard({ episode }) {
           <button
             type="button"
             className={`play${playing ? " on" : ""}`}
-            aria-label={playing ? `Close ${episode.title} player` : `Play ${episode.title}`}
+            aria-label={`Play ${episode.title}`}
             aria-pressed={playing}
-            onClick={() => setPlaying(!playing)}
+            onClick={onToggle}
           >
             <span aria-hidden="true">{playing ? "■" : "▶"}</span>
           </button>
