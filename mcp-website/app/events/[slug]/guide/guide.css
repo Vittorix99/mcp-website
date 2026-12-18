@@ -27,7 +27,9 @@
   [data-ws9] .gd { background: #fff; color: #000; padding: 0; min-height: 0; }
   [data-ws9] .gd-doc { max-width: none; }
   [data-ws9] .gd-map,
-  [data-ws9] .gd-actions .btn.fill { display: none; }
+  [data-ws9] .gd-actions { display: none; } /* PDF and Wallet buttons: nothing to click on paper */
+  /* the maps link prints its URL, since a printed arrow cannot be clicked */
+  [data-ws9] .gd-link[href]::after { content: " (" attr(href) ")"; font-weight: 500; text-decoration: none; overflow-wrap: anywhere; word-break: break-all; }
   [data-ws9] .gd-block.warn { border-left-color: #000; }
   [data-ws9] .gd .btn { border-width: 1px; }
 }
