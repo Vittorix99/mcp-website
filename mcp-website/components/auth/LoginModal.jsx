@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { motion, AnimatePresence } from "framer-motion"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
@@ -71,14 +71,22 @@ export default function LoginModal({ open, onOpenChange, hideTrigger = false }) 
     }
   }
 
-  // Focus return: remember what had focus when the modal opened (read during render, before the
-  // menu/trigger that opened it can unmount) and give it back on close. Falls back to the burger.
+  // Focus return: while closed, track the last focused element (the menu/trigger that opens the
+  // modal may unmount, so it cannot be read after opening); give it back on close. Falls back to the burger.
+  const lastFocusRef = useRef(null)
   const openerRef = useRef(null)
-  const wasOpenRef = useRef(false)
-  if (currentOpen && !wasOpenRef.current && typeof document !== "undefined") {
-    openerRef.current = document.activeElement
-  }
-  wasOpenRef.current = currentOpen
+  useEffect(() => {
+    if (currentOpen) {
+      openerRef.current = lastFocusRef.current
+      return undefined
+    }
+    const onFocusIn = (event) => {
+      lastFocusRef.current = event.target
+    }
+    lastFocusRef.current = document.activeElement
+    document.addEventListener("focusin", onFocusIn)
+    return () => document.removeEventListener("focusin", onFocusIn)
+  }, [currentOpen])
 
   const returnFocus = (event) => {
     event.preventDefault()

@@ -7,7 +7,7 @@
   z-index: 320;
   background: rgba(17, 16, 14, 0.82);
 }
-.lm {
+.lm[data-ws9] {
   --ws9-ring: var(--paper);
   position: fixed;
   z-index: 330;
@@ -16,6 +16,7 @@
   transform: translate(-50%, -50%);
   width: min(460px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
   padding: clamp(24px, 4vw, 40px);
   background: var(--ink);
