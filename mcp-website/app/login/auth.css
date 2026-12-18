@@ -30,7 +30,7 @@
 [data-ws9] .au-intro { margin-top: 20px; font-weight: 500; font-size: 18px; max-width: 36ch; }
 [data-ws9] .au-panel form { margin-top: 28px; }
 [data-ws9] .au-panel .field { margin-bottom: 20px; }
-[data-ws9] .au-panel.contact input::placeholder { color: inherit; opacity: 0.6; font-weight: 500; }
+[data-ws9] .au-panel.contact input::placeholder { color: #605d57; opacity: 1; font-weight: 500; } /* solid ink-on-paper mix, 5.6:1 */
 [data-ws9] .au-panel.contact .error {
   color: var(--ink);
   border-left: 6px solid var(--orange);

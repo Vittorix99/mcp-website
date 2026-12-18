@@ -12,8 +12,9 @@
 [data-ws9] .ct-page .contact { padding-top: clamp(40px, 6vw, 96px); }
 [data-ws9] .ct-intro { margin-top: 28px; font-weight: 500; font-size: 19px; max-width: 34ch; }
 [data-ws9] .ct-sent { font-size: clamp(32px, 4vw, 56px); }
-[data-ws9] .contact textarea::placeholder,
-[data-ws9] .contact input::placeholder { color: inherit; opacity: 0.55; font-weight: 500; }
+/* solid paper-on-ink mix, 5.5:1 (no opacity) */
+[data-ws9] .ct-page .contact textarea::placeholder,
+[data-ws9] .ct-page .contact input::placeholder { color: #8d8981; opacity: 1; font-weight: 500; }
 [data-ws9] .contact .btn.fill { margin-top: 8px; }
 
 [data-ws9] .ct-details .facts { margin-bottom: clamp(28px, 4vw, 48px); }
