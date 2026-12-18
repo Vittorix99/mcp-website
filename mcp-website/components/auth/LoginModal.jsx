@@ -1,16 +1,16 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { motion, AnimatePresence } from "framer-motion"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
+import * as DialogPrimitive from "@radix-ui/react-dialog"
+import { Dialog, DialogTrigger } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import "./login-modal.css"
 import { login, getIdTokenResult } from "@/config/firebase"
 import { routes } from "@/config/routes"
 import { useUser } from "@/contexts/userContext"
-import { Loader2, LogIn } from "lucide-react"
+import { Loader2 } from "lucide-react"
 
 export default function LoginModal({ open, onOpenChange, hideTrigger = false }) {
   const [internalOpen, setInternalOpen] = useState(false)
@@ -71,6 +71,28 @@ export default function LoginModal({ open, onOpenChange, hideTrigger = false }) 
     }
   }
 
+  // Focus return: remember what had focus when the modal opened (read during render, before the
+  // menu/trigger that opened it can unmount) and give it back on close. Falls back to the burger.
+  const openerRef = useRef(null)
+  const wasOpenRef = useRef(false)
+  if (currentOpen && !wasOpenRef.current && typeof document !== "undefined") {
+    openerRef.current = document.activeElement
+  }
+  wasOpenRef.current = currentOpen
+
+  const returnFocus = (event) => {
+    event.preventDefault()
+    const opener = openerRef.current
+    const burger = document.querySelector(".home-header .burger")
+    const target =
+      opener && opener.isConnected && opener !== document.body
+        ? opener
+        : burger && burger.offsetParent !== null
+          ? burger
+          : document.querySelector(".home-header button.link:not(.burger)")
+    target?.focus()
+  }
+
   return (
     <Dialog open={currentOpen} onOpenChange={handleOpenChange}>
       {!hideTrigger && (
@@ -80,79 +102,83 @@ export default function LoginModal({ open, onOpenChange, hideTrigger = false }) 
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent className="sm:max-w-[430px] bg-black/90 border-white/10 login-modal">
-        <DialogHeader>
-          <DialogTitle className="font-helvetica text-3xl md:text-4xl font-bold tracking-atlantico-wider login-modal__title">
-            Login to MCP
-          </DialogTitle>
-        </DialogHeader>
-        <motion.form
-          onSubmit={handleEmailLogin}
-          className="space-y-6 py-4"
-          initial="initial"
-          animate="animate"
-          exit="exit"
-          variants={fadeIn}
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="lm-overlay" />
+        <DialogPrimitive.Content
+          data-ws9
+          data-ws9-reset
+          className="lm"
+          aria-describedby={undefined}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            document.getElementById("email")?.focus()
+          }}
+          onCloseAutoFocus={returnFocus}
         >
-          <div className="space-y-2">
-            <Label htmlFor="email" className="text-gray-300">
-              Email
-            </Label>
-            <Input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="bg-black/40 border-white/15 text-white placeholder-gray-500 focus:border-mcp-orange transition-colors duration-300 login-modal__input"
-              placeholder="Enter your email"
-              required
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="password" className="text-gray-300">
-              Password
-            </Label>
-            <Input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="bg-black/40 border-white/15 text-white placeholder-gray-500 focus:border-mcp-orange transition-colors duration-300 login-modal__input"
-              placeholder="Enter your password"
-              required
-            />
-          </div>
-          <AnimatePresence>
-            {error && (
-              <motion.p
-                className="text-red-500 text-sm"
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-              >
-                {error}
-              </motion.p>
-            )}
-          </AnimatePresence>
-          <Button
-            type="submit"
-            className="w-full login-modal__cta py-2 rounded-full transition-all duration-300 transform hover:scale-[1.02] flex items-center justify-center"
-            disabled={isLoading}
+          <DialogPrimitive.Title className="d lm-title">Login to MCP</DialogPrimitive.Title>
+          <DialogPrimitive.Close className="lm-close" aria-label="Close">
+            <span aria-hidden="true">×</span>
+          </DialogPrimitive.Close>
+          <motion.form
+            onSubmit={handleEmailLogin}
+            className="lm-form"
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            variants={fadeIn}
           >
-            {isLoading ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Logging in...
-              </>
-            ) : (
-              <>
-                <LogIn className="mr-2 h-4 w-4" />
-                Login
-              </>
-            )}
-          </Button>
-        </motion.form>
-      </DialogContent>
+            <div className="lm-field">
+              <label htmlFor="email">Email</label>
+              <input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="lm-input"
+                placeholder="Enter your email"
+                autoComplete="email"
+                required
+              />
+            </div>
+            <div className="lm-field">
+              <label htmlFor="password">Password</label>
+              <input
+                id="password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="lm-input"
+                placeholder="Enter your password"
+                autoComplete="current-password"
+                required
+              />
+            </div>
+            <AnimatePresence>
+              {error && (
+                <motion.p
+                  className="lm-error"
+                  role="alert"
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                >
+                  {error}
+                </motion.p>
+              )}
+            </AnimatePresence>
+            <button type="submit" className="btn fill lm-cta" disabled={isLoading}>
+              {isLoading ? (
+                <>
+                  <Loader2 className="lm-spin" aria-hidden="true" />
+                  Logging in...
+                </>
+              ) : (
+                "Login"
+              )}
+            </button>
+          </motion.form>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
     </Dialog>
   )
 }

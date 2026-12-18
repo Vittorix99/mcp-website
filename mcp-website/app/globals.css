@@ -523,26 +523,6 @@
   border-color: rgba(255, 107, 0, 0.45);
 }
 
-/* Login modal */
-.login-modal {
-  backdrop-filter: blur(10px);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
-}
-
-.login-modal__title {
-  color: #fff;
-}
-
-.login-modal__input {
-  border-radius: 12px;
-}
-
-.login-modal__cta {
-  background: linear-gradient(90deg, #ff6b00 0%, #ff0000 100%);
-  color: #fff;
-  border-radius: 999px;
-}
-
 /* Next event */
 .next-event {
   background: radial-gradient(circle at 20% 10%, rgba(255, 107, 0, 0.08), transparent 55%);
