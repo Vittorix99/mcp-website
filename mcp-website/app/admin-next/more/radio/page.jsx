@@ -78,8 +78,8 @@ export default function RadioPage() {
             {seasons.length ? <DataList caption="Stagioni" columns={seasonCols} rows={seasons} getKey={(s) => s.id} /> : <EmptyState title="Nessuna stagione">Crea una stagione prima di aggiungere episodi.</EmptyState>}
           </section>
           <section aria-label="Episodi">
-            <div className="an-toolbar" style={{ alignItems: "end" }}>
-              <h2 style={{ fontSize: "1.125rem", flex: "1 1 auto" }}>Episodi</h2>
+            <div className="an-toolbar an-sec-bar" style={{ alignItems: "end" }}>
+              <h2 style={{ fontSize: "1.125rem" }}>Episodi</h2>
               <label className="an-field"><span>Stagione</span><select value={filter} onChange={(e) => setFilter(e.target.value)}><option value="all">Tutte</option>{seasons.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
               <button type="button" className="an-btn primary" disabled={!seasons.length} onClick={() => setEpisodeSheet({ open: true, episode: null })}>Nuovo episodio</button>
             </div>

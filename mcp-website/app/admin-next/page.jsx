@@ -110,7 +110,7 @@ function SerataScreen() {
         <h2>Ultimi partecipanti</h2>
         {latest.length ? <DataList caption="Ultimi partecipanti" columns={columns} rows={latest} getKey={(p) => p.id} secondary={(p) => p.email} />
           : <EmptyState title="Ancora nessun partecipante">Compariranno qui appena arrivano.</EmptyState>}
-        <p style={{ marginTop: 10 }}><Link href={`/admin-next/participants${q(event.id)}`}>Tutti i partecipanti</Link></p>
+        <p className="an-more-link"><Link href={`/admin-next/participants${q(event.id)}`}>Tutti i partecipanti</Link></p>
       </section>
     </>
   )

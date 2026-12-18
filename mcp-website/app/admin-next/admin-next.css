@@ -168,7 +168,7 @@ a.an-num:hover, button.an-num:hover { background: var(--an-white); }
 .an-menu > div button:hover { background: var(--an-paper-2); }
 .an-menu > div button:disabled { opacity: .45; cursor: not-allowed; }
 .an-seg { display: inline-flex; border: 2px solid var(--an-ink); }
-.an-seg button { min-height: 40px; padding: 0 14px; border: 0; background: transparent; font: inherit; font-weight: 700; cursor: pointer; }
+.an-seg button { min-height: 44px; padding: 0 14px; border: 0; background: transparent; font: inherit; font-weight: 700; cursor: pointer; }
 .an-seg button[aria-pressed="true"] { background: var(--an-ink); color: var(--an-paper); }
 .an-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .an-form .wide { grid-column: 1 / -1; }
@@ -188,7 +188,9 @@ a.an-num:hover, button.an-num:hover { background: var(--an-white); }
   .an-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .an-quick .an-btn { min-height: 72px; font-size: 1rem; }
   .an-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .an-menu > div { left: 0; right: auto; }
+  /* the panel spans the screen, whatever the button's position, instead of running off the right edge */
+  .an-menu { position: static; }
+  .an-menu > div { left: 14px; right: 14px; top: auto; margin-top: 4px; min-width: 0; }
   .an-toast { bottom: calc(var(--an-tabbar) + 12px); }
 }
 @media (max-width: 520px) { .an-form { grid-template-columns: 1fr; } }
@@ -246,5 +248,17 @@ a.an-num:hover, button.an-num:hover { background: var(--an-white); }
 .an-link-list { display: grid; }
 .an-link-list li { display: grid; gap: 2px; padding: 10px 0; border-bottom: 1px solid var(--an-line); }
 .an-link-list li:last-child { border-bottom: 0; }
-.an-link-list a { display: grid; gap: 2px; color: inherit; text-decoration: none; }
+.an-link-list a { display: grid; gap: 2px; min-height: 44px; align-content: center; color: inherit; text-decoration: none; }
 .an-link-list a:hover b { text-decoration: underline; }
+
+/* QA polish: tap targets and small controls */
+.an-more-link { margin-top: 6px; }
+.an-more-link a { display: inline-flex; align-items: center; min-height: 44px; }
+.an-chart-note .an-btn.quiet { padding: 0; }
+.an-table input[type="checkbox"] { width: 20px; height: 20px; }
+/* card-style links (Altro, analytics lists): only the title is underlined; the hint stays plain */
+.an-main .an-more a:not(.an-btn):not(.an-num), .an-main .an-link-list a:not(.an-btn):not(.an-num) { text-decoration: none; font-weight: 400; }
+.an-main .an-more a b, .an-main .an-link-list a b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+b > .an-chip { margin-left: 6px; }
+.an-sec-bar h2 { flex: 1 1 auto; }
+@media (max-width: 899px) { .an-sec-bar h2 { flex-basis: 100%; } }
