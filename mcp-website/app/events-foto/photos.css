@@ -2,16 +2,6 @@
    Reuses ws9-base primitives (.d .head .btn .posters .card .c-*). */
 
 /* ---------- shared head ---------- */
-[data-ws9] .ph-page h1.d,
-[data-ws9] .phd-page h1.d { font-size: clamp(52px, 9vw, 150px); overflow-wrap: anywhere; }
-[data-ws9] .ph-back {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  margin-bottom: clamp(8px, 2vw, 24px);
-  font-weight: 700;
-}
-[data-ws9] .ph-back:hover { text-decoration: underline; text-underline-offset: 5px; }
 [data-ws9] .ph-top .head,
 [data-ws9] .phd-top .head { margin-bottom: clamp(20px, 3vw, 40px); }
 [data-ws9] .ph-sub { font-size: 19px; font-weight: 700; }

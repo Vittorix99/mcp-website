@@ -120,7 +120,7 @@ export function EventContent({
     return (
       <div data-ws9-reset className="phd-page">
         <section className="c-paper phd-top">
-          <Link href="/events-foto" className="ph-back">← All Events</Link>
+          <Link href="/events-foto" className="back">← All photos</Link>
           <p className="ph-msg">Event not found.</p>
         </section>
       </div>
@@ -141,11 +141,11 @@ export function EventContent({
   return (
     <div data-ws9-reset className="phd-page">
       <section className="c-paper phd-top">
-        <Link href="/events-foto" className="ph-back">← All Events</Link>
+        <Link href="/events-foto" className="back">← All photos</Link>
         <div className="head">
           <div className="phd-title">
             {event.date && <p className="phd-date">{formatDate(event.date)}</p>}
-            <h1 className="d">{event.title || "Event Photos"}</h1>
+            <h1 className="d pg-title">{event.title || "Event Photos"}</h1>
           </div>
           <p className="phd-count">
             {countLabel}

@@ -1,5 +1,4 @@
 /* /events: WS9 restyle. Reuses ws9-base primitives (.d .head .btn .facts .tag .posters .card). */
-[data-ws9] .ev-page h1.d { font-size: clamp(52px, 9vw, 150px); }
 [data-ws9] .ev-top .head .actions { display: flex; gap: 12px; flex-wrap: wrap; }
 [data-ws9] .ev-filter { text-transform: capitalize; }
 [data-ws9] .ev-msg { font-weight: 700; font-size: 19px; }

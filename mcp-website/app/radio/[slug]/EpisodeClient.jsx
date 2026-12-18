@@ -213,7 +213,7 @@ export default function EpisodeClient({ episode, prevEpisode, nextEpisode }) {
   return (
     <div data-ws9-reset className="rd-page">
       <section className="c-teal rd-hero">
-        <Link href="/radio" className="rd-back">← MCP Radio</Link>
+        <Link href="/radio" className="back">← MCP Radio</Link>
         <div className="next rd-next">
           <div className="poster">
             {artworkUrl ? (

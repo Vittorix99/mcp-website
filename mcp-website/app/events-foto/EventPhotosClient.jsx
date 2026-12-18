@@ -166,9 +166,9 @@ export default function EventPhotosClient({ initialEvents, initialError }) {
   return (
     <div data-ws9-reset className="ph-page">
       <section className="c-paper ph-top">
-        <Link href="/" className="ph-back">← Back</Link>
+        <Link href="/" className="back">← Home</Link>
         <div className="head">
-          <h1 className="d">Photos</h1>
+          <h1 className="d pg-title">Photos</h1>
           <p className="ph-sub">Every event, documented.</p>
         </div>
         {showCoverSkeleton && <p className="ph-msg" role="status">Loading…</p>}

@@ -76,7 +76,7 @@ function EventTop({ event, imageUrl, imageResolved }) {
 
   return (
     <section className="c-paper evd-top">
-      <Link href="/events" className="evd-back">← All Events</Link>
+      <Link href="/events" className="back">← All events</Link>
       <div className="next evd-next">
         <div className={`poster${showFallback ? " is-fallback" : ""}`}>
           {showFallback ? (

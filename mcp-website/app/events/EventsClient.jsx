@@ -196,7 +196,7 @@ export default function EventsClient({ initialEvents, initialError }) {
     <div data-ws9-reset className="ev-page">
       <section className="c-paper ev-top">
         <div className="head">
-          <h1 className="d">Events</h1>
+          <h1 className="d pg-title">Events</h1>
           <div className="actions" role="group" aria-label="Filter events">
             {FILTERS.map((f) => (
               <button

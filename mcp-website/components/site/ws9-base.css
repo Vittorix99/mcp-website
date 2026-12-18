@@ -53,6 +53,19 @@
   overflow-wrap: break-word;
 }
 
+/* page title shared by /events, /radio, /events-foto and album pages */
+[data-ws9] h1.d.pg-title { font-size: clamp(52px, 9vw, 150px); overflow-wrap: anywhere; }
+
+/* back link above the page head ("← <destination>") */
+[data-ws9] .back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: clamp(8px, 2vw, 24px);
+  font-weight: 700;
+}
+[data-ws9] .back:hover { text-decoration: underline; text-underline-offset: 5px; }
+
 /* buttons */
 [data-ws9] .btn {
   display: inline-flex;
@@ -106,6 +119,26 @@
 [data-ws9] .home-header .burger { display: none; }
 [data-ws9] .home-header nav a[aria-current="page"],
 [data-ws9] .menu a[aria-current="page"] { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+
+/* skip link: first focusable element of the site header, visible on focus only */
+[data-ws9] .skip-link {
+  position: fixed;
+  z-index: 400;
+  top: 8px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  background: var(--ink);
+  color: var(--paper);
+  border: 3px solid var(--paper);
+  font: 700 14px/1.2 var(--hn);
+  transform: translateY(-200%);
+}
+[data-ws9] .skip-link:focus-visible,
+[data-ws9] .skip-link:focus { transform: none; outline: 3px solid var(--orange); outline-offset: 2px; }
+[data-ws9] main:focus { outline: none; }
 
 /* logo mark: one fixed element, giant on the first screen, shrinks into the header */
 [data-ws9] .logo {
