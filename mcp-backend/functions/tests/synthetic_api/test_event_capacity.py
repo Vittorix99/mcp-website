@@ -6,9 +6,11 @@ from types import SimpleNamespace
 from threading import Barrier, local
 
 import pytest
+from paypalserversdk.exceptions.api_exception import ApiException
 
 from api.public import event_payment_api
 from config.firebase_config import db
+from services.payments.paypal_gateway import PayPalGatewayResponse
 from tests.synthetic_api.test_purchase_entrance_stats import create_order, order_payload
 
 
@@ -34,12 +36,58 @@ def test_event_without_capacity_sells_without_a_limit(http, sample, gateway, cap
     assert http.post('/capture', json={'order_id': first}).status_code == 200
 
 
-def test_same_buyer_retrying_an_unpaid_checkout_is_told_to_wait(http, sample, gateway):
+def test_same_buyer_retrying_an_unpaid_checkout_replaces_the_old_one(http, sample, gateway):
     db.document('events/' + sample.event.id).update({'maxParticipants': 10})
+    first = create_order(http, sample)
+    second = create_order(http, sample)
+    assert reservation(first).get().to_dict()['state'] == 'released'
+    assert reservation(second).get().to_dict()['state'] == 'reserved'
+    # The abandoned checkout can no longer be charged; the new one pays normally.
+    stale = http.post('/capture', json={'order_id': first})
+    assert stale.status_code == 409, stale.get_json()
+    assert gateway.capture_calls == 0
+    assert http.post('/capture', json={'order_id': second}).status_code == 200
+    assert gateway.capture_calls == 1
+    assert sum(1 for _ in db.collection(f'participants/{sample.event.id}/participants_event').stream()) == len(sample.people)
+
+
+def test_retry_does_not_double_count_the_replaced_seats(http, sample, gateway):
+    db.document('events/' + sample.event.id).update({'maxParticipants': len(sample.people)})
     create_order(http, sample)
+    create_order(http, sample)
+    assert http.post('/orders', json=order_payload(another_group(sample, '8'))).status_code == 409
+
+
+def test_retry_cannot_replace_a_payment_being_captured(http, sample, gateway):
+    first = create_order(http, sample)
+    reservation(first).update({'state': 'capturing'})
     second = http.post('/orders', json=order_payload(sample))
-    assert second.status_code == 409 and 'riprova tra 10 minuti' in second.get_json()['error']
-    assert gateway.create_calls == 1
+    assert second.status_code == 409 and 'pagamento in corso' in second.get_json()['error']
+    assert reservation(first).get().to_dict()['state'] == 'capturing'
+
+
+@pytest.mark.parametrize('status', [400, 422])
+def test_declined_payment_releases_seats_when_paypal_confirms_no_capture(http, sample, gateway, status):
+    order_id = create_order(http, sample)
+    gateway.capture_result = ApiException('Synthetic decline', SimpleNamespace(status_code=status))
+    assert http.post('/capture', json={'order_id': order_id}).status_code == 502
+    assert reservation(order_id).get().to_dict()['state'] == 'released'
+    assert create_order(http, sample)
+
+
+def test_declined_payment_keeps_seats_when_paypal_cannot_confirm(http, sample, gateway):
+    order_id = create_order(http, sample)
+    gateway.capture_result = ApiException('Synthetic decline', SimpleNamespace(status_code=422))
+    gateway.read_result = PayPalGatewayResponse(503, {'error': 'unavailable'})
+    assert http.post('/capture', json={'order_id': order_id}).status_code == 502
+    assert reservation(order_id).get().to_dict()['state'] == 'capturing'
+
+
+def test_provider_outage_keeps_seats_held(http, sample, gateway):
+    order_id = create_order(http, sample)
+    gateway.capture_result = ApiException('Synthetic outage', SimpleNamespace(status_code=503))
+    assert http.post('/capture', json={'order_id': order_id}).status_code == 502
+    assert reservation(order_id).get().to_dict()['state'] == 'capturing'
 
 
 @pytest.mark.parametrize('capacity', [-1, 1, 'dieci'])
@@ -57,7 +105,7 @@ def test_exact_capacity_reserved_at_create_and_rejected_before_second_provider_c
     held = reservation(first).get().to_dict()
     assert held['count'] == 2 and held['state'] == 'reserved'
     assert (held['expiresAt'] - held['createdAt']).total_seconds() == 600
-    second = http.post('/orders', json=order_payload(sample))
+    second = http.post('/orders', json=order_payload(another_group(sample, '9')))
     assert second.status_code == 409, second.get_json()
     assert gateway.create_calls == 1
 
@@ -143,12 +191,13 @@ def test_two_simultaneous_orders_cannot_reserve_last_group(http, sample, gateway
             ready.wait()
         return original(*args, **kwargs)
     monkeypatch.setattr(repo, '_commit', commit)
-    def order():
+    payloads = [order_payload(sample), order_payload(another_group(sample, '9'))]
+    def order(payload):
         with http.application.test_client() as client:
-            response = client.post('/orders', json=order_payload(sample))
+            response = client.post('/orders', json=payload)
             return response.status_code
     with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = [pool.submit(order) for _ in range(2)]
+        futures = [pool.submit(order, payload) for payload in payloads]
         statuses = [f.result(timeout=CAPTURE_DEADLINE_SECONDS) for f in futures]
     assert sorted(statuses) == [201, 409]
     assert gateway.create_calls == 1

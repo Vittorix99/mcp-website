@@ -499,7 +499,17 @@ class EventPaymentService:
 
         # Transport errors and malformed responses have an unknown payment outcome:
         # retain the reservation rather than making the last slot available again.
-        order_data = self.capture_paypal_order(order_id)
+        try:
+            order_data = self.capture_paypal_order(order_id)
+        except ExternalServiceError as exc:
+            # A definitive refusal (e.g. declined card) with the order still uncaptured at PayPal
+            # frees the seats at once; anything uncertain keeps them, as before.
+            if getattr(exc, "provider_status", None) in (400, 422) and self._paypal_order_uncaptured(order_id):
+                self.capacity_repository.release(event_id, stored_order.capacity_reservation_id, order_id)
+                if reservation_token:
+                    self.discount_code_repository.release_reservation(
+                        stored_order.discount_code_id, order_id, reservation_token)
+            raise
         order_info = PayPalOrderInfo.from_payload(order_data)
         try:
             self.validate_capture_payload(order_info)
@@ -675,9 +685,9 @@ class EventPaymentService:
                 payload=str(exc),
                 context={"order_id": order_id},
             )
-            raise ExternalServiceError(
-                f"Failed to capture order (status: {status})"
-            ) from exc
+            error = ExternalServiceError(f"Failed to capture order (status: {status})")
+            error.provider_status = status
+            raise error from exc
         if not (200 <= order.status_code < 300):
             log_external_error(
                 service="PayPal",
@@ -692,6 +702,21 @@ class EventPaymentService:
                 f"Failed to capture order (status: {order.status_code})"
             )
         return order.payload
+
+    def _paypal_order_uncaptured(self, order_id) -> bool:
+        """True only when PayPal itself reports the order with no capture at all."""
+        try:
+            response = self._get_paypal_gateway().get_order(order_id)
+            if not 200 <= response.status_code < 300:
+                return False
+            body = response.payload
+            if body.get("id") != order_id or body.get("status") not in {
+                    "CREATED", "APPROVED", "PAYER_ACTION_REQUIRED", "VOIDED"}:
+                return False
+            return not any((unit.get("payments") or {}).get("captures") for unit in body.get("purchase_units") or [])
+        except Exception:
+            logger.warning("Unable to verify uncaptured PayPal order %s", order_id)
+            return False
 
     def validate_capture_payload(self, order_info: PayPalOrderInfo) -> None:
         if order_info.status != "COMPLETED":

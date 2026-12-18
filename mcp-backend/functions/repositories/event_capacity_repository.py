@@ -7,7 +7,7 @@ from google.api_core.exceptions import Aborted, AlreadyExists, FailedPreconditio
 from google.cloud import firestore
 
 from config.firebase_config import db
-from domain.registration_rules import assert_registration_available, checkout_keys
+from domain.registration_rules import assert_registration_available, checkout_keys, superseded_holds
 from repositories.membership_integrity import identity, contact_fences, touch_contact_fences
 from errors.service_errors import ConflictError, NotFoundError, ValidationError
 from utils.events_utils import ensure_event_is_active
@@ -55,7 +55,8 @@ class EventCapacityRepository:
                 .document(event_id).collection('participants_event').stream()]
 
     @staticmethod
-    def _commit(event, reservation_ref, data, *, create=False, previous=None, order=None, order_changes=None, member_fences=()):
+    def _commit(event, reservation_ref, data, *, create=False, previous=None, order=None, order_changes=None, member_fences=(),
+                superseded=()):
         batch = db.batch()
         touch_contact_fences(batch, member_fences)
         batch.update(event.reference, {'capacityRevision': firestore.Increment(1)},
@@ -68,6 +69,10 @@ class EventCapacityRepository:
         if order is not None:
             batch.update(order.reference, order_changes,
                          option=db.write_option(last_update_time=order.update_time))
+        for old in superseded:
+            # Same atomic commit as the new hold: the old checkout can never be charged afterwards.
+            batch.update(old.reference, {'state': 'released'},
+                         option=db.write_option(last_update_time=old.update_time))
         batch.commit()
 
     def reserve(self, event_id: str, count: int, identity_keys, *, membership_lookup=None) -> str:
@@ -87,12 +92,15 @@ class EventCapacityRepository:
                     raise ConflictError('Socio modificato: nuovo checkout richiesto')
             people = self._participants(event_id)
             now = datetime.now(timezone.utc)
-            holds = [(doc.id, doc.to_dict() or {}) for doc in self._reservations(event_id).stream()]
-            assert_registration_available(set(identity_keys), people, holds, now)
+            snapshots = list(self._reservations(event_id).stream())
+            holds = [(doc.id, doc.to_dict() or {}) for doc in snapshots]
+            # The same person starting again (closed PayPal, new tab) replaces their own unpaid checkout.
+            replaced = superseded_holds(set(identity_keys), holds, now)
+            assert_registration_available(set(identity_keys), people, holds, now, skip=replaced)
             occupied = len(people)
-            for _, hold in holds:
+            for token_id, hold in holds:
                 self._validate_hold(hold)
-                if hold['state'] in ('consumed', 'released'):
+                if token_id in replaced or hold['state'] in ('consumed', 'released'):
                     continue
                 if hold['state'] == 'reserved' and hold['expiresAt'] <= now:
                     continue
@@ -106,7 +114,8 @@ class EventCapacityRepository:
             self._commit(event, self._reservations(event_id).document(token), {
                 'count': count, 'state': 'reserved', 'createdAt': now, 'identityKeys': sorted(identity_keys),
                 'expiresAt': now + timedelta(minutes=10), 'orderId': None, 'purchaseId': None,
-            }, create=True, member_fences=member_fences)
+            }, create=True, member_fences=member_fences,
+               superseded=[doc for doc in snapshots if doc.id in replaced])
             return token
         return self._retry(change)
 
