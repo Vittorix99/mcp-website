@@ -1,3 +1,5 @@
+import random
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, Optional, Tuple, Type
 
@@ -14,9 +16,25 @@ from repositories.base import BaseRepository
 JOBS_COLLECTION = "jobs"
 LOCATION_JOBS_COLLECTION = "location_jobs"
 ANALYTICS_JOBS_COLLECTION = "analytics_jobs"
+# Runs of a whole job transaction aborted by contention (each already makes the client's own commit attempts).
+TRANSACTION_RUNS = 4
 
 
-@_fs_transactional
+def _run_transaction(function, *args):
+    """A read lock timeout is not retried by the client: run again, so that contention never strands a job.
+
+    Every run gets its own wrapper, because the client's one keeps retry state and cannot be shared by threads.
+    """
+    for run in range(1, TRANSACTION_RUNS + 1):
+        try:
+            return _fs_transactional(function)(db.transaction(), *args)
+        except (Aborted, ValueError) as exc:  # ValueError: the client library exhausted its commit attempts
+            aborted = isinstance(exc, Aborted) or isinstance(exc.__cause__, Aborted)
+            if not aborted or run == TRANSACTION_RUNS:
+                raise
+            time.sleep(random.uniform(0.1, 0.5) * run)
+
+
 def _claim_queued_tx(transaction, job_ref):
     snap = job_ref.get(transaction=transaction)
     if not snap.exists:
@@ -35,7 +53,6 @@ def _claim_queued_tx(transaction, job_ref):
     return True
 
 
-@_fs_transactional
 def _update_running_tx(transaction, job_ref, changes):
     snap = job_ref.get(transaction=transaction)
     if not snap.exists or (snap.to_dict() or {}).get("status") != "running":
@@ -119,7 +136,7 @@ class JobRepository(BaseRepository[Job]):
 
     def claim_queued(self, job_id: str) -> bool:
         job_ref = self.collection.document(job_id)
-        return _claim_queued_tx(db.transaction(), job_ref)
+        return _run_transaction(_claim_queued_tx, job_ref)
 
 
 class LocationJobRepository(JobRepository):
@@ -135,13 +152,13 @@ class EmailJobRepository(JobRepository):
 
     def update_running(self, job_id: str, changes: Dict[str, Any]) -> bool:
         """Write only while the job is still running: a replaced job must stay as the replacement left it."""
-        return _update_running_tx(db.transaction(), self.collection.document(job_id), changes)
+        return _run_transaction(_update_running_tx, self.collection.document(job_id), changes)
 
     def start_exclusive(self, job: EmailJob, *, stale_after: timedelta) -> Tuple[str, EmailJob]:
         """Return the job that will send to these people: the new one or the active one that already covers them."""
         try:
-            return _fs_transactional(_start_exclusive_tx)(
-                db.transaction(), self.collection, self.collection.document(), job, stale_after)
+            return _run_transaction(
+                _start_exclusive_tx, self.collection, self.collection.document(), job, stale_after)
         except (Aborted, ValueError) as exc:  # ValueError: the client library exhausted its commit attempts
             raise ConflictError("Un altro invio sta partendo per questo evento: riprova") from exc
 
