@@ -45,8 +45,9 @@ export function classifySend({ kind, res, row, wasSent }) {
 export function rowSend(kind, participant, local) {
   const status = FIELDS[kind].status ? participant?.[FIELDS[kind].status] : undefined
   if (local?.phase === "sending" || status === "sending") return { phase: "sending", text: "in invio…" }
+  // An unknown outcome on the server wins over an older one of this browser: resending needs a confirm.
+  if (status === "uncertain" && local?.phase !== "busy") return { phase: "uncertain", text: UNCERTAIN_TEXT }
   if (local) return local
-  if (status === "uncertain") return { phase: "uncertain", text: UNCERTAIN_TEXT }
   if (status === "failed") return { phase: "failed", text: "L'ultimo invio non è riuscito." }
   return null
 }

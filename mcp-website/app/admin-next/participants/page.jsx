@@ -358,6 +358,7 @@ function ParticipantsScreen() {
       {omaggioSend && omaggioSend.eventId === eventId ? (
         <OmaggioEmailDialog
           eventId={omaggioSend.eventId} currentEventId={eventId} listEventId={listEventId} refresh={loadAll} participant={omaggioSend.participant} participants={participants}
+          lastUncertain={sends.of("omaggio", omaggioSend.participant)?.phase === "uncertain"}
           entryTime={entryTime} onEntryTime={setEntryTime}
           onClose={() => setOmaggioSend(null)}
           onSendOne={(p, openedSent, request) => { sends.start("omaggio", p, openedSent, request) }}

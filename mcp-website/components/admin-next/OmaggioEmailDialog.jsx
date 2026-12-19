@@ -19,12 +19,12 @@ export function EntryTimeField({ value, onChange }) {
 
 // Confirmation for one omaggio email. Confirming closes at once: the row shows the progress.
 // `eventId` is the event at opening; `currentEventId` / `listEventId` are what the screen shows now.
-export function OmaggioEmailDialog({ eventId, currentEventId, listEventId, participant, participants, entryTime, onEntryTime, refresh, onClose, onSendOne }) {
+export function OmaggioEmailDialog({ eventId, currentEventId, listEventId, participant, participants, lastUncertain, entryTime, onEntryTime, refresh, onClose, onSendOne }) {
   const [openedSent] = useState(() => Boolean(participant.omaggio_email_sent))
   const { check, retry } = useSendCheck(true, refresh)
   const person = participants.find((p) => p.id === participant.id) ?? null
   const sentMeanwhile = !openedSent && Boolean(person?.omaggio_email_sent)
-  const uncertain = person?.omaggio_delivery_status === "uncertain"
+  const uncertain = lastUncertain || person?.omaggio_delivery_status === "uncertain"
   const nobody = !person || !hasEmail(person) || sentMeanwhile || person.omaggio_delivery_status === "sending"
   const allowed = sendAllowed({ openedFor: eventId, eventId: currentEventId, listEventId, check })
 

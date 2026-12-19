@@ -47,6 +47,7 @@ test("single send: the server status shows on the row without a local send", asy
   assert.equal(rowSend("ticket", { ticket_delivery_status: "uncertain" }).phase, "uncertain")
   assert.equal(rowSend("ticket", { ticket_delivery_status: "sending" }, { phase: "failed" }).phase, "sending")
   assert.equal(rowSend("omaggio", { omaggio_delivery_status: "sent" }), null)
+  assert.equal(rowSend("ticket", { ticket_delivery_status: "uncertain" }, { phase: "sent" }).phase, "uncertain")
 })
 
 test("job view: running, interrupted after 2 minutes without updates, completed with its lists", async () => {
