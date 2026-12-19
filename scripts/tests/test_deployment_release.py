@@ -301,7 +301,7 @@ def test_expected_inventory_is_http_and_event_on_staging_and_unchanged_complete_
 def test_staging_snapshot_expects_http_and_triggers_but_no_scheduled_job(monkeypatch, live, accepted):
     manifest = release.prepare('staging', inputs())
     monkeypatch.setattr(release, 'read_live', lambda _: healths(manifest))
-    monkeypatch.setattr(release, 'verify_topology', lambda _: None)
+    monkeypatch.setattr(release, 'verify_topology', lambda *_, **__: None)
     monkeypatch.setattr(release, 'cloud_functions', lambda _: [
         dict(name=name, labels={'firebase-functions-codebase':'python_codebase'}) for name in live])
     monkeypatch.setattr(release, 'command', lambda *a, **k: json.dumps([dict(id='deployment_health', kind='http'),
@@ -514,7 +514,7 @@ def test_rollback_refuses_secret_aliases_before_restoring_traffic(monkeypatch, v
 
 
 def test_rollback_validates_every_revision_before_first_mutation(monkeypatch):
-    monkeypatch.setattr(release, 'verify_topology', lambda _: None)
+    monkeypatch.setattr(release, 'verify_topology', lambda *_, **__: None)
     manifest = release.prepare('staging', inputs())
     previous = snapshot(manifest)
     previous['services']['ssr-site'] = {'traffic':{'ssr-site-00001-abc':100}}
@@ -541,7 +541,7 @@ def test_rollback_validates_every_revision_before_first_mutation(monkeypatch):
 
 @pytest.mark.parametrize('hosting_case', ['changed', 'already-active', 'post-fails', 'readback-drift', 'disabled'])
 def test_rollback_restores_backend_ssr_hosting_then_checks_identity(monkeypatch, hosting_case):
-    monkeypatch.setattr(release, 'verify_topology', lambda _: None)
+    monkeypatch.setattr(release, 'verify_topology', lambda *_, **__: None)
     manifest = release.prepare('staging', inputs())
     previous = snapshot(manifest)
     previous['services']['ssr-site'] = {'traffic':{'ssr-site-00001-abc':100}}
@@ -842,11 +842,29 @@ def test_topology_change_requires_controlled_baseline(monkeypatch):
     assert calls[0][:3] == ['git','merge-base','--is-ancestor']
 
 
+@pytest.mark.parametrize('files,allowed', [
+    ('mcp-backend/functions/triggers/jobs_trigger.py\n', True),
+    ('mcp-backend/functions/triggers/jobs_trigger.py\nfirebase.json\n', False),
+    ('mcp-backend/functions/config/function_secrets.py\n', False),
+])
+def test_only_trigger_changes_release_without_rollback(monkeypatch, capsys, files, allowed):
+    monkeypatch.setattr(release, 'command', lambda args: files if args[1] == 'diff' else '')
+    if allowed:
+        release.verify_topology('a' * 40, allow_triggers=True)
+        assert 'WITHOUT automatic rollback' in capsys.readouterr().out
+    else:
+        with pytest.raises(ValueError, match='topology changed'):
+            release.verify_topology('a' * 40, allow_triggers=True)
+    # Rollback and trigger activation keep the strict check.
+    with pytest.raises(ValueError, match='topology changed'):
+        release.verify_topology('a' * 40)
+
+
 def test_disabled_previous_secret_version_blocks_rollback_before_traffic(monkeypatch):
     manifest = release.prepare('staging', inputs())
     previous = snapshot(manifest)
     previous['secrets'] = [{'secret':'PAYPAL_CLIENT_SECRET', 'version':'7'}]
-    monkeypatch.setattr(release, 'verify_topology', lambda _: None)
+    monkeypatch.setattr(release, 'verify_topology', lambda *_, **__: None)
     calls = []
     monkeypatch.setattr(release, 'gcloud', lambda _, *args: calls.append(args) or 'DISABLED')
     with pytest.raises(ValueError, match='previous secret version'):
@@ -879,7 +897,7 @@ def test_snapshot_collects_secret_versions_of_saved_revisions_after_rollback(mon
     live = healths(manifest)
     monkeypatch.setattr(release, 'fetch_json', lambda url: live['backend'] if 'cloudfunctions' in url else live['site'])
     monkeypatch.setattr(release, 'smoke', lambda _, **kwargs: None)
-    monkeypatch.setattr(release, 'verify_topology', lambda _: None)
+    monkeypatch.setattr(release, 'verify_topology', lambda *_, **__: None)
     monkeypatch.setattr(release, 'verify_function_releases', lambda _: None)
     records = [dict(name='deployment_health',labels={'firebase-functions-codebase':'python_codebase'},
         serviceConfig={'service':'public-api', 'secretEnvironmentVariables':[{'secret':'PAYPAL_CLIENT_SECRET','version':'8'}]}),
@@ -906,7 +924,7 @@ def test_snapshot_collects_secret_versions_of_saved_revisions_after_rollback(mon
 def test_staging_snapshot_rejects_inventory_drift_before_revision_checks(monkeypatch, names):
     manifest = release.prepare('staging', inputs())
     monkeypatch.setattr(release, 'read_live', lambda _: healths(manifest))
-    monkeypatch.setattr(release, 'verify_topology', lambda _: None)
+    monkeypatch.setattr(release, 'verify_topology', lambda *_, **__: None)
     monkeypatch.setattr(release, 'cloud_functions', lambda _: [
         dict(name=name, labels={'firebase-functions-codebase':'python_codebase'}) for name in names])
     monkeypatch.setattr(release, 'expected_functions', lambda *a: ['deployment_health'])
@@ -1471,7 +1489,7 @@ def _scoped_fixture(monkeypatch, manifest):
     live = healths(manifest)
     monkeypatch.setattr(release, 'fetch_json', lambda url: live['backend'] if 'cloudfunctions' in url else live['site'])
     monkeypatch.setattr(release, 'smoke', lambda *a, **kw: None)
-    monkeypatch.setattr(release, 'verify_topology', lambda _: None)
+    monkeypatch.setattr(release, 'verify_topology', lambda *_, **__: None)
     records = [dict(name='deployment_health', labels={'firebase-functions-codebase': 'python_codebase'},
         serviceConfig={'service': 'public-api'}),
         dict(name='ssrsite', labels={'firebase-functions-codebase': 'firebase-frameworks-' + manifest['project']},
@@ -1508,7 +1526,7 @@ def test_snapshot_covers_only_the_components_the_release_changes(monkeypatch, sc
 
 def test_rollback_restores_only_the_snapshot_scope_and_ignores_other_services(monkeypatch):
     manifest = release.prepare('staging', inputs())
-    monkeypatch.setattr(release, 'verify_topology', lambda _: None)
+    monkeypatch.setattr(release, 'verify_topology', lambda *_, **__: None)
     states, secrets, _ = _scoped_fixture(monkeypatch, manifest)
     previous = {**snapshot(manifest), 'schema': 3, 'scope': ['site'],
         'services': {'ssr-site': {'traffic': {'ssr-site-00001-abc': 100}}}}
@@ -1590,7 +1608,7 @@ def test_deploy_executes_exactly_the_snapshot_scope(monkeypatch, tmp_path):
 @pytest.mark.parametrize('scope', [['backend'], []])
 def test_backend_only_rollback_never_moves_hosting_or_checks_the_site(monkeypatch, scope):
     manifest = release.prepare('staging', inputs())
-    monkeypatch.setattr(release, 'verify_topology', lambda _: None)
+    monkeypatch.setattr(release, 'verify_topology', lambda *_, **__: None)
     _scoped_fixture(monkeypatch, manifest)
     services = {'public-api': {'traffic': {'public-api-00001-abc': 100}}} if scope else {}
     previous = {**snapshot(manifest), 'schema': 3, 'scope': scope, 'services': services}
@@ -1605,7 +1623,7 @@ def test_backend_only_rollback_never_moves_hosting_or_checks_the_site(monkeypatc
 
 def test_schema_two_snapshot_still_restores_both_components(monkeypatch):
     manifest = release.prepare('staging', inputs())
-    monkeypatch.setattr(release, 'verify_topology', lambda _: None)
+    monkeypatch.setattr(release, 'verify_topology', lambda *_, **__: None)
     _scoped_fixture(monkeypatch, manifest)
     previous = {**snapshot(manifest), 'services': {'public-api': {'traffic': {'public-api-00001-abc': 100}},
         'ssr-site': {'traffic': {'ssr-site-00001-abc': 100}}}}
