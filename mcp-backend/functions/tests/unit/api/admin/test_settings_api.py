@@ -1,5 +1,7 @@
 import types
 
+import pytest
+
 from api.admin import setting_api
 from dto.setting_api import (
     SetSettingResponseDTO,
@@ -7,7 +9,33 @@ from dto.setting_api import (
     SettingsListResponseDTO,
 )
 from errors.service_errors import NotFoundError, ValidationError
+from services.core import auth_service
 from tests.utils import DummyRequest, unwrap_response
+
+
+def test_get_settings_requires_admin_and_never_calls_service_without_it(monkeypatch):
+    monkeypatch.setattr(
+        setting_api,
+        "settings_service",
+        types.SimpleNamespace(
+            get_all_settings=lambda: pytest.fail("Unauthenticated get_all_settings executed"),
+            get_setting=lambda _key: pytest.fail("Unauthenticated get_setting executed"),
+        ),
+    )
+
+    request = DummyRequest(method="GET", args={})
+    request.headers = {}
+    _, status = unwrap_response(setting_api.get_settings(request))
+    assert status == 401
+
+    request = DummyRequest(method="GET", args={"key": "theme"})
+    request.headers = {}
+    _, status = unwrap_response(setting_api.get_settings(request))
+    assert status == 401
+
+    monkeypatch.setattr(auth_service.auth, "verify_id_token", lambda _: {"uid": "member", "admin": False})
+    _, status = unwrap_response(setting_api.get_settings(DummyRequest(method="GET", args={})))
+    assert status == 401
 
 
 def test_get_settings_with_key(monkeypatch):
