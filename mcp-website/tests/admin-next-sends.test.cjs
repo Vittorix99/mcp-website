@@ -97,3 +97,23 @@ test("filter: tickets still to send, omaggi and 'senza invio' out", async () => 
   assert.equal(ids.length, attention(list).ticketsUnsent)
   assert.equal(filterParticipants(list, PARTICIPANT_FILTER_DEFAULTS).length, 3)
 })
+
+test("person search: by name, email or phone; merged only with the same name", async () => {
+  const { searchPeople, recentEvents } = await load("lib/admin-next/people.js")
+  const lists = {
+    tickets: [{ eventId: "e1", rows: [
+      { id: "p1", name: "Ada", surname: "Rossi", email: "ada@x.it", phone: "+39 333 1234567" },
+      { id: "p2", name: "Bea", surname: "Verdi", email: "ada@x.it" },
+    ] }],
+    cards: [{ id: "m1", name: "Rossi", surname: "Ada", email: "ADA@x.it" }],
+    purchases: [{ id: "o1", payer_name: "Ada", payer_surname: "Rossi", payer_email: "ada@x.it" }],
+  }
+  const byName = searchPeople("rossi ada", lists)
+  assert.equal(byName.total, 1)
+  assert.deepEqual([byName.people[0].tickets.length, byName.people[0].cards.length, byName.people[0].purchases.length], [1, 1, 1])
+  assert.equal(searchPeople("3331234567", lists).people[0].name, "Ada Rossi")
+  assert.equal(searchPeople("ada@x.it", lists).total, 2) // a shared address is two people
+  assert.equal(searchPeople("a", lists).total, 0)
+  const events = [{ id: "up", date: "30-12-2026" }, ...[1, 2, 3, 4].map((n) => ({ id: `d${n}`, date: `0${n}-12-2026` }))]
+  assert.deepEqual(recentEvents(events, new Date(2026, 11, 19)).map((e) => e.id), ["up", "d4", "d3", "d2"])
+})

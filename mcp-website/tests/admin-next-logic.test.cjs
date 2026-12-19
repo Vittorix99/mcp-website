@@ -22,12 +22,12 @@ async function load(relativePath) {
   return mod.exports
 }
 
-test("navigation: desktop shows 7 entries, phone shows 4 with Persone", async () => {
+test("navigation: desktop shows 8 entries, phone shows 5 with Persone", async () => {
   const { visibleItems } = await load("lib/admin-next/nav.js")
   assert.deepEqual(visibleItems("desktop").map((i) => i.key),
-    ["serata", "eventi", "partecipanti", "acquisti", "tessere", "messaggi", "altro"])
+    ["serata", "eventi", "partecipanti", "cerca", "acquisti", "tessere", "messaggi", "altro"])
   assert.deepEqual(visibleItems("mobile").map((i) => i.key),
-    ["serata", "partecipanti", "acquisti", "altro"])
+    ["serata", "partecipanti", "cerca", "acquisti", "altro"])
   assert.equal(visibleItems("mobile")[1].mobileLabel, "Persone")
 })
 

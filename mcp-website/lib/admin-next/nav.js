@@ -5,6 +5,7 @@ export const navItems = [
   { key: "serata", label: "Serata", href: ADMIN_NEXT_BASE, desktop: true, mobile: true },
   { key: "eventi", label: "Eventi", href: `${ADMIN_NEXT_BASE}/events`, desktop: true, mobile: false },
   { key: "partecipanti", label: "Partecipanti", mobileLabel: "Persone", href: `${ADMIN_NEXT_BASE}/participants`, desktop: true, mobile: true },
+  { key: "cerca", label: "Cerca", href: `${ADMIN_NEXT_BASE}/search`, desktop: true, mobile: true },
   { key: "acquisti", label: "Acquisti", href: `${ADMIN_NEXT_BASE}/purchases`, desktop: true, mobile: true },
   { key: "tessere", label: "Tessere", href: `${ADMIN_NEXT_BASE}/memberships`, desktop: true, mobile: false },
   { key: "messaggi", label: "Messaggi", href: `${ADMIN_NEXT_BASE}/messages`, desktop: true, mobile: false },
