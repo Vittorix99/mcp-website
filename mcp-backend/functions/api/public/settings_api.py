@@ -16,7 +16,7 @@ memberships_service = MembershipsService()
 
 # Keys the public event page may read with no auth. Any new key meant to be
 # publicly readable must be added here explicitly.
-PUBLIC_SETTING_KEYS = {"payment_blocked", "company_iban", "company_intestatario"}
+PUBLIC_SETTING_KEYS = {"payment_blocked", "company_iban", "company_intestatario", "home_theme"}
 
 
 @public_endpoint(methods=("GET",))

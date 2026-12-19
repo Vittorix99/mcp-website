@@ -54,7 +54,7 @@ def test_get_settings_admin_still_works_for_authenticated_admin(settings_reposit
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("public_key", ["payment_blocked", "company_iban", "company_intestatario"])
+@pytest.mark.parametrize("public_key", ["payment_blocked", "company_iban", "company_intestatario", "home_theme"])
 def test_public_get_setting_returns_real_value_for_allowlisted_keys(settings_repository, public_key):
     """The public event page must keep reading these three keys with no auth."""
     try:
