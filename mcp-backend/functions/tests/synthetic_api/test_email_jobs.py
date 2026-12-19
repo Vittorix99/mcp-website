@@ -174,7 +174,6 @@ def test_active_job_is_returned_only_when_it_covers_the_request(env):
         first["jobId"], "running", "Job already running")
 
 
-@pytest.mark.parametrize("status", ["running", "queued"])
 def test_running_job_that_already_failed_someone_does_not_cover_a_retry(env):
     for name in ("uno", "due"):
         env.add(name, omaggio=False)
@@ -184,6 +183,7 @@ def test_running_job_that_already_failed_someone_does_not_cover_a_retry(env):
     assert env.post("/ticket", background=True, participantIds=["due"]).get_json()["jobId"] == first
 
 
+@pytest.mark.parametrize("status", ["running", "queued"])
 def test_job_silent_for_two_minutes_is_interrupted_and_replaced(env, status):
     env.add("uno")
     first = env.post("/omaggio", background=True).get_json()["jobId"]
