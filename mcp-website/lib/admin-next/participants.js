@@ -133,8 +133,9 @@ export const freshRow = (res, id) => (res?.status === "fresh" ? res.data?.find((
 export const sendAllowed = ({ openedFor, eventId, listEventId, check }) =>
   Boolean(openedFor) && check === "fresh" && openedFor === eventId && listEventId === eventId
 
-// One omaggio email: only an explicit "Rimanda" on someone already sent may send again.
-export const singleSendSkip = (sentWhenOpened) => !sentWhenOpened
+// One omaggio email: only an explicit "Rimanda" (already sent, or uncertain outcome) may send again;
+// the server refuses an uncertain delivery otherwise.
+export const singleSendSkip = (sentWhenOpened, uncertain = false) => !(sentWhenOpened || uncertain)
 
 // A network or server failure does not say whether the email left.
 export const ambiguousSend = (res) => Boolean(res?.error) && (res.status === 0 || res.status >= 500)

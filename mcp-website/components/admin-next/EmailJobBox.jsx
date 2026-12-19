@@ -1,6 +1,6 @@
 import { namesFor } from "@/lib/admin-next/email-job"
 
-const counts = (v) => `${v.sent} inviati su ${v.total}${v.failed ? `, ${v.failed} non riusciti` : ""}${v.uncertain ? `, ${v.uncertain} con esito incerto` : ""}${v.skipped ? `, ${v.skipped} saltati` : ""}`
+const counts = (v) => `${v.sent} inviati su ${v.total}${v.failed ? `, ${v.failed} non riusciti` : ""}${v.uncertain ? `, ${v.uncertain} con esito incerto` : ""}${v.inProgress ? `, ${v.inProgress} in invio altrove` : ""}${v.skipped ? `, ${v.skipped} saltati` : ""}`
 
 function Names({ title, ids, participants }) {
   if (!ids?.length) return null
@@ -21,7 +21,7 @@ export function EmailJobBox({ title, job, participants, onResume, unreadable }) 
   if (view.state === "idle") return null
   const running = view.state === "running"
   const interrupted = view.state === "interrupted"
-  const warn = interrupted || view.failed > 0 || view.uncertain > 0
+  const warn = interrupted || view.failed > 0 || view.uncertain > 0 || view.inProgress > 0
   return (
     <section className="an-note" aria-label={title} style={warn ? { border: "2px solid var(--an-red)", background: "var(--an-white)" } : undefined}>
       <p role="status"><b>{title}: {running ? "invio in corso" : interrupted ? "invio interrotto" : "invio concluso"}.</b> {counts(view)}.</p>
@@ -34,6 +34,7 @@ export function EmailJobBox({ title, job, participants, onResume, unreadable }) 
       {interrupted && view.error ? <p>{view.error}</p> : null}
       <Names title="Non riusciti" ids={view.failedIds} participants={participants} />
       <Names title="Esito incerto: l'email potrebbe essere arrivata, rimanda solo dopo aver controllato" ids={view.uncertainIds} participants={participants} />
+      <Names title="Invio già in corso altrove: controlla la riga" ids={view.inProgressIds} participants={participants} />
       {running ? null : (
         <div className="an-actions" style={{ marginTop: 8 }}>
           {interrupted && onResume ? <button type="button" className="an-btn primary" onClick={onResume}>Riprendi</button> : null}

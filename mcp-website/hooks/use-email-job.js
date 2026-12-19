@@ -3,17 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { collection, onSnapshot, query, where } from "firebase/firestore"
 import { db } from "@/config/firebase"
-import { JOB_TYPES, jobView, latestJob, startedJobId } from "@/lib/admin-next/email-job"
+import { JOB_TYPES, currentJob, jobEnded, startedJobId } from "@/lib/admin-next/email-job"
 
 const NONE = []
 const dismissed = new Set() // ended jobs closed by the admin, until the page is reloaded
+const observations = new Map() // when each job was last seen moving
 
 // Follows the "send to everyone" job of one kind for one event, also when the screen is opened
 // again (or reloaded) while it runs: the job is found by its event, not remembered here.
 // `onDone` runs when a job seen running ends.
 export function useEmailJob(eventId, kind, onDone) {
   const [watched, setWatched] = useState({ eventId: null, jobs: NONE, failed: false })
-  const [started, setStarted] = useState(null) // { eventId, id }: asked for, document not seen yet
+  const [started, setStarted] = useState(null) // { eventId, id, total, at }: asked for, document not seen yet
   const [, tick] = useState(0)
   const doneRef = useRef(onDone)
   doneRef.current = onDone
@@ -29,10 +30,7 @@ export function useEmailJob(eventId, kind, onDone) {
 
   const mine = watched.eventId === eventId
   const jobs = mine ? watched.jobs : NONE
-  let view = jobView(latestJob(jobs, JOB_TYPES[kind]))
-  if (started?.eventId === eventId && !jobs.some((j) => j.id === started.id)) {
-    view = { ...jobView({ id: started.id, status: "queued", updated_at: new Date().toISOString() }), total: started.total }
-  }
+  const view = currentJob({ jobs, type: JOB_TYPES[kind], eventId, started, observations })
   const running = view.state === "running"
 
   // Time alone can turn a running job into an interrupted one.
@@ -46,14 +44,14 @@ export function useEmailJob(eventId, kind, onDone) {
   useEffect(() => {
     const before = last.current
     last.current = { id: view.id, state: view.state, eventId }
-    if (before?.eventId === eventId && before.state === "running" && before.id === view.id && !running) doneRef.current?.()
+    if (jobEnded(before, view, eventId)) doneRef.current?.()
   }, [view.id, view.state, eventId, running])
 
   // `request` posts the job; throws with the reason when there is nothing to follow.
   const start = useCallback(async (request, total) => {
     const id = startedJobId(await request())
     dismissed.delete(id)
-    setStarted({ eventId, id, total })
+    setStarted({ eventId, id, total, at: Date.now() })
   }, [eventId])
 
   const dismiss = useCallback(() => { dismissed.add(view.id); tick((n) => n + 1) }, [view.id])

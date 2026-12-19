@@ -20,12 +20,16 @@ export function latestJob(jobs, type) {
 }
 
 // state: "idle" | "running" | "interrupted" | "completed". `old`: ended more than a day ago.
-export function jobView(job, now = Date.now()) {
+// `seen`: what this browser observed (see observe), which does not depend on its clock being right.
+export function jobView(job, now = Date.now(), seen) {
   if (!job) return { state: "idle" }
   const touched = millis(job.updated_at) || millis(job.created_at)
   const active = job.status === "queued" || job.status === "running"
-  const state = job.status === "completed" ? "completed"
-    : active && !(touched && now - touched > STALE_AFTER_MS) ? "running" : "interrupted"
+  const old = Boolean(touched) && now - touched > STALE_AFTER_MS
+  const unchanged = Boolean(seen) && now - seen.since > STALE_AFTER_MS
+  // Once an update was seen arriving, only the time since the last one counts (a clock ahead).
+  const silent = seen?.advanced ? unchanged : old || unchanged
+  const state = job.status === "completed" ? "completed" : active && !silent ? "running" : "interrupted"
   const n = (v) => (Number.isFinite(v) ? v : 0)
   return {
     state,
@@ -34,12 +38,37 @@ export function jobView(job, now = Date.now()) {
     total: n(job.total), sent: n(job.sent), failed: n(job.failed), uncertain: n(job.uncertain), skipped: n(job.skipped),
     done: Math.min(n(job.total), n(job.cursor)),
     percent: n(job.percent),
+    inProgress: n(job.in_progress),
+    inProgressIds: job.in_progress_ids || [],
     failedIds: job.failed_ids || [],
     uncertainIds: job.uncertain_ids || [],
     participantIds: job.participant_ids || [],
     entryTime: job.entry_time || "",
     error: job.error || "",
   }
+}
+
+function observe(observations, job, now) {
+  const at = millis(job.updated_at)
+  const before = observations.get(job.id)
+  if (before && before.at === at) return before
+  const next = { at, since: now, advanced: Boolean(before) && at > before.at }
+  observations.set(job.id, next)
+  return next
+}
+
+// The job the screen follows: the one just asked for until its document is seen, then the event's latest.
+export function currentJob({ jobs, type, eventId, started, observations = new Map(), now = Date.now() }) {
+  if (started && started.eventId === eventId && !jobs.some((j) => j.id === started.id)) {
+    return jobView({ id: started.id, status: "queued", total: started.total, updated_at: new Date(started.at).toISOString() }, now)
+  }
+  const job = latestJob(jobs, type)
+  return jobView(job, now, job ? observe(observations, job, now) : undefined)
+}
+
+// True when the job seen running (`before`, null on the first render) is now over.
+export function jobEnded(before, view, eventId) {
+  return Boolean(before) && before.eventId === eventId && before.state === "running" && before.id === view.id && view.state !== "running"
 }
 
 export function namesFor(ids, participants) {

@@ -29,8 +29,9 @@ export function OmaggioEmailDialog({ eventId, currentEventId, listEventId, parti
   const allowed = sendAllowed({ openedFor: eventId, eventId: currentEventId, listEventId, check })
 
   async function send() {
-    onSendOne(person, openedSent, () => sendOmaggioEmailsService(eventId, entryTime.trim() || null,
-      { participantId: participant.id, skipAlreadySent: singleSendSkip(openedSent) }))
+    // Read before the request: what the dialog showed is what was confirmed.
+    const options = { participantId: participant.id, skipAlreadySent: singleSendSkip(openedSent, uncertain) }
+    onSendOne(person, openedSent, () => sendOmaggioEmailsService(eventId, entryTime.trim() || null, options), openedSent || uncertain)
   }
 
   return (

@@ -348,7 +348,7 @@ function ParticipantsScreen() {
         onOpenChange={(o) => !o && setResend(null)}
         title="Rimandare l'email?"
         confirmLabel="Rimanda comunque"
-        onConfirm={async () => { sends.start(resend.kind, resendPerson, wasSent(resend.kind, resendPerson), REQUESTS[resend.kind](resendPerson)) }}
+        onConfirm={async () => { sends.start(resend.kind, resendPerson, wasSent(resend.kind, resendPerson), REQUESTS[resend.kind](resendPerson), true) }}
       >
         <p>L&apos;esito dell&apos;invio precedente è incerto: l&apos;email potrebbe essere già arrivata a {resendPerson?.name} {resendPerson?.surname} (<span style={{ overflowWrap: "anywhere" }}>{resendPerson?.email}</span>) per «{event?.title}». Rimandando, potrebbe riceverla due volte.</p>
       </ConfirmDialog>
@@ -361,7 +361,7 @@ function ParticipantsScreen() {
           lastUncertain={sends.of("omaggio", omaggioSend.participant)?.phase === "uncertain"}
           entryTime={entryTime} onEntryTime={setEntryTime}
           onClose={() => setOmaggioSend(null)}
-          onSendOne={(p, openedSent, request) => { sends.start("omaggio", p, openedSent, request) }}
+          onSendOne={(p, openedSent, request, confirmed) => { sends.start("omaggio", p, openedSent, request, confirmed) }}
         />
       ) : null}
 

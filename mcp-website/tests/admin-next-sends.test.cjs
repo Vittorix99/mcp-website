@@ -34,6 +34,7 @@ test("single send: one row at a time, no double send, other rows stay free", asy
   const a = sendKey("ticket", "e1", "p1")
   const run = store.send({ key: a, kind: "ticket", wasSent: false, request, reread: async () => ({}) })
   assert.equal(await store.send({ key: a, kind: "ticket", wasSent: false, request, reread: async () => ({}) }), null)
+  await new Promise(setImmediate) // the row is read before the request
   assert.equal(calls, 1)
   assert.equal(rowSend("ticket", {}, store.get(a)).phase, "sending")
   assert.equal(rowSend("ticket", {}, store.get(sendKey("ticket", "e1", "p2"))), null)
@@ -117,4 +118,83 @@ test("person search: by name, email or phone; merged only with the same name", a
   assert.equal(searchPeople("a", lists).total, 0)
   const events = [{ id: "up", date: "30-12-2026" }, ...[1, 2, 3, 4].map((n) => ({ id: `d${n}`, date: `0${n}-12-2026` }))]
   assert.deepEqual(recentEvents(events, new Date(2026, 11, 19)).map((e) => e.id), ["up", "d4", "d3", "d2"])
+})
+
+test("job followed on screen: nothing started and events not loaded yet does not crash", async () => {
+  const { currentJob, jobEnded } = await load("lib/admin-next/email-job.js")
+  // First render: there is no earlier state, and neither an event nor a job id.
+  assert.equal(jobEnded(null, { state: "idle" }, undefined), false)
+  assert.equal(jobEnded({ id: "j", state: "running", eventId: "e" }, { id: "j", state: "completed" }, "e"), true)
+  assert.equal(currentJob({ jobs: [], type: "send_ticket", eventId: undefined, started: null }).state, "idle")
+})
+
+test("job followed on screen: a job never seen, or a wrong browser clock, still becomes interrupted", async () => {
+  const { currentJob } = await load("lib/admin-next/email-job.js")
+  const now = Date.parse("2026-12-19T12:00:00Z")
+  const min = 60000
+  const base = { type: "send_ticket", eventId: "e" }
+  const started = { eventId: "e", id: "j", total: 4, at: now }
+  assert.deepEqual([currentJob({ ...base, jobs: [], started, now }).state, currentJob({ ...base, jobs: [], started, now }).total], ["running", 4])
+  assert.equal(currentJob({ ...base, jobs: [], started, now: now + 3 * min }).state, "interrupted")
+  const job = (updated) => ({ id: "j", type: "send_ticket", status: "running", updated_at: new Date(updated).toISOString() })
+  // Browser 5 minutes behind the server: the silence is measured by watching.
+  const behind = new Map()
+  const at = (t, updated, observations) => currentJob({ ...base, jobs: [job(updated)], observations, now: t }).state
+  assert.equal(at(now, now + 5 * min, behind), "running")
+  assert.equal(at(now + 3 * min, now + 5 * min, behind), "interrupted")
+  // Browser 5 minutes ahead: a job seen moving is running.
+  const ahead = new Map()
+  at(now, now - 5 * min, ahead)
+  assert.equal(at(now + 10000, now - 5 * min + 10000, ahead), "running")
+  assert.equal(at(now + 10000 + 3 * min, now - 5 * min + 10000, ahead), "interrupted")
+})
+
+test("job view: people being mailed by another run are reported", async () => {
+  const { jobView } = await load("lib/admin-next/email-job.js")
+  const view = jobView({ id: "j", status: "completed", in_progress: 1, in_progress_ids: ["c"] })
+  assert.deepEqual([view.inProgress, view.inProgressIds], [1, ["c"]])
+})
+
+test("omaggio single send: a confirmed uncertain delivery is really resent", async () => {
+  const { singleSendSkip } = await load("lib/admin-next/participants.js")
+  assert.equal(singleSendSkip(false, false), true)
+  assert.equal(singleSendSkip(false, true), false)
+  assert.equal(singleSendSkip(true, false), false)
+})
+
+test("single send: a skipped omaggio is 'already received' only when the row says so", async () => {
+  const { classifySend } = await load("lib/admin-next/send-state.js")
+  const of = (row) => classifySend({ kind: "omaggio", res: { sent: 0, skipped: 1 }, row, wasSent: false }).phase
+  assert.equal(of({ omaggio_email_sent: true }), "skipped")
+  assert.equal(of({ omaggio_delivery_status: "sending" }), "busy")
+  assert.equal(of({ omaggio_delivery_status: "uncertain" }), "uncertain")
+})
+
+test("single send: busy never hides an uncertain outcome, and old local outcomes clear", async () => {
+  const { createSendStore, rowSend, sendKey } = await load("lib/admin-next/send-state.js")
+  assert.equal(rowSend("ticket", { ticket_delivery_status: "uncertain" }, { phase: "busy" }).phase, "uncertain")
+  assert.equal(rowSend("ticket", { ticket_delivery_status: "failed" }, { phase: "busy" }).phase, "failed")
+  const store = createSendStore()
+  const key = sendKey("ticket", "e", "p")
+  await store.send({ key, kind: "ticket", wasSent: false, request: async () => ({ error: "no", status: 400 }), reread: async () => ({}) })
+  assert.equal(rowSend("ticket", {}, store.get(key)).phase, "failed")
+  assert.equal(rowSend("ticket", { ticket_sent: true, ticket_delivery_status: "sent" }, store.get(key)), null)
+})
+
+test("single send: the row is read before sending, so a status changed elsewhere stops it", async () => {
+  const { createSendStore, sendKey } = await load("lib/admin-next/send-state.js")
+  let calls = 0
+  const run = async (row, extra = {}) => {
+    const out = await createSendStore().send({ key: sendKey("ticket", "e", "p"), kind: "ticket", wasSent: false,
+      request: async () => { calls += 1; return {} }, reread: async () => row, ...extra })
+    return out.phase
+  }
+  assert.equal(await run({ ticket_delivery_status: "uncertain" }), "uncertain")
+  assert.equal(await run({ ticket_delivery_status: "sending" }, { confirmed: true }), "busy")
+  assert.equal(await run({ ticket_sent: true }), "skipped")
+  assert.equal(await run(null), "failed")
+  assert.equal(calls, 0)
+  await run({ ticket_delivery_status: "uncertain" }, { confirmed: true })
+  await run({ ticket_sent: true }, { wasSent: true })
+  assert.equal(calls, 2)
 })
