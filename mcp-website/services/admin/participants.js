@@ -6,8 +6,9 @@ export async function getParticipantsByEvent(eventId) {
   return safeFetch(endpoints.admin.getParticipantsByEvent, 'POST', { eventId })
 }
 
-export async function getParticipantById(participantId) {
-  return safeFetch(endpoints.admin.getParticipantById, 'POST', { participantId })
+// The backend looks a participant up inside its event: pass `eventId` (without it the call is refused).
+export async function getParticipantById(participantId, eventId) {
+  return safeFetch(endpoints.admin.getParticipantById, 'POST', { participantId, ...(eventId ? { eventId } : {}) })
 }
 
 export async function createParticipant(participantData) {

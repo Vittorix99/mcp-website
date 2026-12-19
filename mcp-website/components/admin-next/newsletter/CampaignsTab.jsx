@@ -7,7 +7,7 @@ import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
 import { EmptyState, ErrorState, LoadingList } from "@/components/admin-next/States"
 import { HtmlPreview, Notice, useSenderList } from "@/components/admin-next/newsletter/shared"
-import { useAdminEvents } from "@/hooks/useAdminEvents"
+import { useNextEvents } from "@/hooks/use-admin-list"
 import { buildEventCampaignTemplate, getEventPublicUrl, getEventTemplateTypes } from "@/lib/event-email-templates"
 import { cancelSenderCampaignSchedule, copySenderCampaign, createSenderCampaign, deleteSenderCampaign, getSenderCampaign, getSenderCampaignStats, listSenderCampaigns, listSenderGroups, scheduleSenderCampaign, sendSenderCampaign, updateSenderCampaign } from "@/services/admin/sender"
 import { unwrap } from "@/lib/admin-next/api"
@@ -30,7 +30,7 @@ function GroupPicker({ groups, value, onChange, failed }) {
 }
 
 function CreateSheet({ open, onOpenChange, groups, groupsFailed, onCreated }) {
-  const { events } = useAdminEvents()
+  const { events } = useNextEvents()
   const [form, setForm] = useState(EMPTY_CAMPAIGN)
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)

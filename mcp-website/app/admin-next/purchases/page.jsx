@@ -1,21 +1,20 @@
 "use client"
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { PageHeader } from "@/components/admin-next/PageHeader"
 import { DataList } from "@/components/admin-next/DataList"
 import { Pager } from "@/components/admin-next/Pager"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
-import { EmptyState, ErrorState, LoadingList } from "@/components/admin-next/States"
+import { EmptyState, ErrorState, LoadingList, StaleNotice } from "@/components/admin-next/States"
 import { DetailPanel, Facts } from "@/components/admin-next/DetailPanel"
 import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
 import { ManualPurchaseSheet, RecoverOrderSheet } from "@/components/admin-next/PurchaseForms"
-import { useAdminEvents } from "@/hooks/useAdminEvents"
+import { useAdminData, useAdminList, useNextEvents } from "@/hooks/use-admin-list"
 import { useAdminFilters } from "@/hooks/use-admin-filters"
-import { getAllPurchases, updatePurchaseStatus } from "@/services/admin/purchases"
-import { getParticipantsByEvent } from "@/services/admin/participants"
-import { listOrFailed, unwrap } from "@/lib/admin-next/api"
+import { updatePurchaseStatus } from "@/services/admin/purchases"
+import { unwrap } from "@/lib/admin-next/api"
 import { formatDateTime, formatEuro } from "@/lib/admin-next/format"
 import { paginate } from "@/lib/admin-next/list"
 import { isManualPurchase } from "@/lib/admin-next/manual-purchase"
@@ -27,31 +26,15 @@ const eur = (v) => (num(v) == null ? "—" : formatEuro(num(v)))
 
 function PurchasesScreen() {
   const params = useSearchParams()
-  const { events } = useAdminEvents()
+  const { events } = useNextEvents()
+  const data = useAdminData()
   const { filters, update, reset, ready } = useAdminFilters("purchases", PURCHASE_FILTER_DEFAULTS)
-  const [purchases, setPurchases] = useState(null)
-  const [failed, setFailed] = useState(false)
   const [selectedId, setSelectedId] = useState(null)
-  const [linked, setLinked] = useState(null)
-  const [linkedFailed, setLinkedFailed] = useState(false)
-  const [linkedRetry, setLinkedRetry] = useState(0)
   const [nextStatus, setNextStatus] = useState("")
   const [confirm, setConfirm] = useState(false)
   const [showFilters, setShowFilters] = useState(false)
   const [manualOpen, setManualOpen] = useState(false)
   const [recoverOpen, setRecoverOpen] = useState(false)
-
-  const load = useCallback(async () => {
-    setFailed(false)
-    try {
-      const res = await getAllPurchases()
-      if (res?.error) throw new Error(res.error)
-      setPurchases(Array.isArray(res) ? res : [])
-    } catch {
-      setFailed(true)
-    }
-  }, [])
-  useEffect(() => { load() }, [load])
 
   // A link such as /purchases?q=<id> (from a participant) filters to that purchase and opens
   // it, for this page load only: it must not overwrite the remembered filters, or the next
@@ -59,13 +42,23 @@ function PurchasesScreen() {
   const [linkOverride, setLinkOverride] = useState(null)
   const q = params.get("q")
   useEffect(() => {
-    if (!ready || !q || !purchases) return
-    setLinkOverride({ query: q, page: 1, event: "all", status: "all", from: "", to: "" })
-    const found = findById(purchases, q)
-    if (found) setSelectedId(found.id)
-  }, [ready, q, purchases])
+    if (ready && q) setLinkOverride({ query: q, page: 1, event: "all", status: "all", from: "", to: "" })
+  }, [ready, q])
 
   const effective = useMemo(() => (linkOverride ? { ...filters, ...linkOverride } : filters), [filters, linkOverride])
+  // The server is asked for one event only when the event filter is set; "all" asks for every event.
+  const list = useAdminList("purchases", ready ? effective.event || "all" : "")
+  const purchases = list.data
+  const load = list.refresh
+
+  // Opens the purchase of the link once the list of all events is there.
+  const opened = useRef(null)
+  useEffect(() => {
+    if (!q || !linkOverride || !purchases || opened.current === q) return
+    const found = findById(purchases, q)
+    if (found) { setSelectedId(found.id); opened.current = q } else if (list.fresh) opened.current = q
+  }, [q, linkOverride, purchases, list.fresh])
+
   // Any manual filter change drops the one-time deep-link override and persists normally.
   const change = useCallback((patch) => { setLinkOverride(null); update(patch) }, [update])
   const clearFilters = useCallback(() => { setLinkOverride(null); reset() }, [reset])
@@ -77,20 +70,11 @@ function PurchasesScreen() {
   const page = paginate(filtered, effective.page, effective.pageSize)
   const current = purchases?.find((p) => p.id === selectedId) ?? null
 
-  useEffect(() => {
-    setLinked(null)
-    setLinkedFailed(false)
-    setNextStatus(current?.status ?? "")
-    if (!current?.ref_id) return undefined
-    let live = true
-    getParticipantsByEvent(current.ref_id).then((res) => {
-      if (!live) return
-      const { failed, items } = listOrFailed(res)
-      if (failed) { setLinkedFailed(true); return }
-      setLinked(items.filter((p) => p.purchase_id === current.id))
-    }).catch(() => { if (live) setLinkedFailed(true) })
-    return () => { live = false }
-  }, [current?.id, current?.ref_id, current?.status, linkedRetry])
+  // The people of the purchase's event come from the shared participants cache.
+  const people = useAdminList("participants", current?.ref_id || "")
+  const linked = current && people.data ? people.data.filter((p) => p.purchase_id === current.id) : null
+  const linkedFailed = Boolean(current?.ref_id) && people.failed && people.data == null
+  useEffect(() => { setNextStatus(current?.status ?? "") }, [current?.id, current?.status])
 
   const columns = [
     { key: "payer", label: "Cliente", primary: true, render: (p) => (<>{`${p.payer_name ?? ""} ${p.payer_surname ?? ""}`.trim() || "—"}{isManualPurchase(p) ? <> <StatusLabel tone="info">A mano</StatusLabel></> : null}</>) },
@@ -100,16 +84,17 @@ function PurchasesScreen() {
     { key: "amount", label: "Importo", money: true, render: (p) => eur(p.amount_total) },
   ]
 
-  if (failed) return <ErrorState onRetry={load}>Non sono riuscito a leggere gli acquisti.</ErrorState>
+  if (list.failed && !purchases) return <ErrorState onRetry={load}>Non sono riuscito a leggere gli acquisti.</ErrorState>
   if (!purchases) return <LoadingList />
 
   return (
     <>
-      <PageHeader title="Acquisti" description={`${purchases.length} acquisti in tutto`} actions={<>
+      <PageHeader title="Acquisti" description={effective.event === "all" ? `${purchases.length} acquisti in tutto` : `${purchases.length} acquisti di questo evento`} actions={<>
         <button type="button" className="an-btn" onClick={() => setRecoverOpen(true)}>Recupera ordine</button>
         <button type="button" className="an-btn primary" onClick={() => setManualOpen(true)}>Nuovo acquisto</button>
       </>} />
 
+      {list.failed ? <StaleNotice onRetry={load} busy={list.refreshing} /> : null}
       <dl className="an-figures" aria-label="Totali dell'elenco filtrato (solo acquisti validi)">
         <div><dt>Lordo</dt><dd>{formatEuro(sum.gross)}</dd></div>
         <div><dt>Commissioni</dt><dd>{formatEuro(sum.fees)}</dd></div>
@@ -179,7 +164,7 @@ function PurchasesScreen() {
             <section aria-labelledby="an-linked-h">
               <h2 id="an-linked-h">Partecipanti collegati</h2>
               {linkedFailed ? (
-                <p className="an-note" role="alert">Non sono riuscito a leggere i partecipanti collegati. <button type="button" className="an-btn" onClick={() => setLinkedRetry((v) => v + 1)}>Riprova</button></p>
+                <p className="an-note" role="alert">Non sono riuscito a leggere i partecipanti collegati. <button type="button" className="an-btn" onClick={() => people.refresh()}>Riprova</button></p>
               ) : linked === null ? <p>Carico…</p> : linked.length === 0 ? <p>Nessun partecipante collegato a questo acquisto.</p> : (
                 <ul className="an-list">{linked.map((p) => <li key={p.id} className="an-card"><span className="an-card-main an-cell-main"><b>{p.name} {p.surname}</b><small>{p.email}</small></span></li>)}</ul>
               )}
@@ -198,15 +183,15 @@ function PurchasesScreen() {
         ) : null}
       </DetailPanel>
 
-      <ManualPurchaseSheet open={manualOpen} onOpenChange={setManualOpen} events={events} onCreated={load} />
-      <RecoverOrderSheet open={recoverOpen} onOpenChange={setRecoverOpen} onRecovered={load} />
+      <ManualPurchaseSheet open={manualOpen} onOpenChange={setManualOpen} events={events} onCreated={async () => { data.purchasesChanged(); await load() }} />
+      <RecoverOrderSheet open={recoverOpen} onOpenChange={setRecoverOpen} onRecovered={async () => { data.purchasesChanged({ alsoPeople: true }); await load() }} />
 
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}
         title="Cambiare lo stato dell'acquisto?"
         confirmLabel="Cambia stato"
-        onConfirm={async () => { unwrap(await updatePurchaseStatus(current.id, nextStatus)); await load() }}
+        onConfirm={async () => { const id = current.id; unwrap(await updatePurchaseStatus(id, nextStatus)); data.patchPurchaseStatus(id, nextStatus) }}
       >
         <p>{current ? `Da «${purchaseStatus(current.status).label}» a «${purchaseStatus(nextStatus).label}». ` : ""}Non rimborsa né incassa su PayPal e non cambia i partecipanti.</p>
       </ConfirmDialog>

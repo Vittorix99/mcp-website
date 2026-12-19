@@ -2,12 +2,12 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { PageHeader } from "@/components/admin-next/PageHeader"
-import { EmptyState, ErrorState, LoadingList } from "@/components/admin-next/States"
+import { EmptyState, ErrorState, LoadingList, StaleNotice } from "@/components/admin-next/States"
 import { EventPicker } from "@/components/admin-next/EventPicker"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
 import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
-import { useAdminEvents } from "@/hooks/useAdminEvents"
-import { useAdminParticipants } from "@/hooks/useAdminParticipants"
+import { useAdminData, useNextEvents, useNextParticipants } from "@/hooks/use-admin-list"
+import { useLocationJob } from "@/hooks/use-location-job"
 import { useSelectedEvent } from "@/hooks/use-selected-event"
 import { useError } from "@/contexts/errorContext"
 import { endpoints } from "@/config/endpoints"
@@ -96,7 +96,7 @@ function QuickField({ k, label, form, errors, set, ...rest }) {
   )
 }
 
-function QuickAdd({ event, reload }) {
+function QuickAdd({ event, onCreated }) {
   const [form, setForm] = useState({ name: "", surname: "", email: "", birthdate: "", payment_method: "cash" })
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
@@ -111,8 +111,8 @@ function QuickAdd({ event, reload }) {
     if (Object.keys(found).length) return
     setBusy(true)
     try {
-      unwrap(await createParticipant({ ...form, event_id: event.id, phone: "", price: priceForMethod(form.payment_method, event?.price), ticket_sent: false, location_sent: false, purchase_id: null, source: "door" }))
-      await reload()
+      const created = unwrap(await createParticipant({ ...form, event_id: event.id, phone: "", price: priceForMethod(form.payment_method, event?.price), ticket_sent: false, location_sent: false, purchase_id: null, source: "door" }))
+      await onCreated(created?.id)
       setDone(`${form.name} ${form.surname} aggiunto.`)
       setForm({ name: "", surname: "", email: "", birthdate: "", payment_method: "cash" })
     } catch (err) {
@@ -232,10 +232,12 @@ function LocationBox({ eventId, participants, send, job }) {
 }
 
 function EntranceScreen() {
-  const { events, loading } = useAdminEvents()
+  const { events, loading } = useNextEvents()
   const { event, select } = useSelectedEvent(events)
   const eventId = event?.id
-  const { participants, loadAll, sendLocationToAll, jobStatus, jobPercent, jobSent, jobFailed } = useAdminParticipants(eventId)
+  const { participants, refresh: loadAll, failed, ready, refreshing } = useNextParticipants(eventId)
+  const data = useAdminData()
+  const { send: sendLocationToAll, job } = useLocationJob(eventId, loadAll)
   const { setError } = useError()
   const [query, setQuery] = useState("")
   const [onlyMissing, setOnlyMissing] = useState(true)
@@ -249,15 +251,16 @@ function EntranceScreen() {
       if (entryRoute(p) === "membership") {
         const res = await manualEntry(eventId, p.membershipId, value)
         if (res?.error) return setError(res.error)
-        await loadAll()
+        await data.syncParticipant(eventId, p.id)
+        data.participantsChanged()
       } else {
         unwrap(await updateParticipant(p.id, { entered: value, entered_at: value ? new Date().toISOString() : null, event_id: eventId }))
-        await loadAll()
+        await data.syncParticipant(eventId, p.id)
       }
     } catch (e) {
       setError(e.message)
     } finally { setBusyId(null) }
-  }, [eventId, loadAll, setError])
+  }, [eventId, data, setError])
 
   if (loading && !events.length) return <LoadingList />
   if (!event) return <EmptyState title="Nessun evento">Crea un evento per gestire gli ingressi.</EmptyState>
@@ -266,7 +269,7 @@ function EntranceScreen() {
     <>
       <PageHeader
         title="Ingressi e posizione"
-        description={`${enteredCount(participants)} entrati su ${participants.length}`}
+        description={ready ? `${enteredCount(participants)} entrati su ${participants.length}` : " "}
         back={{ href: eventId ? `/admin-next/events/${eventId}` : "/admin-next/events", label: "Evento" }}
       />
       <div className="an-toolbar"><div className="grow"><EventPicker events={events} value={eventId} onChange={select} /></div></div>
@@ -280,7 +283,8 @@ function EntranceScreen() {
               <label className="an-field grow"><span>Cerca per nome</span><input type="search" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
               <label className="an-check"><input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> Solo chi manca</label>
             </div>
-            {list.length === 0 ? <EmptyState title={onlyMissing ? "Sono entrati tutti" : "Nessun risultato"}>{onlyMissing ? "Nessuno è ancora da far entrare." : "Prova a cambiare la ricerca."}</EmptyState> : (
+            {failed && ready ? <StaleNotice onRetry={loadAll} busy={refreshing} /> : null}
+            {!ready ? (failed ? <ErrorState onRetry={loadAll}>I partecipanti non si sono caricati.</ErrorState> : <LoadingList rows={3} />) : list.length === 0 ? <EmptyState title={onlyMissing ? "Sono entrati tutti" : "Nessun risultato"}>{onlyMissing ? "Nessuno è ancora da far entrare." : "Prova a cambiare la ricerca."}</EmptyState> : (
               <ul className="an-list">
                 {list.map((p) => (
                   <li key={p.id} className="an-card">
@@ -297,8 +301,8 @@ function EntranceScreen() {
           </section>
         </div>
         <div className="an-stack">
-          <QuickAdd event={event} reload={loadAll} />
-          <LocationBox eventId={eventId} participants={participants} send={sendLocationToAll} job={{ status: jobStatus, percent: jobPercent, sent: jobSent, failed: jobFailed }} />
+          <QuickAdd event={event} onCreated={async (id) => { data.participantsChanged(); if (id) await data.syncParticipant(eventId, id); else await loadAll() }} />
+          <LocationBox eventId={eventId} participants={participants} send={sendLocationToAll} job={job} />
         </div>
       </div>
     </>

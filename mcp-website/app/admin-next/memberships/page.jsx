@@ -1,19 +1,19 @@
 "use client"
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import * as Dialog from "@radix-ui/react-dialog"
 import { PageHeader } from "@/components/admin-next/PageHeader"
 import { DataList } from "@/components/admin-next/DataList"
 import { Pager } from "@/components/admin-next/Pager"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
-import { EmptyState, ErrorState, LoadingList } from "@/components/admin-next/States"
+import { EmptyState, ErrorState, LoadingList, StaleNotice } from "@/components/admin-next/States"
 import { MembershipForm } from "@/components/admin-next/MembershipForm"
 import { MembershipPanel } from "@/components/admin-next/MembershipPanel"
 import { MembershipSettings } from "@/components/admin-next/MembershipSettings"
-import { useAdminEvents } from "@/hooks/useAdminEvents"
+import { useAdminData, useAdminList, useNextEvents } from "@/hooks/use-admin-list"
 import { useAdminFilters } from "@/hooks/use-admin-filters"
-import { createMembership, getMembershipPrice, getMemberships, getMembershipsReport, mergeMemberships, updateMembership } from "@/services/admin/memberships"
+import { createMembership, getMembershipPrice, getMembershipsReport, mergeMemberships, updateMembership } from "@/services/admin/memberships"
 import { downloadAsExcel } from "@/lib/excel"
 import { unwrap } from "@/lib/admin-next/api"
 import { formatEuro } from "@/lib/admin-next/format"
@@ -71,30 +71,22 @@ function ReportDialog({ open, onOpenChange, events }) {
 
 function MembershipsScreen() {
   const params = useSearchParams()
-  const { events } = useAdminEvents()
+  const { events } = useNextEvents()
+  const data = useAdminData()
   const { filters, update, reset, ready } = useAdminFilters("memberships", { ...MEMBERSHIP_FILTER_DEFAULTS, year: String(thisYear) })
-  const [members, setMembers] = useState(null)
-  const [failed, setFailed] = useState(false)
   const [price, setPrice] = useState(null)
   const [selectedId, setSelectedId] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
+  const [updated, setUpdated] = useState(null)
   const [form, setForm] = useState({ open: false, member: null })
   const [settings, setSettings] = useState(false)
   const [report, setReport] = useState(false)
 
   const year = filters.year || String(thisYear)
 
-  const load = useCallback(async () => {
-    if (!ready) return
-    setFailed(false)
-    try {
-      const res = unwrap(await getMemberships(year))
-      setMembers(Array.isArray(res) ? res : [])
-    } catch {
-      setFailed(true)
-    }
-  }, [ready, year])
-  useEffect(() => { load() }, [load])
+  const list = useAdminList("memberships", ready ? year : "")
+  const members = list.data
+  const load = list.refresh
 
   useEffect(() => {
     if (!ready) return
@@ -109,7 +101,12 @@ function MembershipsScreen() {
   const stats = useMemo(() => membershipStats(filtered, price), [filtered, price])
   const page = paginate(filtered, filters.page, filters.pageSize)
   const active = filters.status !== "all" || filters.notSent || filters.query.trim() !== ""
-  const changed = async () => { await load(); setRefreshKey((k) => k + 1) }
+  // A card changed in the detail panel (it already holds the fresh card): update that row only.
+  const panelChanged = async (info) => {
+    if (info?.removed) data.dropMembership(info.id)
+    else if (info?.member) data.applyMembership(info.member)
+    else await data.syncMembership(info?.id)
+  }
 
   async function save(payload) {
     if (form.member) {
@@ -120,15 +117,22 @@ function MembershipsScreen() {
         throw err
       }
       unwrap(res)
+      const row = await data.syncMembership(form.member.id)
+      if (row) setUpdated({ id: row.id, member: row })
+      else setRefreshKey((k) => k + 1) // the card could not be re-read: the panel reloads it
     } else {
-      unwrap(await createMembership(payload))
+      const created = unwrap(await createMembership(payload))
+      if (created?.id) await data.syncMembership(created.id)
+      else await load()
     }
-    await changed()
   }
 
   async function merge(conflict) {
     unwrap(await mergeMemberships(conflict.sourceId, conflict.targetId))
-    await changed()
+    data.dropMembership(conflict.sourceId)
+    data.purchasesChanged({ alsoPeople: true }) // the merge moves purchases and participants to the kept card
+    await data.syncMembership(conflict.targetId)
+    setRefreshKey((k) => k + 1)
   }
 
   const columns = [
@@ -186,7 +190,8 @@ function MembershipsScreen() {
         {active ? <button type="button" className="an-btn" onClick={reset}>Azzera filtri</button> : null}
       </div>
 
-      {failed ? <ErrorState onRetry={load}>I soci non si sono caricati.</ErrorState>
+      {list.failed && members ? <StaleNotice onRetry={load} busy={list.refreshing} /> : null}
+      {list.failed && !members ? <ErrorState onRetry={load}>I soci non si sono caricati.</ErrorState>
         : !members || !ready ? <LoadingList />
         : page.total === 0 ? <EmptyState title={members.length ? "Nessun socio trovato" : `Nessun socio nel ${year}`} action={active ? <button type="button" className="an-btn" onClick={reset}>Azzera filtri</button> : null}>{members.length ? "Cambia la ricerca o i filtri." : "Cambia anno o aggiungi un socio."}</EmptyState>
         : (
@@ -196,7 +201,7 @@ function MembershipsScreen() {
           </>
         )}
 
-      <MembershipPanel id={selectedId} refreshKey={refreshKey} onClose={() => setSelectedId(null)} onEdit={(m) => setForm({ open: true, member: m })} onChanged={changed} />
+      <MembershipPanel id={selectedId} refreshKey={refreshKey} updated={updated} onClose={() => setSelectedId(null)} onEdit={(m) => setForm({ open: true, member: m })} onChanged={panelChanged} />
       <MembershipForm open={form.open} onOpenChange={(o) => setForm((f) => ({ ...f, open: o }))} member={form.member} onSubmit={save} onMerge={merge} />
       <MembershipSettings open={settings} onOpenChange={setSettings} year={year} onPriceChange={setPrice} />
       <ReportDialog open={report} onOpenChange={setReport} events={events} />

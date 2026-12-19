@@ -2,11 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
-import { getMemberships } from "@/services/admin/memberships"
+import { useAdminList } from "@/hooks/use-admin-list"
 import { matchesQuery } from "@/lib/admin-next/list"
-import { listOrFailed } from "@/lib/admin-next/api"
 import { LINKED_LOCKED, PAYMENT_OPTIONS, applyPaymentMethod, isLinked, maskBirthdate, validateParticipant } from "@/lib/admin-next/participants"
 
+const NO_CARDS = []
 const EMPTY = { name: "", surname: "", email: "", phone: "", birthdate: "", gender: "", price: "", payment_method: "", riduzione: false, send_ticket_on_create: false }
 
 function Field({ label, error, children }) {
@@ -27,9 +27,13 @@ export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPr
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [submitError, setSubmitError] = useState("")
-  const [cards, setCards] = useState([])
-  const [cardsFailed, setCardsFailed] = useState(false)
   const [cardQuery, setCardQuery] = useState("")
+  // The cards (a long list) are requested only once the user starts searching for one, through the shared cache.
+  const wantCards = open && !editing && cardQuery.trim().length > 0
+  const cardsList = useAdminList("memberships", "all", { enabled: wantCards })
+  const cards = cardsList.data ?? NO_CARDS
+  const cardsFailed = wantCards && cardsList.failed && !cardsList.data
+  const cardsLoading = wantCards && !cardsList.data && !cardsList.failed
   const locked = editing && isLinked(initial)
 
   useEffect(() => {
@@ -39,16 +43,6 @@ export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPr
     setCardQuery("")
     setForm(editing ? { ...EMPTY, ...initial, price: initial.price ?? "", send_ticket_on_create: false } : { ...EMPTY, price: defaultPrice ?? "", ...preset })
   }, [open, editing, initial, preset, defaultPrice])
-
-  useEffect(() => {
-    if (!open || editing || cards.length) return
-    setCardsFailed(false)
-    getMemberships().then((res) => {
-      const { failed, items } = listOrFailed(res)
-      if (failed) { setCardsFailed(true); return }
-      setCards(items)
-    }).catch(() => setCardsFailed(true))
-  }, [open, editing, cards.length])
 
   const matches = useMemo(
     () => (cardQuery.trim() ? cards.filter((c) => matchesQuery({ ...c, full: `${c.name ?? ""} ${c.surname ?? ""}` }, cardQuery, ["full", "email"])).slice(0, 6) : []),
@@ -95,7 +89,8 @@ export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPr
               <div className="an-field">
                 <span>Parti da una tessera (facoltativo)</span>
                 <input type="search" value={cardQuery} onChange={(e) => setCardQuery(e.target.value)} placeholder="Nome o email del socio" />
-                {cardsFailed ? <span className="an-err" role="alert">Le tessere non si sono caricate. Riprova a riaprire il modulo.</span> : null}
+                {cardsLoading ? <small role="status">Cerco tra i soci…</small> : null}
+                {cardsFailed ? <span className="an-err" role="alert">Le tessere non si sono caricate. <button type="button" className="an-btn" onClick={() => cardsList.refresh()}>Riprova</button></span> : null}
                 {matches.length ? (
                   <ul className="an-list" aria-label="Soci trovati">
                     {matches.map((c) => (

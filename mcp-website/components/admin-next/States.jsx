@@ -28,3 +28,13 @@ export function LoadingList({ rows = 6 }) {
     </div>
   )
 }
+
+// Shown above a list that is still on screen but whose last refresh failed: the numbers may be old.
+export function StaleNotice({ onRetry, busy = false }) {
+  return (
+    <div className="an-note" role="alert" style={{ marginBottom: 12 }}>
+      <p><b>Dati non aggiornati.</b> Non sono riuscito ad aggiornare l&apos;elenco: quello che vedi può essere vecchio.</p>
+      {onRetry ? <button type="button" className="an-btn" disabled={busy} onClick={onRetry}>{busy ? "Riprovo…" : "Riprova"}</button> : null}
+    </div>
+  )
+}

@@ -8,9 +8,8 @@ import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
 import { EmptyState, ErrorState, LoadingList } from "@/components/admin-next/States"
 import { createDiscountCode, disableDiscountCode, listDiscountCodes, updateDiscountCode } from "@/services/admin/discountCodes"
-import { getAllPurchases } from "@/services/admin/purchases"
-import { getParticipantsByEvent } from "@/services/admin/participants"
-import { listOrFailed, unwrap } from "@/lib/admin-next/api"
+import { useAdminList } from "@/hooks/use-admin-list"
+import { unwrap } from "@/lib/admin-next/api"
 import { formatDateTime, formatEuro } from "@/lib/admin-next/format"
 import { DISCOUNT_TYPES, EMPTY_DISCOUNT, RESTRICTIONS, buildDiscountPayload, describeDiscount, isActive, toCsv, usage, validateDiscount } from "@/lib/admin-next/discount-codes"
 
@@ -75,9 +74,13 @@ function NewCodeDialog({ open, onOpenChange, onCreate }) {
 }
 
 function CodePanel({ code, eventId, onClose, onChanged }) {
-  const [purchases, setPurchases] = useState(null)
-  const [participants, setParticipants] = useState(null)
-  const [usageFailed, setUsageFailed] = useState(false)
+  // Only this event's purchases and participants are requested, through the shared cache.
+  const purchasesList = useAdminList("purchases", code ? eventId : "")
+  const peopleList = useAdminList("participants", code ? eventId : "")
+  const codeId = code?.id
+  const purchases = useMemo(() => (purchasesList.data ? purchasesList.data.filter((x) => (x.discountCodeId ?? x.discount_code_id) === codeId) : null), [purchasesList.data, codeId])
+  const participants = useMemo(() => (peopleList.data ? peopleList.data.filter((x) => (x.discountCodeId ?? x.discount_code_id) === codeId) : null), [peopleList.data, codeId])
+  const usageFailed = (purchasesList.failed && !purchasesList.data) || (peopleList.failed && !peopleList.data)
   const [maxUses, setMaxUses] = useState("")
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
@@ -85,18 +88,7 @@ function CodePanel({ code, eventId, onClose, onChanged }) {
 
   useEffect(() => {
     setMessage("")
-    setPurchases(null)
-    setParticipants(null)
-    setUsageFailed(false)
-    if (!code) return
-    setMaxUses(String(usage(code).max))
-    Promise.all([getAllPurchases(), getParticipantsByEvent(eventId)]).then(([p, q]) => {
-      const pRes = listOrFailed(p)
-      const qRes = listOrFailed(q)
-      if (pRes.failed || qRes.failed) { setUsageFailed(true); return }
-      setPurchases(pRes.items.filter((x) => (x.discountCodeId ?? x.discount_code_id) === code.id))
-      setParticipants(qRes.items.filter((x) => (x.discountCodeId ?? x.discount_code_id) === code.id))
-    }).catch(() => setUsageFailed(true))
+    if (code) setMaxUses(String(usage(code).max))
   }, [code?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const discountTotal = useMemo(() => (purchases ?? []).reduce((s, p) => s + Number(p.discountAmount ?? p.discount_amount ?? 0), 0), [purchases])
@@ -148,7 +140,8 @@ function CodePanel({ code, eventId, onClose, onChanged }) {
             <button type="button" className="an-btn" disabled={!purchases?.length} onClick={exportPurchases}>Esporta acquisti (CSV)</button>
             <button type="button" className="an-btn" disabled={!participants?.length} onClick={exportParticipants}>Esporta partecipanti (CSV)</button>
           </div>
-          {usageFailed ? <p className="an-note" role="alert">Utilizzo del codice: non disponibile, riprova.</p>
+          {usageFailed ? <p className="an-note" role="alert">Utilizzo del codice: non disponibile. <button type="button" className="an-btn" onClick={() => { purchasesList.refresh(); peopleList.refresh() }}>Riprova</button></p>
+            : purchasesList.failed || peopleList.failed ? <p className="an-note" role="alert">Dati non aggiornati: i numeri del codice possono essere vecchi. <button type="button" className="an-btn" onClick={() => { purchasesList.refresh(); peopleList.refresh() }}>Riprova</button></p>
             : purchases && !purchases.length ? <p className="an-note">Nessun acquisto ha usato questo codice.</p> : null}
         </div>
       </DetailPanel>

@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { PageHeader } from "@/components/admin-next/PageHeader"
@@ -9,8 +9,9 @@ import { GuideEditor } from "@/components/admin-next/GuideEditor"
 import { DiscountCodes } from "@/components/admin-next/DiscountCodes"
 import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
-import { EmptyState, ErrorState, LoadingList } from "@/components/admin-next/States"
-import { deleteEvent, getAllEventsAdmin, updateEvent } from "@/services/admin/events"
+import { EmptyState, ErrorState, LoadingList, StaleNotice } from "@/components/admin-next/States"
+import { deleteEvent, updateEvent } from "@/services/admin/events"
+import { useAdminData, useAdminList } from "@/hooks/use-admin-list"
 import { unwrap } from "@/lib/admin-next/api"
 import { formatEventDate } from "@/lib/admin-next/events"
 import { EVENT_STATUS_OPTIONS } from "@/lib/admin-next/event-form"
@@ -20,8 +21,12 @@ const TABS = [["dati", "Dati"], ["guida", "Guida"], ["sconti", "Codici sconto"]]
 export default function EventDetailPage() {
   const { id } = useParams()
   const router = useRouter()
-  const [event, setEvent] = useState(undefined)
-  const [failed, setFailed] = useState(false)
+  const list = useAdminList("events", "all")
+  const failed = list.failed && !list.data?.some((e) => e.id === id)
+  // Not in a stale list is not proof: the event may be new, so "not found" waits for a fresh list.
+  const event = list.data ? list.data.find((e) => e.id === id) ?? (list.fresh ? null : undefined) : undefined
+  const data = useAdminData()
+  const load = list.refresh
   const [tab, setTab] = useState("dati")
   const [saved, setSaved] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -34,19 +39,9 @@ export default function EventDetailPage() {
     setTab(next)
   }
 
-  const load = useCallback(async () => {
-    setFailed(false)
-    try {
-      const res = unwrap(await getAllEventsAdmin())
-      setEvent((Array.isArray(res) ? res : []).find((e) => e.id === id) ?? null)
-    } catch {
-      setFailed(true)
-    }
-  }, [id])
-  useEffect(() => { load() }, [load])
-
   async function save(payload) {
     unwrap(await updateEvent(id, payload))
+    data.eventsChanged()
     await load()
     setSaved(true)
     setTimeout(() => setSaved(false), 4000)
@@ -54,6 +49,7 @@ export default function EventDetailPage() {
 
   if (failed) return <ErrorState onRetry={load}>L&apos;evento non si è caricato.</ErrorState>
   if (event === undefined) return <LoadingList />
+  const staleNotice = list.failed ? <StaleNotice onRetry={load} busy={list.refreshing} /> : null
   if (event === null) return <EmptyState title="Evento non trovato" action={<Link className="an-btn" href="/admin-next/events">Torna agli eventi</Link>} />
 
   const status = EVENT_STATUS_OPTIONS.find((o) => o.value === event.status)?.label ?? event.status
@@ -71,6 +67,7 @@ export default function EventDetailPage() {
           </>
         }
       />
+      {staleNotice}
       <div className="an-seg" role="group" aria-label="Sezioni dell'evento" style={{ marginBottom: 14 }}>
         {TABS.map(([key, label]) => <button key={key} type="button" aria-pressed={tab === key} onClick={() => changeTab(key)}>{label}</button>)}
       </div>
@@ -84,7 +81,7 @@ export default function EventDetailPage() {
             <p>L&apos;evento sparisce dal sito. Se ha già partecipanti o acquisti, il server può rifiutare.</p>
             <div className="an-actions"><button type="button" className="an-btn danger" onClick={() => setConfirmDelete(true)}>Elimina evento</button></div>
           </div>
-          <ConfirmDialog open={confirmDelete} onOpenChange={setConfirmDelete} title="Eliminare l'evento?" danger confirmLabel="Elimina evento" requireText={event.title} onConfirm={async () => { unwrap(await deleteEvent(id)); router.push("/admin-next/events") }}>
+          <ConfirmDialog open={confirmDelete} onOpenChange={setConfirmDelete} title="Eliminare l'evento?" danger confirmLabel="Elimina evento" requireText={event.title} onConfirm={async () => { unwrap(await deleteEvent(id)); data.eventsChanged(); router.push("/admin-next/events") }}>
             Stai per eliminare «{event.title}».
           </ConfirmDialog>
         </div>

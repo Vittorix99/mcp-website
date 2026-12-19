@@ -7,14 +7,13 @@ import { PageHeader } from "@/components/admin-next/PageHeader"
 import { DataList } from "@/components/admin-next/DataList"
 import { Pager } from "@/components/admin-next/Pager"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
-import { EmptyState, LoadingList } from "@/components/admin-next/States"
+import { EmptyState, ErrorState, LoadingList, StaleNotice } from "@/components/admin-next/States"
 import { DetailPanel, Facts } from "@/components/admin-next/DetailPanel"
 import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
 import { EventPicker } from "@/components/admin-next/EventPicker"
 import { ParticipantForm } from "@/components/admin-next/ParticipantForm"
 import { OmaggioEmailDialog } from "@/components/admin-next/OmaggioEmailDialog"
-import { useAdminEvents } from "@/hooks/useAdminEvents"
-import { useAdminParticipants } from "@/hooks/useAdminParticipants"
+import { useAdminData, useNextEvents, useNextParticipants } from "@/hooks/use-admin-list"
 import { createParticipant, deleteParticipant, sendLocationToParticipant, sendTicketToParticipant, updateParticipant } from "@/services/admin/participants"
 import { unwrap } from "@/lib/admin-next/api"
 import { useAdminFilters } from "@/hooks/use-admin-filters"
@@ -57,11 +56,12 @@ function FlagSelect({ label, value, onChange }) {
 }
 
 function ParticipantsScreen() {
-  const { events, loading: eventsLoading } = useAdminEvents()
+  const { events, loading: eventsLoading } = useNextEvents()
   const { event, select } = useSelectedEvent(events)
   const eventId = event?.id
   const params = useSearchParams()
-  const { participants, loading, loadAll } = useAdminParticipants(eventId)
+  const { participants, loading, failed, ready, refreshing, refresh: loadAll } = useNextParticipants(eventId)
+  const data = useAdminData()
   const { filters, update: setFilters, reset } = useAdminFilters("participants", PARTICIPANT_FILTER_DEFAULTS)
 
   const [showFilters, setShowFilters] = useState(false)
@@ -101,19 +101,24 @@ function ParticipantsScreen() {
     if (form.initial) {
       const diff = participantDiff(form.initial, values)
       if ("price" in diff && diff.price === "") diff.price = null
-      if (Object.keys(diff).length) unwrap(await updateParticipant(form.initial.id, { ...diff, event_id: eventId }))
+      if (Object.keys(diff).length) {
+        unwrap(await updateParticipant(form.initial.id, { ...diff, event_id: eventId }))
+        await data.syncParticipant(eventId, form.initial.id)
+      }
     } else {
       const { membershipId, ...rest } = values
-      unwrap(await createParticipant({ ...rest, price: rest.price === "" ? null : Number(rest.price), ticket_sent: false, location_sent: false, event_id: eventId }))
+      const created = unwrap(await createParticipant({ ...rest, price: rest.price === "" ? null : Number(rest.price), ticket_sent: false, location_sent: false, event_id: eventId }))
+      data.participantsChanged()
+      if (created?.id) await data.syncParticipant(eventId, created.id)
+      else await loadAll()
     }
-    await loadAll()
   }
 
   async function ticket(p) {
     setSending(true)
     try {
       unwrap(await sendTicketToParticipant(p.id, eventId))
-      await loadAll()
+      await data.syncParticipant(eventId, p.id)
     } catch (e) {
       window.dispatchEvent(new CustomEvent("errorToast", { detail: e.message }))
     } finally { setSending(false) }
@@ -123,7 +128,7 @@ function ParticipantsScreen() {
     setSending(true)
     try {
       unwrap(await sendLocationToParticipant({ eventId, participantId: p.id }))
-      await loadAll()
+      await data.syncParticipant(eventId, p.id)
     } catch (e) {
       window.dispatchEvent(new CustomEvent("errorToast", { detail: e.message }))
     } finally { setSending(false) }
@@ -165,7 +170,7 @@ function ParticipantsScreen() {
     <>
       <PageHeader
         title="Partecipanti"
-        description={`${regular.length} partecipanti${omaggi.length ? ` · ${omaggi.length} omaggi` : ""}`}
+        description={ready ? `${regular.length} partecipanti${omaggi.length ? ` · ${omaggi.length} omaggi` : ""}` : "Carico l'elenco…"}
         actions={<>
           {addMenu}
           {exportMenu}
@@ -213,7 +218,8 @@ function ParticipantsScreen() {
       ) : null}
       {omaggioDone && !omaggioDone.participantId ? <div className="an-note" role="status"><p>{omaggioDone.text}</p></div> : null}
 
-      {loading && !participants.length ? <LoadingList /> : page.total === 0 ? (
+      {failed && ready ? <StaleNotice onRetry={loadAll} busy={refreshing} /> : null}
+      {failed && !ready ? <ErrorState onRetry={loadAll}>I partecipanti non si sono caricati.</ErrorState> : loading && !participants.length ? <LoadingList /> : page.total === 0 ? (
         <EmptyState title={participants.length ? "Nessun risultato" : "Ancora nessun partecipante"} action={participants.length ? <button type="button" className="an-btn" onClick={reset}>Azzera filtri</button> : null}>
           {participants.length ? "Nessuno corrisponde a ricerca e filtri." : "Aggiungi il primo partecipante o aspetta le vendite."}
         </EmptyState>
@@ -259,7 +265,7 @@ function ParticipantsScreen() {
         title="Eliminare il partecipante?"
         danger
         confirmLabel="Elimina"
-        onConfirm={async () => { unwrap(await deleteParticipant(current.id, { event_id: eventId })); await loadAll(); setSelected(null) }}
+        onConfirm={async () => { const id = current.id; unwrap(await deleteParticipant(id, { event_id: eventId })); data.dropParticipant(eventId, id); data.participantsChanged(); setSelected(null) }}
       >
         <p>L&apos;eliminazione è definitiva. Il sistema la rifiuta se la persona ha pagato, ha un acquisto collegato o è già entrata.</p>
       </ConfirmDialog>
@@ -269,7 +275,8 @@ function ParticipantsScreen() {
       {omaggioSend ? (
         <OmaggioEmailDialog
           eventId={eventId} participant={omaggioSend.participant} participants={participants}
-          entryTime={entryTime} onEntryTime={setEntryTime} reload={loadAll}
+          entryTime={entryTime} onEntryTime={setEntryTime}
+          reload={() => (omaggioSend.participant ? data.syncParticipant(eventId, omaggioSend.participant.id) : loadAll())}
           onClose={() => setOmaggioSend(null)}
           onSent={(text) => setOmaggioDone({ participantId: omaggioSend.participant?.id ?? null, text })}
         />

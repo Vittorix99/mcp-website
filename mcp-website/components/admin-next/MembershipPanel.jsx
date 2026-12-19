@@ -18,7 +18,7 @@ const day = (iso) => {
 const TYPE = { membership: "Tessera", event: "Evento", event_and_membership: "Tessera ed evento" }
 
 // Detail of one card: facts, actions, renewals, purchases and events attended.
-export function MembershipPanel({ id, refreshKey = 0, onClose, onEdit, onChanged }) {
+export function MembershipPanel({ id, refreshKey = 0, updated = null, onClose, onEdit, onChanged }) {
   const [member, setMember] = useState(null)
   const [purchases, setPurchases] = useState([])
   const [purchasesFailed, setPurchasesFailed] = useState(false)
@@ -30,7 +30,7 @@ export function MembershipPanel({ id, refreshKey = 0, onClose, onEdit, onChanged
   const [confirm, setConfirm] = useState("") // "renew" | "delete"
 
   const load = useCallback(async () => {
-    if (!id) return
+    if (!id) return null
     setFailed(false)
     try {
       const [base, p, e] = await Promise.all([getMembershipById(id), getMembershipPurchases(id), getMembershipEvents(id)])
@@ -42,19 +42,24 @@ export function MembershipPanel({ id, refreshKey = 0, onClose, onEdit, onChanged
       const eventsRes = listOrFailed(e)
       setEventsFailed(eventsRes.failed)
       setEvents(eventsRes.items)
+      return base
     } catch {
       setFailed(true)
+      return null
     }
   }, [id])
 
   useEffect(() => { setMember(null); setNote("") }, [id])
-  // `refreshKey` changes when the card was edited or merged elsewhere.
+  // `updated` = the card was edited elsewhere and `{ id, member }` is its fresh state: only the card is replaced,
+  // its renewals, purchases and events did not change. `refreshKey` changes when more than that changed (a merge).
+  useEffect(() => { if (updated?.member && updated.id === id) setMember(updated.member) }, [updated, id])
+
   useEffect(() => { load() }, [load, refreshKey])
 
   async function run(key, fn, okText) {
     setBusy(key)
     setNote("")
-    try { await fn(); setNote(okText); await load(); await onChanged?.() } catch (e) { setNote(e.message) } finally { setBusy("") }
+    try { await fn(); setNote(okText); const fresh = await load(); await onChanged?.({ id, member: fresh }) } catch (e) { setNote(e.message) } finally { setBusy("") }
   }
 
   const sorted = [...(member?.renewals ?? [])].sort((a, b) => b.year - a.year)
@@ -116,15 +121,15 @@ export function MembershipPanel({ id, refreshKey = 0, onClose, onEdit, onChanged
         )}
       </DetailPanel>
       <ConfirmDialog open={confirm === "renew"} onOpenChange={(o) => !o && setConfirm("")} title="Rinnovare il tesseramento?" confirmLabel="Rinnova"
-        onConfirm={async () => { unwrap(await renewMembership(id)); setNote("Rinnovo completato."); await load(); await onChanged?.() }}>
+        onConfirm={async () => { unwrap(await renewMembership(id)); setNote("Rinnovo completato."); const fresh = await load(); await onChanged?.({ id, member: fresh }) }}>
         Il socio viene rinnovato per l&apos;anno corrente.
       </ConfirmDialog>
       <ConfirmDialog open={confirm === "wallet-off"} onOpenChange={(o) => !o && setConfirm("")} title="Invalidare il wallet pass?" danger confirmLabel="Invalida pass"
-        onConfirm={async () => { const res = unwrap(await invalidateWalletPass(id)); setNote(res?.message || "Wallet pass invalidato."); await load(); await onChanged?.() }}>
+        onConfirm={async () => { const res = unwrap(await invalidateWalletPass(id)); setNote(res?.message || "Wallet pass invalidato."); const fresh = await load(); await onChanged?.({ id, member: fresh }) }}>
         Il pass nel wallet del socio smette di funzionare e il link viene tolto dalla scheda. Puoi crearne uno nuovo dopo.
       </ConfirmDialog>
       <ConfirmDialog open={confirm === "delete"} onOpenChange={(o) => !o && setConfirm("")} title="Eliminare il socio?" danger confirmLabel="Elimina socio"
-        onConfirm={async () => { unwrap(await deleteMembership(id)); await onChanged?.(); onClose() }}>
+        onConfirm={async () => { unwrap(await deleteMembership(id)); await onChanged?.({ id, removed: true }); onClose() }}>
         Stai per eliminare {member ? `${member.name ?? ""} ${member.surname ?? ""}`.trim() : "il socio"}. Il server può rifiutare se ci sono dati da conservare.
       </ConfirmDialog>
     </>

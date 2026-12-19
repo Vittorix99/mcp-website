@@ -1,16 +1,14 @@
 "use client"
 
-import { Suspense, useEffect, useMemo, useState } from "react"
+import { Suspense, useMemo } from "react"
 import Link from "next/link"
 import { PageHeader } from "@/components/admin-next/PageHeader"
 import { DataList } from "@/components/admin-next/DataList"
-import { EmptyState, ErrorState, LoadingList } from "@/components/admin-next/States"
+import { EmptyState, ErrorState, LoadingList, StaleNotice } from "@/components/admin-next/States"
 import { EventPicker } from "@/components/admin-next/EventPicker"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
-import { useAdminEvents } from "@/hooks/useAdminEvents"
-import { useAdminParticipants } from "@/hooks/useAdminParticipants"
+import { useAdminList, useNextEvents, useNextParticipants } from "@/hooks/use-admin-list"
 import { useSelectedEvent } from "@/hooks/use-selected-event"
-import { getAllPurchases } from "@/services/admin/purchases"
 import { capacityRatio, formatEuro } from "@/lib/admin-next/format"
 import { formatEventDate } from "@/lib/admin-next/events"
 import { attention, enteredCount, manualReceived, paymentLabel, sortNewestFirst, ticketState } from "@/lib/admin-next/participants"
@@ -21,23 +19,12 @@ const q = (id) => `?event=${encodeURIComponent(id)}`
 const onlineNet = (purchases) => totals(Array.isArray(purchases) ? purchases : []).net
 
 function SerataScreen() {
-  const { events, loading } = useAdminEvents()
+  const { events, loading } = useNextEvents()
   const { event, kind, select } = useSelectedEvent(events)
-  const { participants } = useAdminParticipants(event?.id)
-  const [purchases, setPurchases] = useState(null)
-  const [purchasesError, setPurchasesError] = useState(false)
-  const [retry, setRetry] = useState(0)
-
-  useEffect(() => {
-    if (!event?.id) return undefined
-    let cancelled = false
-    setPurchases(null)
-    setPurchasesError(false)
-    getAllPurchases(event.id)
-      .then((res) => { if (!cancelled) (res?.error ? setPurchasesError(true) : setPurchases(res)) })
-      .catch(() => { if (!cancelled) setPurchasesError(true) })
-    return () => { cancelled = true }
-  }, [event?.id, retry])
+  const { participants, ready, failed: peopleFailed, refresh: refreshPeople, refreshing: peopleRefreshing } = useNextParticipants(event?.id)
+  const purchasesList = useAdminList("purchases", event?.id || "")
+  const purchases = purchasesList.data
+  const purchasesError = purchasesList.failed && purchases == null
 
   const todo = useMemo(() => attention(participants), [participants])
   const latest = useMemo(() => sortNewestFirst(participants).slice(0, 5), [participants])
@@ -104,7 +91,8 @@ function SerataScreen() {
           Nessuna serata in programma: questa è l&apos;ultima. <Link href="/admin-next/events/new"><b>Nuovo evento</b></Link>
         </div>
       ) : null}
-      {purchasesError ? <div style={{ marginTop: 14 }}><ErrorState title="Incasso non disponibile" onRetry={() => setRetry((n) => n + 1)}>Non sono riuscito a leggere gli acquisti.</ErrorState></div> : null}
+      {purchasesError ? <div style={{ marginTop: 14 }}><ErrorState title="Incasso non disponibile" onRetry={purchasesList.refresh}>Non sono riuscito a leggere gli acquisti.</ErrorState></div> : null}
+      {(purchasesList.failed && purchases != null) || (peopleFailed && ready) ? <div style={{ marginTop: 14 }}><StaleNotice onRetry={() => { purchasesList.refresh(); refreshPeople() }} busy={purchasesList.refreshing || peopleRefreshing} /></div> : null}
 
       <section className="an-section">
         <h2>Ultimi partecipanti</h2>

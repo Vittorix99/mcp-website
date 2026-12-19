@@ -1,15 +1,15 @@
 "use client"
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { PageHeader } from "@/components/admin-next/PageHeader"
 import { DataList } from "@/components/admin-next/DataList"
 import { Pager } from "@/components/admin-next/Pager"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
-import { EmptyState, ErrorState, LoadingList } from "@/components/admin-next/States"
+import { EmptyState, ErrorState, LoadingList, StaleNotice } from "@/components/admin-next/States"
 import { useAdminFilters } from "@/hooks/use-admin-filters"
-import { getAllEventsAdmin } from "@/services/admin/events"
+import { useAdminList } from "@/hooks/use-admin-list"
 import { formatEuro } from "@/lib/admin-next/format"
 import { EVENT_FILTER_DEFAULTS, filterEvents, formatEventDate } from "@/lib/admin-next/events"
 import { EVENT_STATUS_OPTIONS } from "@/lib/admin-next/event-form"
@@ -22,20 +22,10 @@ function EventsScreen() {
   const router = useRouter()
   const params = useSearchParams()
   const { filters, update, reset, ready } = useAdminFilters("events", EVENT_FILTER_DEFAULTS)
-  const [events, setEvents] = useState(null)
-  const [failed, setFailed] = useState(false)
-
-  const load = useCallback(async () => {
-    setFailed(false)
-    try {
-      const res = await getAllEventsAdmin()
-      if (res?.error) throw new Error(res.error)
-      setEvents(Array.isArray(res) ? res : [])
-    } catch {
-      setFailed(true)
-    }
-  }, [])
-  useEffect(() => { load() }, [load])
+  const list = useAdminList("events", "all")
+  const events = list.data
+  const failed = list.failed && !events
+  const load = list.refresh
 
   // Links such as /events?event=<id> (from the evening screen) go straight to that event.
   const wanted = params.get("event")
@@ -70,6 +60,7 @@ function EventsScreen() {
         </label>
         {active ? <button type="button" className="an-btn" onClick={reset}>Azzera filtri</button> : null}
       </div>
+      {list.failed && events ? <StaleNotice onRetry={load} busy={list.refreshing} /> : null}
       {failed ? <ErrorState onRetry={load}>Gli eventi non si sono caricati.</ErrorState>
         : !events || !ready ? <LoadingList />
         : filtered.length === 0 ? <EmptyState title={active ? "Nessun evento con questi filtri" : "Nessun evento"} action={active ? <button type="button" className="an-btn" onClick={reset}>Azzera filtri</button> : <Link className="an-btn primary" href="/admin-next/events/new">Crea il primo evento</Link>} />
