@@ -45,7 +45,7 @@ export function useEmailJob(eventId, kind, onDone) {
     const before = last.current
     last.current = { id: view.id, state: view.state, eventId }
     if (jobEnded(before, view, eventId)) doneRef.current?.()
-  }, [view.id, view.state, eventId, running])
+  }, [view, eventId])
 
   // `request` posts the job; throws with the reason when there is nothing to follow.
   const start = useCallback(async (request, total) => {
