@@ -11,7 +11,9 @@ from dto.participant_api import (
     SendLocationToAllRequestDTO,
     SendOmaggioEmailsRequestDTO,
     SendTicketRequestDTO,
+    SendTicketsJobRequestDTO,
 )
+from services.events.email_jobs_service import EmailJobsService
 from services.events.participants_service import ParticipantsService
 from services.events.location_service import LocationService
 from utils.http_responses import handle_pydantic_error, handle_service_error
@@ -19,6 +21,8 @@ from utils.http_responses import handle_pydantic_error, handle_service_error
 location_service = LocationService()
 
 participants_service = ParticipantsService()
+
+email_jobs_service = EmailJobsService()
 
 @admin_endpoint(methods=("POST",))
 def get_participants_by_event(req):
@@ -90,9 +94,13 @@ def delete_participant(req):
 
 @admin_endpoint(methods=("POST",))
 def send_ticket(req):
-    """Reinvia il ticket via email"""
+    """Reinvia il ticket a una persona; con background=true avvia l'invio in sottofondo a più persone."""
     try:
-        dto = SendTicketRequestDTO.model_validate(req.get_json(silent=True) or {})
+        body = req.get_json(silent=True) or {}
+        if isinstance(body, dict) and body.get("background") is True:
+            job = email_jobs_service.start_ticket_job(SendTicketsJobRequestDTO.model_validate(body))
+            return jsonify(job.to_payload()), 202
+        dto = SendTicketRequestDTO.model_validate(body)
         payload = participants_service.send_ticket(dto.event_id, dto.participant_id)
         return jsonify(payload.to_payload()), 200
     except PydanticValidationError as err:
@@ -128,9 +136,11 @@ def send_location_to_all(req):
 
 @admin_endpoint(methods=("POST",))
 def send_omaggio_emails(req):
-    """Invia email personalizzate agli omaggi dell'evento."""
+    """Invia email personalizzate agli omaggi dell'evento; con background=true l'invio prosegue in sottofondo."""
     try:
         dto = SendOmaggioEmailsRequestDTO.model_validate(req.get_json(silent=True) or {})
+        if dto.background:
+            return jsonify(email_jobs_service.start_omaggio_job(dto).to_payload()), 202
         payload = participants_service.send_omaggio_emails(dto)
         return jsonify(payload.to_payload()), 200
     except PydanticValidationError as err:

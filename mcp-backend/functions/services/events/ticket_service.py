@@ -1,17 +1,20 @@
 import logging
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from io import BytesIO
 from typing import Any, Dict, Optional
 
 from google.cloud import firestore
 
+from domain.delivery_rules import TICKET, DeliveryMode, DeliveryOutcome
 from interfaces.repositories import EventRepositoryProtocol, MessageRepositoryProtocol, ParticipantRepositoryProtocol
 from interfaces.services import DocumentsServiceProtocol
 from models import ContactMessage, Event, EventParticipant
 from repositories.event_repository import EventRepository
 from repositories.message_repository import MessageRepository
 from repositories.participant_repository import ParticipantRepository
+from services.events.delivery import deliver_once
 from services.events.documents_service import DocumentsService
 from services.communications.mail_service import EmailAttachment, EmailMessage, MailService, mail_service
 from utils.templates_mail import get_ticket_email_template, get_ticket_email_text
@@ -138,6 +141,7 @@ class TicketService:
 
     def process_new_ticket(self, participant_id: str, participant_data: Any, send: bool = True,
                            *, automatic: bool = False) -> Dict[str, Any]:
+        requested_at = datetime.now(timezone.utc)
         try:
             participant = self._normalize_participant(participant_data)
             event_id = participant.event_id
@@ -148,55 +152,86 @@ class TicketService:
             event_model = self.event_repository.get_model(event_id)
             if not event_model:
                 return {"success": False, "error": f"Event {event_id} not found"}
-            event_payload = self._event_payload(event_model)
 
-            document = self.create_ticket_document(participant, event_payload)
-            participant.ticket_pdf_url = document.public_url
-            participant.ticket_sent = False
+            if not send:
+                document = self.create_ticket_document(participant, self._event_payload(event_model))
+                self.participant_repository.update_ticket_delivery(
+                    event_id, participant_id, document.public_url, False)
+                return {"success": True}
 
-            if send:
-                if not participant.email:
-                    return {"success": False, "error": "Missing participant email"}
-                ticket_payload = self._participant_payload(participant)
-                subject = f"La tua partecipazione per {event_payload.get('title')}"
-                attachment = None
-                if document.buffer:
-                    attachment = EmailAttachment(
-                        content=document.buffer.getvalue(),
-                        filename=self._build_attachment_filename(event_payload.get("title")),
-                    )
-                html_content = get_ticket_email_template(
-                    ticket_payload,
-                    event_payload,
-                    pdf_url=None if attachment else document.public_url,
-                    has_attachment=bool(attachment),
-                )
-                text_content = get_ticket_email_text(ticket_payload, event_payload)
-                if not self.participant_repository.begin_ticket_delivery(
-                        event_id, participant_id, automatic=automatic):
-                    return {"success": True, "skipped": True}
-                sent = self.mail_service.send(
-                    EmailMessage(
-                        to_email=participant.email,
-                        subject=subject,
-                        text_content=text_content,
-                        html_content=html_content,
-                        attachment=attachment,
-                        category="ticket",
-                    )
-                )
-                if not sent:
-                    return {"success": False, "error": "Failed to send email"}
-                participant.ticket_sent = True
-
-            self.participant_repository.update_ticket_delivery(
-                event_id, participant_id, document.public_url, participant.ticket_sent)
-            return {"success": True}
+            if not participant.email:
+                return {"success": False, "error": "Missing participant email"}
+            outcome = self.deliver_ticket(
+                participant_id, participant, event_model, requested_at=requested_at,
+                mode=DeliveryMode.AUTOMATIC if automatic else DeliveryMode.RESEND)
+            if outcome is DeliveryOutcome.SENT:
+                return {"success": True}
+            if outcome is DeliveryOutcome.ALREADY_SENT:
+                return {"success": True, "skipped": True}
+            if outcome is DeliveryOutcome.IN_PROGRESS:
+                return {"success": False, "in_progress": True,
+                        "error": "Invio già in corso per questa persona: ricarica prima di riprovare"}
+            if outcome is DeliveryOutcome.UNCERTAIN:
+                return {"success": False, "uncertain": True,
+                        "error": "Esito dell'invio incerto: l'email potrebbe essere arrivata"}
+            return {"success": False, "error": "Failed to send email"}
 
         except Exception as exc:
             self.logger.error("Error processing ticket: %s", redact_sensitive(str(exc)))
             self.log_failed_ticket_email(participant_id, participant_data, str(exc))
             return {"success": False, "error": str(exc)}
+
+    def deliver_ticket(
+        self,
+        participant_id: str,
+        participant: EventParticipant,
+        event_model: Event,
+        *,
+        mode: DeliveryMode,
+        requested_at: Optional[datetime] = None,
+        deadline: Optional[float] = None,
+        attempts: int = 1,
+    ) -> DeliveryOutcome:
+        """Render and send one ticket. An exception means that nothing was sent."""
+        event_id = participant.event_id
+        event_payload = self._event_payload(event_model)
+        document = self.create_ticket_document(participant, event_payload)
+        participant.ticket_pdf_url = document.public_url
+        participant.ticket_sent = False
+        ticket_payload = self._participant_payload(participant)
+        attachment = None
+        if document.buffer:
+            attachment = EmailAttachment(
+                content=document.buffer.getvalue(),
+                filename=self._build_attachment_filename(event_payload.get("title")),
+            )
+        message = EmailMessage(
+            to_email=participant.email,
+            subject=f"La tua partecipazione per {event_payload.get('title')}",
+            text_content=get_ticket_email_text(ticket_payload, event_payload),
+            html_content=get_ticket_email_template(
+                ticket_payload,
+                event_payload,
+                pdf_url=None if attachment else document.public_url,
+                has_attachment=bool(attachment),
+            ),
+            attachment=attachment,
+            category="ticket",
+        )
+        return deliver_once(
+            message,
+            kind=TICKET,
+            event_id=event_id,
+            participant_id=participant_id,
+            repository=self.participant_repository,
+            mail=self.mail_service,
+            mode=mode,
+            record_sent=lambda: self.participant_repository.update_ticket_delivery(
+                event_id, participant_id, document.public_url, True),
+            requested_at=requested_at,
+            deadline=deadline,
+            attempts=attempts,
+        )
 
     def log_failed_ticket_email(self, participant_id: str, participant_data: Any, error_message: str) -> None:
         try:

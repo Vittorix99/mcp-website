@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Dict, List, Optional, Set
+from typing import Annotated, Any, Dict, List, Literal, Optional, Set
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -114,7 +114,22 @@ class ParticipantUpdateRequestDTO(ParticipantCreateRequestDTO):
 
 
 class SendTicketRequestDTO(ParticipantLookupRequestDTO):
-    pass
+    background: Literal[False] = False
+
+
+class SendTicketsJobRequestDTO(ParticipantEventRequestDTO):
+    """Background tickets: either the listed people or, when asked explicitly, everyone still to send."""
+
+    background: Literal[True]
+    participant_ids: Optional[List[Annotated[str, Field(min_length=1)]]] = Field(
+        default=None, alias="participantIds", min_length=1, max_length=2000)
+    all_pending: bool = Field(default=False, alias="allPending")
+
+    @model_validator(mode="after")
+    def validate_recipients(self) -> "SendTicketsJobRequestDTO":
+        if self.all_pending == (self.participant_ids is not None):
+            raise ValueError("Provide either participantIds or allPending=true")
+        return self
 
 
 class SendLocationRequestDTO(ParticipantLookupRequestDTO):
@@ -143,11 +158,18 @@ class SendOmaggioEmailsRequestDTO(ParticipantEventRequestDTO):
     entry_time: Optional[str] = Field(default=None, alias="entryTime")
     participant_id: Optional[str] = Field(default=None, alias="participantId")
     skip_already_sent: bool = Field(default=True, alias="skipAlreadySent")
+    background: bool = False
 
     @field_validator("entry_time", "participant_id", mode="before")
     @classmethod
     def normalize_omaggio_fields(cls, value):
         return _blank_to_none(value)
+
+    @model_validator(mode="after")
+    def validate_background_resend(self) -> "SendOmaggioEmailsRequestDTO":
+        if self.background and not self.skip_already_sent and not self.participant_id:
+            raise ValueError("A background resend needs a participantId")
+        return self
 
 
 class CheckoutParticipantRequestDTO(ParticipantApiBaseDTO):
@@ -185,6 +207,9 @@ class ParticipantResponseDTO(ParticipantApiBaseDTO):
     location_job_id: Optional[str] = None
     omaggio_email_sent: bool = False
     omaggio_email_sent_at: Optional[Any] = None
+    # Last delivery attempt: sending, sent, failed or uncertain; absent when never attempted.
+    ticket_delivery_status: Optional[str] = None
+    omaggio_delivery_status: Optional[str] = None
     gender: Optional[str] = None
     gender_probability: Optional[float] = None
     newsletter_consent: bool = Field(default=False, serialization_alias="newsletterConsent")

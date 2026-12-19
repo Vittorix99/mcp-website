@@ -60,6 +60,20 @@ assert not any(name in sys.modules for name in blocked)
 ''', target=target)
 
 
+@pytest.mark.parametrize("target,loaded", [
+    ("send_ticket", True), ("send_omaggio_emails", True), ("on_participant_created", True),
+    ("process_send_location_job", True),
+    ("send_location", False), ("get_participants_by_event", False), ("on_membership_created", False),
+    ("process_analytics_rebuild_job", False), ("create_order_event", False),
+])
+def test_only_functions_that_render_tickets_load_the_pdf_libraries_at_startup(target, loaded):
+    run_isolated(f'''
+import sys
+import main
+assert ("weasyprint" in sys.modules) is {loaded}
+''', target=target)
+
+
 @pytest.mark.parametrize("package,expected", [
     ("services.events", {
         "DocumentsService": "documents_service", "StoredDocument": "documents_service",

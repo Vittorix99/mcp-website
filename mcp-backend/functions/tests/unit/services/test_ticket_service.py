@@ -33,8 +33,11 @@ class _DummyParticipantRepo:
     def __init__(self):
         self.updated = []
 
-    def begin_ticket_delivery(self, event_id, participant_id, *, automatic):
-        return True
+    def claim_delivery(self, event_id, participant_id, kind, *, mode, requested_at=None):
+        return None
+
+    def settle_delivery(self, event_id, participant_id, kind, outcome):
+        pass
 
     def update_ticket_delivery(self, event_id, participant_id, pdf_url, sent):
         self.updated.append((event_id, participant_id, pdf_url, sent))

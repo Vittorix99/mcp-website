@@ -105,8 +105,12 @@ def test_bulk_omaggio_delivery_counters_persistence_and_retry(omaggio_http, samp
     sent_data = successful.get().to_dict()
     assert sent_data["omaggio_email_sent"] is True
     assert isinstance(sent_data["omaggio_email_sent_at"], datetime)
-    for ref in (already_sent, missing_email, provider_failed, non_omaggio):
+    for ref in (already_sent, missing_email, non_omaggio):
         assert ref.get().to_dict() == before[ref.id]
+    failed_data = provider_failed.get().to_dict()
+    assert failed_data.pop("omaggio_delivery_status") == "failed"
+    assert isinstance(failed_data.pop("omaggio_delivery_at"), datetime)
+    assert failed_data == {key: value for key, value in before[provider_failed.id].items() if key in failed_data}
 
     mailer.failed_recipients.clear()
     retry = omaggio_http.post("/omaggio", json={"event_id": sample.event.id,

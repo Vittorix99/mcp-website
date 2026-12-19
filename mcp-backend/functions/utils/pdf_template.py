@@ -1,4 +1,6 @@
+import logging
 import os
+import threading
 from pathlib import Path
 
 import tempfile
@@ -8,6 +10,8 @@ from models import EventPurchaseAccessType
 from utils.events_utils import map_purchase_mode
 from dto.templates import TicketPdfPayload
 from services.templates import render_template
+
+logger = logging.getLogger("pdf_template")
 
 _ASSETS_DIR = Path(__file__).resolve().parents[1] / "assets"
 
@@ -27,11 +31,31 @@ def _resolve_local_asset(image_path):
 
 
 
+# One Pango font map for every document of this instance; it must not be used by two renders at once.
+_render_lock = threading.Lock()
+_font_configuration = None
+
+
 def _html_to_pdf(html, buffer):
     # Imported on first use: the PDF libraries are slow to load and most functions never render a document.
+    global _font_configuration
     from weasyprint import HTML
+    from weasyprint.text.fonts import FontConfiguration
 
-    HTML(string=html, base_url=".").write_pdf(buffer)
+    with _render_lock:
+        if _font_configuration is None:
+            _font_configuration = FontConfiguration()
+        HTML(string=html, base_url=".").write_pdf(buffer, font_config=_font_configuration)
+
+
+def preload_pdf_libraries():
+    """Pay the first use of the PDF libraries now. A failure only postpones it to the first document."""
+    try:
+        import reportlab.platypus  # noqa: F401
+
+        _html_to_pdf("<p>MCP</p>", BytesIO())
+    except Exception as exc:
+        logger.warning("PDF libraries not preloaded: %s", exc)
 
 
 def _time_range(event_data):

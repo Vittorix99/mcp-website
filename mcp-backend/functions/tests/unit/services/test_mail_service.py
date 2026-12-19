@@ -129,3 +129,23 @@ def test_mailersend_send_failure(monkeypatch):
     email = EmailMessage(to_email="to@example.com", subject="Subject", text_content="Hello")
 
     assert service.send(email) is False
+
+
+@pytest.mark.parametrize("status,at_most_once,unknown", [
+    (0, False, True), (0, True, True),
+    (500, True, True), (502, True, True), (504, True, True), (500, False, False),
+    (503, True, False), (429, True, False), (422, True, False),
+])
+def test_bounded_send_reports_which_refusals_may_have_been_delivered(monkeypatch, status, at_most_once, unknown):
+    from clients.mailersend_client import MailerSendSendResult
+
+    monkeypatch.setattr(mail_module.MailerSendRoutes, "send_email",
+                        lambda **kwargs: MailerSendSendResult(False, status, error_message="synthetic"))
+    service = MailerSendMailService(mail_module.MailConfig("synthetic-key", "sender@example.com"))
+    email = EmailMessage(to_email="to@example.com", subject="s", text_content="t", deadline=1.0,
+                         at_most_once=at_most_once)
+    if unknown:
+        with pytest.raises(mail_module.MailDeliveryUnknownError):
+            service.send(email)
+    else:
+        assert service.send(email) is False

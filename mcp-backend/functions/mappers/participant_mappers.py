@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import replace
+from datetime import datetime, timezone
 
+from domain.delivery_rules import DELIVERY_STATE_FIELDS, OMAGGIO, TICKET, effective_status
 from dto.participant_api import ParticipantCreateRequestDTO, ParticipantResponseDTO, ParticipantUpdateRequestDTO
 from models import EventParticipant, PaymentMethod
 
@@ -56,6 +57,8 @@ def apply_participant_update_dto_to_model(
 
 
 def participant_to_response(participant: EventParticipant) -> ParticipantResponseDTO:
+    now = datetime.now(timezone.utc)
+    delivery = {name: getattr(participant, name) for name in DELIVERY_STATE_FIELDS}
     return ParticipantResponseDTO(
         id=participant.id,
         event_id=participant.event_id,
@@ -76,6 +79,8 @@ def participant_to_response(participant: EventParticipant) -> ParticipantRespons
         location_job_id=participant.location_job_id,
         omaggio_email_sent=participant.omaggio_email_sent,
         omaggio_email_sent_at=participant.omaggio_email_sent_at,
+        ticket_delivery_status=effective_status(TICKET, delivery, now),
+        omaggio_delivery_status=effective_status(OMAGGIO, delivery, now),
         gender=participant.gender,
         gender_probability=participant.gender_probability,
         newsletter_consent=participant.newsletter_consent,
@@ -88,20 +93,3 @@ def participant_to_response(participant: EventParticipant) -> ParticipantRespons
         riduzione=participant.riduzione,
         created_at=participant.created_at,
     )
-
-
-def mark_participant_location_sent(
-    participant: EventParticipant,
-    *,
-    sent_at,
-    job_id: str | None = None,
-) -> EventParticipant:
-    updated = replace(
-        participant,
-        location_sent=True,
-        location_sent_at=sent_at,
-        location_job_id=job_id,
-    )
-    if hasattr(participant, '_version'):
-        updated._version = participant._version
-    return updated

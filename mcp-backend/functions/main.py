@@ -192,9 +192,16 @@ EXPORTS = {
 # A deployed function is its own service: it imports only the module that defines it, so a cold start does not pay
 # for the whole backend. Anything else - deploy-time discovery (ADMIN_PORT), tests, an unknown target - loads all.
 _target = os.environ.get("FUNCTION_TARGET") if os.environ.get("K_SERVICE") and not os.environ.get("ADMIN_PORT") else None
+# Functions that render tickets: they load the PDF libraries while the instance starts, when the CPU is boosted,
+# instead of during the first ticket.
+PDF_FUNCTIONS = ("send_ticket", "send_omaggio_emails", "on_participant_created", "process_send_location_job")
 _selected = [module for module, names in EXPORTS.items() if _target in names] or list(EXPORTS)
 
 for _module in _selected:
     _loaded = importlib.import_module(_module)
     for _name in EXPORTS[_module]:
         globals()[_name] = getattr(_loaded, _name)
+
+if _target in PDF_FUNCTIONS:
+    from utils.pdf_template import preload_pdf_libraries
+    preload_pdf_libraries()

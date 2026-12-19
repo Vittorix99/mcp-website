@@ -15,6 +15,7 @@ from dto.participant_api import (
     SendOmaggioEmailsRequestDTO,
     SendOmaggioEmailsResponseDTO,
 )
+from domain.delivery_rules import OMAGGIO, DeliveryMode, DeliveryOutcome, delivery_refusal, is_omaggio
 from domain.membership_rules import (
     build_renewal_record,
     membership_years_from_renewals,
@@ -31,16 +32,16 @@ from mappers.participant_mappers import (
     create_participant_dto_to_model,
     participant_to_response,
 )
-from models import Event, EventParticipant, EventPurchaseAccessType, Membership, PaymentMethod
+from models import EventParticipant, EventPurchaseAccessType, Membership, PaymentMethod
 from repositories.event_location_repository import EventLocationRepository
 from repositories.event_repository import EventRepository
 from repositories.membership_repository import MembershipRepository
 from repositories.participant_repository import ParticipantRepository
 from errors.service_errors import ConflictError, ExternalServiceError, NotFoundError, ValidationError, ForbiddenError
+from services.events.omaggio_service import OmaggioEmailService
 from services.events.ticket_service import TicketService
 from services.memberships.renewal_command import RenewMembershipCommand
-from services.communications.mail_service import EmailAttachment, EmailMessage, MailService, mail_service
-from utils.templates_mail import get_omaggio_email_template, get_omaggio_email_text
+from services.communications.mail_service import MailService, mail_service
 from utils.events_utils import (
     calculate_end_of_year_membership,
     is_minor,
@@ -343,12 +344,16 @@ class ParticipantsService:
         result = self.ticket_service.process_new_ticket(participant_id, participant)
         if result.get("success"):
             return ParticipantActionResponseDTO(message="Ticket inviato con successo", id=participant_id)
+        if result.get("in_progress"):
+            raise ConflictError(result["error"])
         raise ExternalServiceError(result.get("error", "Errore durante l'invio"))
 
     def send_omaggio_emails(
         self,
         dto: SendOmaggioEmailsRequestDTO,
     ) -> SendOmaggioEmailsResponseDTO:
+        # Delivery changes after this moment belong to another run: an explicit resend must not repeat them.
+        requested_at = datetime.now(timezone.utc)
         event_id = dto.event_id
         entry_time = dto.entry_time
         participant_id = dto.participant_id
@@ -362,7 +367,7 @@ class ParticipantsService:
         omaggi = [
             participant
             for participant in all_participants
-            if (participant.payment_method.value if participant.payment_method else "").lower() == "omaggio"
+            if is_omaggio(participant)
         ]
 
         if participant_id:
@@ -374,18 +379,29 @@ class ParticipantsService:
         failed_count = 0
         skipped_count = 0
 
+        mode = DeliveryMode.PENDING if skip_already_sent else DeliveryMode.RESEND
+        omaggio_service = OmaggioEmailService(
+            self.participant_repository, self.location_repository, self.ticket_service, self.mail_service)
+
         for p in omaggi:
-            if skip_already_sent and bool(getattr(p, "omaggio_email_sent", False)):
-                skipped_count += 1
-                continue
-            if not p.email:
-                failed_count += 1
-                continue
-            sent = self._send_omaggio_email(event_model, p, entry_time)
-            if sent:
+            outcome = delivery_refusal(OMAGGIO, p.to_firestore(), mode=mode, now=datetime.now(timezone.utc),
+                                       requested_at=requested_at)
+            if outcome is None and not p.email:
+                outcome = DeliveryOutcome.FAILED
+            if outcome is None:
+                try:
+                    outcome = omaggio_service.deliver(event_id, event_model, p, entry_time, mode=mode,
+                                                      requested_at=requested_at)
+                except Exception as exc:
+                    # Nothing was sent to this person: the others must still get theirs.
+                    self.logger.error("Error processing ticket: omaggio %s: %s", p.id, redact_sensitive(str(exc)))
+                    outcome = DeliveryOutcome.FAILED
+            if outcome is DeliveryOutcome.SENT:
                 sent_count += 1
-                self.participant_repository.mark_omaggio_email_sent(event_id, p.id)
+            elif outcome in (DeliveryOutcome.ALREADY_SENT, DeliveryOutcome.IN_PROGRESS):
+                skipped_count += 1
             else:
+                # Uncertain deliveries count here too: the three counters of this response are a fixed contract.
                 failed_count += 1
 
         return SendOmaggioEmailsResponseDTO(
@@ -442,62 +458,3 @@ class ParticipantsService:
             )
 
         return CheckParticipantsResponseDTO(valid=True)
-
-    def _send_omaggio_email(self, event_model: Event, participant: EventParticipant, entry_time: Optional[str]) -> bool:
-        if not participant.email:
-            return False
-
-        location = self.location_repository.get(event_model.id or "")
-        location_label = None
-        location_address = None
-        location_url = None
-        if location and location.published:
-            location_label = location.label or None
-            location_address = location.address or None
-            location_url = location.maps_url or None
-
-        pdf_attachment = None
-        try:
-            event_payload = self.ticket_service._event_payload(event_model)
-            ticket_doc = self.ticket_service.create_ticket_document(participant, event_payload)
-            if ticket_doc.buffer:
-                filename = self.ticket_service._build_attachment_filename(event_model.title)
-                pdf_attachment = EmailAttachment(
-                    content=ticket_doc.buffer.getvalue(),
-                    filename=filename,
-                )
-        except Exception as exc:
-            self.logger.warning("PDF generation failed for omaggio %s: %s", participant.id, exc)
-
-        name = f"{participant.name or ''} {participant.surname or ''}".strip() or "Ospite"
-        html_content = get_omaggio_email_template(
-            participant_name=name,
-            event_title=event_model.title or "",
-            event_date=event_model.date or "",
-            event_location=event_model.location_hint or "",
-            entry_time=entry_time,
-            location_label=location_label,
-            location_address=location_address,
-            location_url=location_url,
-        )
-        text_content = get_omaggio_email_text(
-            participant_name=name,
-            event_title=event_model.title or "",
-            event_date=event_model.date or "",
-            event_location=event_model.location_hint or "",
-            entry_time=entry_time,
-            location_label=location_label,
-            location_address=location_address,
-            location_url=location_url,
-        )
-        subject = f"Il tuo invito – {event_model.title}"
-        return self.mail_service.send(
-            EmailMessage(
-                to_email=participant.email,
-                subject=subject,
-                text_content=text_content,
-                html_content=html_content,
-                attachment=pdf_attachment,
-                category="omaggio",
-            )
-        )

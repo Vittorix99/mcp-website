@@ -1,5 +1,7 @@
 import types
 
+import pytest
+
 from triggers import jobs_trigger
 
 
@@ -56,6 +58,20 @@ def test_process_send_location_job_ignores_unmatched(monkeypatch):
     )
 
     jobs_trigger.process_send_location_job.__wrapped__(event)
+
+
+@pytest.mark.parametrize("job_type", ["send_omaggio", "send_ticket"])
+def test_email_jobs_use_the_location_trigger(monkeypatch, job_type):
+    called = []
+    monkeypatch.setattr(jobs_trigger.email_jobs_service, "run", called.append)
+    monkeypatch.setattr(jobs_trigger.location_service, "_worker_send_location",
+                        lambda job_id: pytest.fail("Not a location job"))
+
+    for status in ("queued", "running", "completed", "failed"):
+        jobs_trigger.process_send_location_job.__wrapped__(
+            types.SimpleNamespace(data={"type": job_type, "status": status}, params={"jobId": status}))
+
+    assert called == ["queued"]
 
 
 def test_process_analytics_rebuild_job_runs_worker(monkeypatch):

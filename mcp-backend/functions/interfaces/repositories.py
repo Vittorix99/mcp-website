@@ -1,10 +1,13 @@
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List, Optional, Protocol, TypeVar
+from datetime import datetime, timedelta
+from typing import Any, Dict, Iterable, List, Optional, Protocol, Tuple, TypeVar
 
+from domain.delivery_rules import DeliveryKind, DeliveryMode, DeliveryOutcome
 from models import (
     AdminUser,
     ContactMessage,
+    EmailJob,
     EntranceScan,
     Event,
     EventOrder,
@@ -172,7 +175,15 @@ class MembershipSettingsRepositoryProtocol(Protocol):
 
 
 class ParticipantRepositoryProtocol(Protocol):
-    def begin_ticket_delivery(self, event_id: str, participant_id: str, *, automatic: bool) -> bool:
+    def claim_delivery(self, event_id: str, participant_id: str, kind: DeliveryKind, *, mode: DeliveryMode,
+                       requested_at: Optional[datetime] = None) -> Optional[DeliveryOutcome]:
+        ...
+
+    def settle_delivery(self, event_id: str, participant_id: str, kind: DeliveryKind,
+                        outcome: DeliveryOutcome) -> None:
+        ...
+
+    def mark_location_sent(self, event_id: str, participant_id: str, job_id: Optional[str] = None) -> None:
         ...
 
     def update_ticket_delivery(self, event_id: str, participant_id: str, pdf_url: str, sent: bool) -> None:
@@ -353,6 +364,11 @@ class JobRepositoryProtocol(Protocol[JobModel]):
         ...
 
     def claim_queued(self, job_id: str) -> bool:
+        ...
+
+
+class EmailJobRepositoryProtocol(JobRepositoryProtocol[EmailJob], Protocol):
+    def start_exclusive(self, job: EmailJob, *, stale_after: timedelta) -> Tuple[str, EmailJob]:
         ...
 
 

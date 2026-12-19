@@ -49,8 +49,15 @@ class EmailMessage:
     from_name: Optional[str] = None
     reply_to: Optional[str] = None
     category: Optional[str] = None  # memberships, location, events, communication...
-    # Internal monotonic deadline, used only by the bounded location worker.
+    # Internal monotonic deadline: bounds the provider call, disables its hidden retries and raises
+    # MailDeliveryUnknownError when no answer arrived.
     deadline: Optional[float] = None
+    # With a deadline, also report as unknown the server errors that can follow an accepted email.
+    at_most_once: bool = False
+
+
+# 503 and 429 are refusals; with these the provider may have queued the email before failing.
+_AMBIGUOUS_STATUSES = frozenset({500, 502, 504})
 
 
 class MailDeliveryUnknownError(RuntimeError):
@@ -210,7 +217,7 @@ class MailerSendMailService(MailService):
             )
             if email.deadline is not None:
                 # Avoid blocking Firestore error-log writes inside the send budget.
-                if not result.status_code:
+                if not result.status_code or (email.at_most_once and result.status_code in _AMBIGUOUS_STATUSES):
                     raise MailDeliveryUnknownError("Provider delivery status unknown")
                 return False
             log_external_error(

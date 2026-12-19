@@ -1,11 +1,13 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, Optional, Tuple, Type
 
+from google.api_core.exceptions import Aborted
 from google.cloud.firestore_v1 import FieldFilter
 from google.cloud.firestore_v1 import transactional as _fs_transactional
 
 from config.firebase_config import db
-from models import AnalyticsJob, Job, LocationJob
+from errors.service_errors import ConflictError
+from models import AnalyticsJob, EmailJob, Job, LocationJob
 from repositories.base import BaseRepository
 
 
@@ -31,6 +33,42 @@ def _claim_queued_tx(transaction, job_ref):
         },
     )
     return True
+
+
+def _as_utc(value: Any) -> Optional[datetime]:
+    if not isinstance(value, datetime):
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _start_exclusive_tx(transaction, collection, new_ref, job: EmailJob, stale_after: timedelta):
+    """Create the job unless one of the same type is active for the event; the query is part of the transaction."""
+    now = datetime.now(timezone.utc)
+    query = (collection.where(filter=FieldFilter("type", "==", job.type))
+             .where(filter=FieldFilter("event_id", "==", job.event_id)))
+    stale = []
+    for snap in query.stream(transaction=transaction):
+        active = EmailJob.from_firestore(snap.to_dict() or {}, snap.id)
+        if active.status not in ("queued", "running"):
+            continue
+        touched_at = _as_utc(active.updated_at)
+        if active.status == "running" and (touched_at is None or now - touched_at > stale_after):
+            stale.append(snap.reference)
+            continue
+        if active.resend != job.resend or not set(job.participant_ids) <= set(active.participant_ids):
+            raise ConflictError("Un altro invio è in corso per questo evento: riprova quando è terminato")
+        if active.status == "queued":
+            # Writing it again fires the trigger, in case the first event was lost.
+            changes = {"updated_at": now, "last_kicked_at": now}
+            if job.entry_time:
+                changes["entry_time"] = job.entry_time
+            transaction.update(snap.reference, changes)
+        return snap.id, active
+    for ref in stale:
+        transaction.update(ref, {"status": "failed", "error": "Stale email job superseded by a new request",
+                                 "finished_at": now, "updated_at": now})
+    transaction.set(new_ref, job.to_firestore(include_none=True))
+    return new_ref.id, job
 
 
 class JobRepository(BaseRepository[Job]):
@@ -75,6 +113,21 @@ class JobRepository(BaseRepository[Job]):
 class LocationJobRepository(JobRepository):
     def __init__(self) -> None:
         super().__init__(LOCATION_JOBS_COLLECTION, LocationJob)
+
+
+class EmailJobRepository(JobRepository):
+    """Omaggio and ticket jobs share the location jobs' collection, trigger and rules; "type" tells them apart."""
+
+    def __init__(self) -> None:
+        super().__init__(LOCATION_JOBS_COLLECTION, EmailJob)
+
+    def start_exclusive(self, job: EmailJob, *, stale_after: timedelta) -> Tuple[str, EmailJob]:
+        """Return the job that will send to these people: the new one or the active one that already covers them."""
+        try:
+            return _fs_transactional(_start_exclusive_tx)(
+                db.transaction(), self.collection, self.collection.document(), job, stale_after)
+        except (Aborted, ValueError) as exc:  # ValueError: the client library exhausted its commit attempts
+            raise ConflictError("Un altro invio sta partendo per questo evento: riprova") from exc
 
 
 class AnalyticsJobRepository(JobRepository):

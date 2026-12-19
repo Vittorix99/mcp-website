@@ -35,6 +35,28 @@ class LocationJob(Job):
 
 
 @dataclass
+class EmailJob(Job):
+    """Bulk omaggio or ticket emails. Like the location job it identifies people by id only."""
+
+    event_id: Optional[str] = field(default=None, metadata={"firestore_name": "event_id"})
+    # Recipients fixed at creation, processed in order; cursor counts those already handled.
+    participant_ids: List[str] = field(default_factory=list)
+    cursor: int = 0
+    resend: bool = False
+    entry_time: Optional[str] = None
+    total: int = 0
+    sent: int = 0
+    failed: int = 0
+    skipped: int = 0
+    uncertain: int = 0
+    remaining: int = 0
+    failed_ids: List[str] = field(default_factory=list)
+    uncertain_ids: List[str] = field(default_factory=list)
+    # Consecutive batches that reached nobody: stops a job that would re-queue itself forever.
+    idle_batches: int = 0
+
+
+@dataclass
 class AnalyticsJob(Job):
     """Job payload for analytics snapshot rebuilds."""
 
