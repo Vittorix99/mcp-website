@@ -81,25 +81,27 @@ function CodePanel({ code, eventId, onClose, onChanged }) {
   const purchases = useMemo(() => (purchasesList.data ? purchasesList.data.filter((x) => (x.discountCodeId ?? x.discount_code_id) === codeId) : null), [purchasesList.data, codeId])
   const participants = useMemo(() => (peopleList.data ? peopleList.data.filter((x) => (x.discountCodeId ?? x.discount_code_id) === codeId) : null), [peopleList.data, codeId])
   const usageFailed = (purchasesList.failed && !purchasesList.data) || (peopleList.failed && !peopleList.data)
-  const [maxUses, setMaxUses] = useState("")
+  // null = untouched: the field follows the server value, and only a typed value can be saved.
+  const [draft, setMaxUses] = useState(null)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
   const [confirmOff, setConfirmOff] = useState(false)
 
   useEffect(() => {
     setMessage("")
-    if (code) setMaxUses(String(usage(code).max))
-  }, [code?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+    setMaxUses(null)
+  }, [code?.id])
 
   const discountTotal = useMemo(() => (purchases ?? []).reduce((s, p) => s + Number(p.discountAmount ?? p.discount_amount ?? 0), 0), [purchases])
   const paidTotal = useMemo(() => (purchases ?? []).reduce((s, p) => s + Number(p.amount_total || 0), 0), [purchases])
   if (!code) return null
   const st = stateOf(code)
+  const maxUses = draft ?? String(usage(code).max)
 
   async function save(patch, okText) {
     setBusy(true)
     setMessage("")
-    try { unwrap(await updateDiscountCode(code.id, patch)); setMessage(okText); await onChanged() } catch (e) { setMessage(e.message) } finally { setBusy(false) }
+    try { unwrap(await updateDiscountCode(code.id, patch)); setMessage(okText); await onChanged(); if ("maxUses" in patch) setMaxUses(null) } catch (e) { setMessage(e.message) } finally { setBusy(false) }
   }
 
   const exportPurchases = () => download(`acquisti_${code.code}.csv`, [
@@ -129,7 +131,7 @@ function CodePanel({ code, eventId, onClose, onChanged }) {
           <div className="an-box">
             <label className="an-field"><span>Utilizzi massimi</span><input type="number" min="1" step="1" value={maxUses} onChange={(e) => setMaxUses(e.target.value)} /></label>
             <div className="an-actions">
-              <button type="button" className="an-btn primary" disabled={busy || !(Number.parseInt(maxUses, 10) >= 1) || Number(maxUses) === usage(code).max} onClick={() => save({ maxUses: Number.parseInt(maxUses, 10) }, "Utilizzi aggiornati.")}>Salva utilizzi</button>
+              <button type="button" className="an-btn primary" disabled={busy || draft === null || !(Number.parseInt(draft, 10) >= 1) || Number(draft) === usage(code).max} onClick={() => save({ maxUses: Number.parseInt(maxUses, 10) }, "Utilizzi aggiornati.")}>Salva utilizzi</button>
               {isActive(code)
                 ? <button type="button" className="an-btn danger" disabled={busy} onClick={() => setConfirmOff(true)}>Disabilita</button>
                 : <button type="button" className="an-btn" disabled={busy} onClick={() => save({ isActive: true }, "Codice riattivato.")}>Riattiva</button>}

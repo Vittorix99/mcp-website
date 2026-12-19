@@ -32,6 +32,21 @@ export function fromInputDate(value) {
 
 const text = (v) => (v == null ? "" : String(v))
 
+// What the edit form of event `id` may be built from, given the result of a fetch made during
+// this visit (`refresh()`). Anything but a fresh answer gives no data to build or save from.
+export function visitEvent(id, res) {
+  if (res?.status !== "fresh") return { id, status: "failed", event: null }
+  const event = res.data?.find((e) => e.id === id) ?? null
+  return { id, status: event ? "ready" : "missing", event }
+}
+
+// The fields on screen and the baseline they are compared with: always built together, so only
+// what the operator touched is ever sent.
+export function formState(event) {
+  const original = event ? eventToForm(event) : null
+  return { original, form: original ?? EMPTY_EVENT }
+}
+
 export function eventToForm(event) {
   return {
     title: text(event.title),

@@ -25,7 +25,8 @@ export function useAdminData() {
 // the previous id's list.
 //   status: "loading" (nothing to show yet) | "fresh" | "refreshing" (shows old data) | "failed" (old data, if any, is outdated)
 //   refresh(): refetches now and resolves with `{ status, data }` when done.
-export function useAdminList(list, id = "all", { enabled = true, maxAge = 0 } = {}) {
+//   auto: false = no fetch on opening; the screen calls refresh() itself and uses that answer.
+export function useAdminList(list, id = "all", { enabled = true, maxAge = 0, auto = true } = {}) {
   const { user } = useUser()
   const owner = user?.uid ?? null
   const active = Boolean(enabled && owner && id)
@@ -41,9 +42,9 @@ export function useAdminList(list, id = "all", { enabled = true, maxAge = 0 } = 
   const run = useCallback((force) => (key ? adminCache.load(key, () => fetcher(id), { owner, force, maxAge }) : Promise.resolve(adminCache.get(""))), [key, fetcher, id, owner, maxAge])
 
   // Opening a screen always refreshes in the background; the old data is shown meanwhile.
-  useEffect(() => { if (key) run(false) }, [key, run])
+  useEffect(() => { if (key && auto) run(false) }, [key, run, auto])
   // An entry marked outdated (a row changed elsewhere) refetches while it is on screen.
-  useEffect(() => { if (key && (snap.status === "stale" || snap.status === "idle")) run(false) }, [key, snap.status, run])
+  useEffect(() => { if (key && (snap.status === "stale" || (auto && snap.status === "idle"))) run(false) }, [key, snap.status, run, auto])
 
   const refresh = useCallback(async () => {
     const res = await run(true)

@@ -124,6 +124,9 @@ export function applyPaymentMethod(form, method, fallbackPrice) {
   return { ...form, payment_method: method, price: wasGift ? fallbackPrice ?? "" : form.price }
 }
 
+// The row an edit form is built from: only from a list that was just read.
+export const freshRow = (res, id) => (res?.status === "fresh" ? res.data?.find((p) => p.id === id) ?? null : null)
+
 export const hasEmail = (p) => Boolean(String(p?.email ?? "").trim())
 
 // How many omaggio emails one "send" produces, in the server's order:

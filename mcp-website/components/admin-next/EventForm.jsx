@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { EMPTY_EVENT, EVENT_STATUS_OPTIONS, PURCHASE_MODE_OPTIONS, eventToForm, formToPayload, validateEvent } from "@/lib/admin-next/event-form"
+import { EVENT_STATUS_OPTIONS, PURCHASE_MODE_OPTIONS, formState, formToPayload, validateEvent } from "@/lib/admin-next/event-form"
 import { uploadEventImage } from "@/lib/admin-next/event-image"
 
 function Field({ label, error, hint, children }) {
@@ -17,27 +17,29 @@ function Field({ label, error, hint, children }) {
 
 // Create or edit an event. `event` set = edit (only changed fields are sent).
 // `onSubmit(payload)` must throw to keep the form open with the server's message.
-export function EventForm({ event, onSubmit, onCancel, submitLabel = "Salva" }) {
-  const original = event ? eventToForm(event) : null
-  const [form, setForm] = useState(original ?? EMPTY_EVENT)
+// `event` must be data just read from the server: the form is rebuilt whenever that object changes.
+// `disabled`: the current data could not be read, nothing can be saved.
+export function EventForm({ event, onSubmit, onCancel, submitLabel = "Salva", disabled = false }) {
+  const [{ original, form }, setState] = useState(() => formState(event))
+  const setForm = (update) => setState((s) => ({ ...s, form: update(s.form) }))
   const [file, setFile] = useState(null)
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [submitError, setSubmitError] = useState("")
 
   useEffect(() => {
-    setForm(event ? eventToForm(event) : EMPTY_EVENT)
+    setState(formState(event))
     setFile(null)
     setErrors({})
     setSubmitError("")
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [event?.id])
+  }, [event])
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.type === "checkbox" ? e.target.checked : e.target.value }))
   const unchanged = original && !file && Object.keys(formToPayload(form, original)).length === 0
 
   async function submit(e) {
     e.preventDefault()
+    if (disabled) return
     const found = validateEvent(form)
     setErrors(found)
     if (Object.keys(found).length) return
@@ -85,7 +87,7 @@ export function EventForm({ event, onSubmit, onCancel, submitLabel = "Salva" }) 
       </div>
       {submitError ? <p className="an-note" role="alert" style={{ border: "2px solid var(--an-red)", background: "var(--an-white)", fontWeight: 700 }}>{submitError}</p> : null}
       <div className="an-actions">
-        <button type="submit" className="an-btn primary" disabled={busy || unchanged}>{busy ? "Salvo…" : submitLabel}</button>
+        <button type="submit" className="an-btn primary" disabled={busy || unchanged || disabled}>{busy ? "Salvo…" : submitLabel}</button>
         {onCancel ? <button type="button" className="an-btn" disabled={busy} onClick={onCancel}>Annulla</button> : null}
       </div>
     </form>

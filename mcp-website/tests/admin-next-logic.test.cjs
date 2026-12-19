@@ -703,3 +703,25 @@ test("omaggi: send-all count, result summary and location recipients", async () 
   assert.equal(m.locationRecipients(list), 3)
   assert.equal(m.locationRecipients([{ payment_method: "omaggio", email: "a@x.it" }]), 1)
 })
+
+test("event form: built only from a fetch of this visit, and sends only touched fields", async () => {
+  const m = await load("lib/admin-next/event-form.js")
+  const cached = { id: "e1", title: "Festa", price: 10, status: "active" }
+  const server = { ...cached, price: 15, status: "sold_out" }
+  assert.deepEqual(m.visitEvent("e1", { status: "failed", data: [cached] }), { id: "e1", status: "failed", event: null })
+  assert.equal(m.visitEvent("e1", { status: "stale", data: [cached] }).event, null)
+  assert.equal(m.visitEvent("e2", { status: "fresh", data: [server] }).status, "missing")
+  const fetched = m.visitEvent("e1", { status: "fresh", data: [server] })
+  assert.equal(fetched.status, "ready")
+  const { original, form } = m.formState(fetched.event)
+  assert.deepEqual(m.formToPayload(form, original), {})
+  assert.deepEqual(m.formToPayload({ ...form, title: "Festa 2" }, original), { title: "Festa 2" })
+})
+
+test("participant edit: the form row comes only from a list just read", async () => {
+  const m = await load("lib/admin-next/participants.js")
+  const data = [{ id: "p1", price: 15 }]
+  assert.equal(m.freshRow({ status: "failed", data }, "p1"), null)
+  assert.equal(m.freshRow({ status: "fresh", data }, "p2"), null)
+  assert.deepEqual(m.freshRow({ status: "fresh", data }, "p1"), data[0])
+})

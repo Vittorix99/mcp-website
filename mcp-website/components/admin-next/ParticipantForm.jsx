@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import { useAdminList } from "@/hooks/use-admin-list"
 import { matchesQuery } from "@/lib/admin-next/list"
@@ -21,7 +21,7 @@ function Field({ label, error, children }) {
 
 // Add or edit one participant. `initial` set = edit; `preset` pre-fills a new one (omaggio).
 // Adding can start from a membership card.
-export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPrice, onSubmit }) {
+export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPrice, onSubmit, check, onRetry }) {
   const editing = Boolean(initial)
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState({})
@@ -36,13 +36,17 @@ export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPr
   const cardsLoading = wantCards && !cardsList.data && !cardsList.failed
   const locked = editing && isLinked(initial)
 
+  // A price that arrives later must not reset what was already typed.
+  const priceRef = useRef(defaultPrice)
+  priceRef.current = defaultPrice
+
   useEffect(() => {
     if (!open) return
     setErrors({})
     setSubmitError("")
     setCardQuery("")
-    setForm(editing ? { ...EMPTY, ...initial, price: initial.price ?? "", send_ticket_on_create: false } : { ...EMPTY, price: defaultPrice ?? "", ...preset })
-  }, [open, editing, initial, preset, defaultPrice])
+    setForm(editing ? { ...EMPTY, ...initial, price: initial.price ?? "", send_ticket_on_create: false } : { ...EMPTY, price: priceRef.current ?? "", ...preset })
+  }, [open, editing, initial, preset])
 
   const matches = useMemo(
     () => (cardQuery.trim() ? cards.filter((c) => matchesQuery({ ...c, full: `${c.name ?? ""} ${c.surname ?? ""}` }, cardQuery, ["full", "email"])).slice(0, 6) : []),
@@ -60,6 +64,7 @@ export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPr
 
   async function submit(e) {
     e.preventDefault()
+    if (check) return
     const found = validateParticipant(form, { creating: !editing })
     setErrors(found)
     if (Object.keys(found).length) return
@@ -102,6 +107,9 @@ export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPr
               </div>
             ) : null}
             {locked ? <p className="an-note">Nome, contatti e data di nascita vengono dalla tessera e non si modificano qui.</p> : null}
+            {check === "loading" ? <p className="an-note" role="status">Aggiorno i dati prima di modificare…</p> : null}
+            {check === "failed" ? <p className="an-note" role="alert">Non riesco a leggere i dati aggiornati: non si può salvare. <button type="button" className="an-btn" onClick={onRetry}>Riprova</button></p> : null}
+            <fieldset disabled={Boolean(check)} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
             <div className="an-form">
               <Field label="Nome" error={errors.name}><input value={form.name} onChange={set("name")} disabled={lock("name")} aria-invalid={Boolean(errors.name)} autoComplete="off" /></Field>
               <Field label="Cognome" error={errors.surname}><input value={form.surname} onChange={set("surname")} disabled={lock("surname")} aria-invalid={Boolean(errors.surname)} autoComplete="off" /></Field>
@@ -121,9 +129,10 @@ export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPr
               <label className="an-check wide"><input type="checkbox" checked={Boolean(form.riduzione)} onChange={set("riduzione")} /> Riduzione</label>
               {!editing ? <label className="an-check wide"><input type="checkbox" checked={Boolean(form.send_ticket_on_create)} onChange={set("send_ticket_on_create")} /> Invia il biglietto al salvataggio</label> : null}
             </div>
+            </fieldset>
             {submitError ? <p className="an-note" role="alert" style={{ border: "2px solid var(--an-red)", background: "var(--an-white)", fontWeight: 700 }}>{submitError}</p> : null}
             <div className="an-actions">
-              <button type="submit" className="an-btn primary" disabled={busy}>{busy ? "Salvo…" : "Salva"}</button>
+              <button type="submit" className="an-btn primary" disabled={busy || Boolean(check)}>{busy ? "Salvo…" : "Salva"}</button>
               <button type="button" className="an-btn" disabled={busy} onClick={() => onOpenChange(false)}>Annulla</button>
             </div>
           </form>

@@ -24,7 +24,7 @@ import { formatEuro } from "@/lib/admin-next/format"
 import { paginate } from "@/lib/admin-next/list"
 import {
   OMAGGIO_PRESET, PARTICIPANT_FILTER_DEFAULTS, PAYMENT_OPTIONS, filterParticipants, hasEmail, isLinked, isMember,
-  isOmaggio, omaggioRecipients, participantDiff, paymentLabel, sortNewestFirst, splitParticipants, ticketState, txtNames,
+  isOmaggio, freshRow, omaggioRecipients, participantDiff, paymentLabel, sortNewestFirst, splitParticipants, ticketState, txtNames,
 } from "@/lib/admin-next/participants"
 
 function downloadText(text, filename) {
@@ -132,6 +132,13 @@ function ParticipantsScreen() {
     } catch (e) {
       window.dispatchEvent(new CustomEvent("errorToast", { detail: e.message }))
     } finally { setSending(false) }
+  }
+
+  // Editing starts from a list read now: until then (or if that fails) nothing can be saved.
+  async function openEdit(p) {
+    setForm({ open: true, initial: p, check: "loading" })
+    const row = freshRow(await loadAll(), p.id)
+    setForm((f) => (f.open && f.initial?.id === p.id && f.check === "loading" ? (row ? { open: true, initial: row } : { ...f, check: "failed" }) : f))
   }
 
   // Close the menu and keep focus on its button, so the form returns focus there.
@@ -252,7 +259,7 @@ function ParticipantsScreen() {
                 ? <button type="button" className="an-btn primary" disabled={!hasEmail(current)} onClick={() => { setOmaggioDone(null); setOmaggioSend({ participant: current }) }}>{current.omaggio_email_sent ? "Reinvia l'email omaggio" : "Invia l'email omaggio"}</button>
                 : <button type="button" className="an-btn primary" disabled={sending} onClick={() => ticket(current)}>{current.ticket_sent ? "Reinvia il biglietto" : "Invia il biglietto"}</button>}
               <button type="button" className="an-btn" disabled={sending} onClick={() => location(current)}>{current.location_sent ? "Reinvia la posizione" : "Invia la posizione"}</button>
-              <button type="button" className="an-btn" onClick={() => setForm({ open: true, initial: current })}>Modifica</button>
+              <button type="button" className="an-btn" onClick={() => openEdit(current)}>Modifica</button>
               <button type="button" className="an-btn danger" onClick={() => setConfirmDelete(true)}>Elimina…</button>
             </div>
           </>
@@ -270,7 +277,7 @@ function ParticipantsScreen() {
         <p>L&apos;eliminazione è definitiva. Il sistema la rifiuta se la persona ha pagato, ha un acquisto collegato o è già entrata.</p>
       </ConfirmDialog>
 
-      <ParticipantForm open={form.open} onOpenChange={(o) => setForm((f) => ({ ...f, open: o }))} initial={form.initial} preset={form.preset} defaultPrice={event?.price} onSubmit={save} />
+      <ParticipantForm open={form.open} onOpenChange={(o) => setForm((f) => ({ ...f, open: o }))} initial={form.initial} preset={form.preset} defaultPrice={event?.price} onSubmit={save} check={form.check} onRetry={() => openEdit(form.initial)} />
 
       {omaggioSend ? (
         <OmaggioEmailDialog
