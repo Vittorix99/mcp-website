@@ -285,6 +285,11 @@ fallire il rilascio staging `46191545324` allo snapshot, prima di qualsiasi modi
 Secondo caso, il 30/11/2026: la memoria del sito a 512 MiB (`firebase.json`) ha fermato il rilascio `46402366467` allo
 snapshot, senza modifiche. La riga e stata ritirata: rientra nel prossimo ri-baseline, insieme alle altre di topologia.
 
+**Eccezione (owner, 19/12/2026):** se i soli file cambiati tra quelli sopra sono in `mcp-backend/functions/triggers`,
+la pipeline rilascia lo stesso, **senza rollback**: se il deploy fallisce, o se si lancia il rollback a mano, il
+ripristino viene rifiutato e serve un intervento manuale. Un cambio di evento o percorso ascoltato da un trigger va
+controllato a mano dopo il rilascio.
+
 Procedura: un aggiornamento sul posto con le credenziali dell'operatore, che ristampa l'identita di ogni funzione al nuovo commit.
 - Staging: `scripts/deployment/migrate_staging.py prepare|apply` (funzioni HTTP, 8 trigger e sito,
   `MIGRATION_APPROVED=true`). Esteso ai trigger il 01/12/2026, non ancora eseguito in questa forma.

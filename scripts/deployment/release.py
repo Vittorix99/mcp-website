@@ -491,14 +491,14 @@ def snapshot_release(manifest, env, scope=None):
     live = read_live(manifest)
     backend, site = live['backend'], live['site']
     # The previous site commit is the topology baseline: every release leaves both components
-    # matching its commit, and topology changes never go through the automatic path.
+    # matching its commit. Only trigger code may change on the automatic path, and then without rollback.
     old = {**manifest, 'sha':site.get('release_sha'), 'components':dict(
         backend=dict(tree=backend.get('backend_tree'), digest=backend.get('configuration_digest')),
         site=dict(tree=site.get('site_tree'), digest=site.get('configuration_digest')))}
     require(bool(re.fullmatch(SHA, old['sha'] or '')), 'previous site commit')
     validate_health(backend, old, 'backend')
     validate_health(site, old, 'site', sha=old['sha'])
-    verify_topology(old['sha'])
+    verify_topology(old['sha'], allow_triggers=True)
     records = cloud_functions(manifest)
     functions = sorted(item['name'].rsplit('/', 1)[-1] for item in records
         if item.get('labels', {}).get('firebase-functions-codebase') == 'python_codebase')
@@ -592,14 +592,19 @@ def active_hosting_version(manifest):
     return version
 
 
-def verify_topology(previous_sha):
+def verify_topology(previous_sha, *, allow_triggers=False):
     require(bool(re.fullmatch(SHA, previous_sha or '')), 'baseline SHA')
     command(['git', 'merge-base', '--is-ancestor', previous_sha, 'HEAD'])
     # Traffic rollback does not restore Eventarc filters, Scheduler definitions,
     # rules or indexes. Refuse those changes before deploy, rather than promise
     # a rollback that restores only part of the control plane.
     changed = command(['git', 'diff', '--name-only', previous_sha, 'HEAD', '--', *TOPOLOGY_PATHS])
-    require(not changed.strip(), 'trigger/deployment topology changed: controlled baseline required')
+    files = changed.split()
+    # Owner rule (19/12/2026): trigger code may be released automatically, but it cannot be rolled back.
+    if allow_triggers and files and all(name.startswith('mcp-backend/functions/triggers/') for name in files):
+        print('Triggers changed: releasing WITHOUT automatic rollback.', flush=True)
+        return
+    require(not files, 'trigger/deployment topology changed: controlled baseline required')
 
 
 def verify_secret_versions(snapshot, manifest):
