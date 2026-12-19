@@ -10,6 +10,7 @@ import { useAdminData, useNextEvents, useNextParticipants } from "@/hooks/use-ad
 import { useLocationJob } from "@/hooks/use-location-job"
 import { useSendCheck } from "@/hooks/use-send-check"
 import { SendCheckNote } from "@/components/admin-next/SendCheckNote"
+import { SendMessageField, useSendMessage } from "@/components/admin-next/LocationSendDialog"
 import { useSelectedEvent } from "@/hooks/use-selected-event"
 import { useError } from "@/contexts/errorContext"
 import { endpoints } from "@/config/endpoints"
@@ -155,6 +156,7 @@ function LocationBox({ eventId, listEventId, refresh, participants, send, job })
   useEffect(() => { setConfirmFor(null) }, [eventId])
   const { check, retry } = useSendCheck(confirmOpen, refresh)
   const running = job.status === "running" || job.status === "queued"
+  const message = useSendMessage(confirmOpen, eventId)
 
   const load = useCallback(() => {
     let live = true
@@ -215,7 +217,7 @@ function LocationBox({ eventId, listEventId, refresh, participants, send, job })
             {note ? <span role="status">{note}</span> : null}
           </div>
           <div className="wide an-note">
-            <p><b>Invio a tutti.</b> {toSend} {people} non {toSend === 1 ? "ha" : "hanno"} ancora ricevuto la posizione, omaggi compresi. Usa l&apos;indirizzo e il messaggio salvati.</p>
+            <p><b>Invio a tutti.</b> {toSend} {people} non {toSend === 1 ? "ha" : "hanno"} ancora ricevuto la posizione, omaggi compresi. Usa l&apos;indirizzo salvato; il messaggio si può cambiare prima di confermare.</p>
             {running ? (
               <div style={{ marginTop: 8 }}>
                 <progress value={job.percent} max="100" aria-label="Avanzamento dell'invio" />
@@ -229,9 +231,10 @@ function LocationBox({ eventId, listEventId, refresh, participants, send, job })
           </div>
         </>
       )}
-      <ConfirmDialog open={confirmOpen} onOpenChange={(o) => !o && setConfirmFor(null)} title="Inviare la posizione a tutti?" confirmLabel={`Invia a ${toSend} ${people}`} disabled={!sendAllowed({ openedFor: confirmFor, eventId, listEventId, check }) || toSend === 0} onConfirm={() => send({ message: data.message || undefined })}>
+      <ConfirmDialog open={confirmOpen} onOpenChange={(o) => !o && setConfirmFor(null)} title="Inviare la posizione a tutti?" confirmLabel={`Invia a ${toSend} ${people}`} disabled={!sendAllowed({ openedFor: confirmFor, eventId, listEventId, check }) || toSend === 0 || !message.ready} onConfirm={() => send({ message: message.override })}>
         <SendCheckNote check={check} onRetry={retry} />
         <p>Parte un&apos;email a {toSend} {people}, omaggi compresi. Non si può annullare.</p>
+        <SendMessageField message={message} />
       </ConfirmDialog>
     </section>
   )

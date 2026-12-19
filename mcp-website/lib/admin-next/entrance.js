@@ -47,3 +47,10 @@ export function normalizeLocation(data) {
   for (const key of Object.keys(out)) out[key] = String(data?.[key] ?? "")
   return out
 }
+
+// The text to send with one location email: only what was typed and differs from the saved
+// message. Otherwise nothing is sent and the server uses the saved one.
+export function locationMessageOverride(draft, saved) {
+  const text = String(draft ?? "").trim()
+  return text && text !== String(saved ?? "").trim() ? text : undefined
+}

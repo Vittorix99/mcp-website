@@ -198,3 +198,12 @@ test("single send: the row is read before sending, so a status changed elsewhere
   await run({ ticket_sent: true }, { wasSent: true })
   assert.equal(calls, 2)
 })
+
+test("location message: only a typed text that differs from the saved one is sent", async () => {
+  const { locationMessageOverride } = await load("lib/admin-next/entrance.js")
+  assert.equal(locationMessageOverride(null, "Saved"), undefined)
+  assert.equal(locationMessageOverride(" Saved ", "Saved"), undefined)
+  assert.equal(locationMessageOverride("   ", "Saved"), undefined)
+  assert.equal(locationMessageOverride(" Porta B ", "Saved"), "Porta B")
+  assert.equal(locationMessageOverride("Porta B", ""), "Porta B")
+})

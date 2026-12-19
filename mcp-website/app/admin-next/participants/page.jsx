@@ -14,7 +14,7 @@ import { EventPicker } from "@/components/admin-next/EventPicker"
 import { ParticipantForm } from "@/components/admin-next/ParticipantForm"
 import { EntryTimeField, OmaggioEmailDialog } from "@/components/admin-next/OmaggioEmailDialog"
 import { useAdminData, useNextEvents, useNextParticipants } from "@/hooks/use-admin-list"
-import { createParticipant, deleteParticipant, sendLocationToParticipant, sendTicketToParticipant, startOmaggioJobService, startTicketJobService, updateParticipant } from "@/services/admin/participants"
+import { createParticipant, deleteParticipant, sendTicketToParticipant, startOmaggioJobService, startTicketJobService, updateParticipant } from "@/services/admin/participants"
 import { unwrap } from "@/lib/admin-next/api"
 import { useAdminFilters } from "@/hooks/use-admin-filters"
 import { useSelectedEvent } from "@/hooks/use-selected-event"
@@ -22,6 +22,7 @@ import { useRowSends } from "@/hooks/use-row-sends"
 import { useEmailJob } from "@/hooks/use-email-job"
 import { EmailJobBox } from "@/components/admin-next/EmailJobBox"
 import { BulkSendDialog } from "@/components/admin-next/BulkSendDialog"
+import { LocationSendDialog } from "@/components/admin-next/LocationSendDialog"
 import { MAX_JOB_RECIPIENTS, ticketRecipients } from "@/lib/admin-next/email-job"
 import { exportParticipantsToExcel } from "@/lib/excel"
 import { downloadStorageFile } from "@/config/firebaseStorage"
@@ -88,6 +89,7 @@ function ParticipantsScreen() {
   const sends = useRowSends(eventId, data)
   const [entryTime, setEntryTime] = useState("")
   const [omaggioSend, setOmaggioSend] = useState(null) // { participant }
+  const [locationSend, setLocationSend] = useState(null) // { eventId, participant }
   const [bulk, setBulk] = useState(null) // { kind, eventId, ids? }: a "send to everyone" confirmation
   const ticketJob = useEmailJob(eventId, "ticket", loadAll)
   const omaggioJob = useEmailJob(eventId, "omaggio", loadAll)
@@ -96,6 +98,7 @@ function ParticipantsScreen() {
   useEffect(() => {
     setEntryTime("")
     setOmaggioSend(null)
+    setLocationSend(null)
     setBulk(null)
     setConfirmDelete(false)
     setResend(null)
@@ -162,7 +165,6 @@ function ParticipantsScreen() {
 
   const REQUESTS = {
     ticket: (p) => () => sendTicketToParticipant(p.id, eventId),
-    location: (p) => () => sendLocationToParticipant({ eventId, participantId: p.id }),
   }
   const wasSent = (kind, p) => Boolean(kind === "ticket" ? p.ticket_sent : p.location_sent)
   // An uncertain outcome is repeated only after an explicit confirmation.
@@ -330,7 +332,7 @@ function ParticipantsScreen() {
               {isOmaggio(current)
                 ? <button type="button" className="an-btn primary" disabled={!hasEmail(current) || busy("omaggio", current)} onClick={() => setOmaggioSend({ eventId, participant: current })}>{busy("omaggio", current) ? "In invio…" : current.omaggio_email_sent ? "Reinvia l'email omaggio" : "Invia l'email omaggio"}</button>
                 : <button type="button" className="an-btn primary" disabled={busy("ticket", current)} onClick={() => send("ticket", current)}>{busy("ticket", current) ? "In invio…" : current.ticket_sent ? "Reinvia il biglietto" : "Invia il biglietto"}</button>}
-              <button type="button" className="an-btn" disabled={busy("location", current)} onClick={() => send("location", current)}>{busy("location", current) ? "In invio…" : current.location_sent ? "Reinvia la posizione" : "Invia la posizione"}</button>
+              <button type="button" className="an-btn" disabled={!hasEmail(current) || busy("location", current)} onClick={() => setLocationSend({ eventId, participant: current })}>{busy("location", current) ? "In invio…" : current.location_sent ? "Reinvia la posizione" : "Invia la posizione"}</button>
               <button type="button" className="an-btn" onClick={() => openEdit(current)}>Modifica</button>
               <button type="button" className="an-btn danger" onClick={() => setConfirmDelete(true)}>Elimina…</button>
             </div>
@@ -368,6 +370,15 @@ function ParticipantsScreen() {
           entryTime={entryTime} onEntryTime={setEntryTime}
           onClose={() => setOmaggioSend(null)}
           onSendOne={(p, openedSent, request, confirmed) => { sends.start("omaggio", p, openedSent, request, confirmed) }}
+        />
+      ) : null}
+
+      {locationSend && locationSend.eventId === eventId ? (
+        <LocationSendDialog
+          eventId={locationSend.eventId} currentEventId={eventId} listEventId={listEventId} refresh={loadAll} participant={locationSend.participant} participants={participants}
+          lastUncertain={sends.of("location", locationSend.participant)?.phase === "uncertain"}
+          onClose={() => setLocationSend(null)}
+          onSendOne={(p, openedSent, request, confirmed) => { sends.start("location", p, openedSent, request, confirmed) }}
         />
       ) : null}
 
