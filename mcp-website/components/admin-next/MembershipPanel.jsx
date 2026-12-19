@@ -9,7 +9,7 @@ import { ErrorState } from "@/components/admin-next/States"
 import { createWalletPass, deleteMembership, getMembershipById, getMembershipEvents, getMembershipPurchases, invalidateWalletPass, renewMembership, sendMembershipCard } from "@/services/admin/memberships"
 import { listOrFailed, unwrap } from "@/lib/admin-next/api"
 import { formatEuro } from "@/lib/admin-next/format"
-import { isValid } from "@/lib/admin-next/memberships"
+import { isValid, memberPurchases } from "@/lib/admin-next/memberships"
 
 const day = (iso) => {
   const d = new Date(iso)
@@ -28,6 +28,8 @@ export function MembershipPanel({ id, refreshKey = 0, updated = null, onUpdatedU
   const [busy, setBusy] = useState("")
   const [note, setNote] = useState("")
   const [confirm, setConfirm] = useState("") // "renew" | "delete"
+  const [purchaseType, setPurchaseType] = useState("")
+  const [newestFirst, setNewestFirst] = useState(true)
 
   const load = useCallback(async () => {
     if (!id) return null
@@ -49,7 +51,7 @@ export function MembershipPanel({ id, refreshKey = 0, updated = null, onUpdatedU
     }
   }, [id])
 
-  useEffect(() => { setMember(null); setNote("") }, [id])
+  useEffect(() => { setMember(null); setNote(""); setPurchaseType(""); setNewestFirst(true) }, [id])
   // `updated` = the card was edited elsewhere and `{ id, member }` is its fresh state: only the card is replaced,
   // its renewals, purchases and events did not change. `refreshKey` changes when more than that changed (a merge).
   // Used once: left in place it would overwrite a newer read when the card is reopened.
@@ -69,6 +71,7 @@ export function MembershipPanel({ id, refreshKey = 0, updated = null, onUpdatedU
 
   const sorted = [...(member?.renewals ?? [])].sort((a, b) => b.year - a.year)
   const valid = member ? isValid(member) : false
+  const shownPurchases = memberPurchases(purchases, { type: purchaseType, newestFirst })
 
   return (
     <>
@@ -109,11 +112,17 @@ export function MembershipPanel({ id, refreshKey = 0, updated = null, onUpdatedU
               )) : <p>Nessun rinnovo registrato.</p>}
             </section>
             <section className="an-box" aria-label="Acquisti">
-              <h3 style={{ fontSize: "1rem" }}>Acquisti ({purchases.length})</h3>
-              {purchasesFailed ? <p className="an-note" role="alert">Acquisti: non disponibili, riprova.</p> : purchases.length ? purchases.map((p) => (
+              <h3 style={{ fontSize: "1rem" }}>Acquisti ({shownPurchases.length})</h3>
+              {purchases.length ? (
+                <div className="an-toolbar">
+                  <label className="an-field grow"><span>Tipo di acquisto</span><select value={purchaseType} onChange={(e) => setPurchaseType(e.target.value)}><option value="">Tutti</option>{Object.entries(TYPE).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+                  <button type="button" className="an-btn" onClick={() => setNewestFirst((v) => !v)}>{newestFirst ? "Prima i più recenti" : "Prima i più vecchi"}</button>
+                </div>
+              ) : null}
+              {purchasesFailed ? <p className="an-note" role="alert">Acquisti: non disponibili, riprova.</p> : shownPurchases.length ? shownPurchases.map((p) => (
                 <p key={p.id ?? p.transaction_id}>{TYPE[p.type] ?? p.type ?? "—"} · {p.amount_total != null ? formatEuro(Number(p.amount_total)) : "—"} · {day(p.timestamp)}{" "}
                   {p.id ? <Link href={`/admin-next/purchases?q=${encodeURIComponent(p.id)}`}>apri</Link> : null}</p>
-              )) : <p>Nessun acquisto.</p>}
+              )) : <p>{purchases.length ? "Nessun acquisto di questo tipo." : "Nessun acquisto."}</p>}
             </section>
             <section className="an-box" aria-label="Eventi partecipati">
               <h3 style={{ fontSize: "1rem" }}>Eventi partecipati ({events.length})</h3>

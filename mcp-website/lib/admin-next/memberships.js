@@ -137,3 +137,18 @@ export function membershipPayload(form, original = null) {
   }
   return out
 }
+
+// Purchases of one card: `type` "" keeps them all; newest first unless `newestFirst` is false.
+export function memberPurchases(purchases, { type = "", newestFirst = true } = {}) {
+  const at = (p) => Date.parse(p?.timestamp) || 0
+  return (purchases || [])
+    .filter((p) => !type || p.type === type)
+    .sort((a, b) => (newestFirst ? at(b) - at(a) : at(a) - at(b)))
+}
+
+// Same rule as the current admin: no model id, or the error the server gives when the setting is
+// missing. Any other failure says nothing about the configuration.
+export function walletModelMissing(res) {
+  if (res?.error) return ["internal server error", "membership_settings/current_model", "model_id"].some((t) => String(res.error).toLowerCase().includes(t))
+  return !(typeof res?.model_id === "string" && res.model_id.trim())
+}

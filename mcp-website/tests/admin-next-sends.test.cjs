@@ -243,3 +243,19 @@ test("event statistics: same totals, omaggi, discounts and age buckets as today"
       [{ ref_id: "e", discountCodeId: "d", discountAmount: 5 }, { ref_id: "x", discountCodeId: "d", discountAmount: 9 }, { ref_id: "e", discountAmount: 7 }], "e"),
     { active: 1, used: 3, given: 5 })
 })
+
+test("card purchases: filter by type and order by date", async () => {
+  const { memberPurchases } = await load("lib/admin-next/memberships.js")
+  const list = [{ id: 1, type: "event", timestamp: "2026-01-01" }, { id: 2, type: "membership", timestamp: "2026-03-01" }, { id: 3, type: "event", timestamp: "2026-02-01" }]
+  assert.deepEqual(memberPurchases(list).map((p) => p.id), [2, 3, 1])
+  assert.deepEqual(memberPurchases(list, { type: "event", newestFirst: false }).map((p) => p.id), [1, 3])
+})
+
+test("wallet model warning: missing id or missing setting, not any failure", async () => {
+  const { walletModelMissing } = await load("lib/admin-next/memberships.js")
+  assert.equal(walletModelMissing({ model_id: "123" }), false)
+  assert.equal(walletModelMissing({ model_id: "  " }), true)
+  assert.equal(walletModelMissing({}), true)
+  assert.equal(walletModelMissing({ error: "Internal server error", status: 500 }), true)
+  assert.equal(walletModelMissing({ error: "Errore di rete o del server.", status: 0 }), false)
+})

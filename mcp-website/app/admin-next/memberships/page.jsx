@@ -13,12 +13,12 @@ import { MembershipPanel } from "@/components/admin-next/MembershipPanel"
 import { MembershipSettings } from "@/components/admin-next/MembershipSettings"
 import { useAdminData, useAdminList, useNextEvents } from "@/hooks/use-admin-list"
 import { useAdminFilters } from "@/hooks/use-admin-filters"
-import { createMembership, getMembershipPrice, getMembershipsReport, mergeMemberships, updateMembership } from "@/services/admin/memberships"
+import { createMembership, getMembershipPrice, getMembershipsReport, getWalletModel, mergeMemberships, updateMembership } from "@/services/admin/memberships"
 import { downloadAsExcel } from "@/lib/excel"
 import { unwrap } from "@/lib/admin-next/api"
 import { formatEuro } from "@/lib/admin-next/format"
 import { paginate } from "@/lib/admin-next/list"
-import { MEMBERSHIP_FILTER_DEFAULTS, SORT_OPTIONS, filterMemberships, honoraryExportRows, isValid, listExportRows, membershipStats, sortMemberships } from "@/lib/admin-next/memberships"
+import { MEMBERSHIP_FILTER_DEFAULTS, SORT_OPTIONS, filterMemberships, honoraryExportRows, isValid, listExportRows, membershipStats, sortMemberships, walletModelMissing } from "@/lib/admin-next/memberships"
 
 const thisYear = new Date().getFullYear()
 const YEARS = Array.from({ length: Math.max(1, thisYear + 1 - 2024 + 1) }, (_, i) => String(thisYear + 1 - i))
@@ -81,6 +81,14 @@ function MembershipsScreen() {
   const clearUpdated = useCallback(() => setUpdated(null), [])
   const [form, setForm] = useState({ open: false, member: null })
   const [settings, setSettings] = useState(false)
+  const [noWalletModel, setNoWalletModel] = useState(false)
+  // On opening, and again after the settings close (the model may have just been set).
+  useEffect(() => {
+    if (settings) return undefined
+    let live = true
+    getWalletModel().then((res) => { if (live) setNoWalletModel(walletModelMissing(res)) }).catch(() => {})
+    return () => { live = false }
+  }, [settings])
   const [report, setReport] = useState(false)
 
   const year = filters.year || String(thisYear)
@@ -170,6 +178,7 @@ function MembershipsScreen() {
           </>
         }
       />
+      {noWalletModel ? <p className="an-note" role="alert">Modello Wallet Pass2U non configurato: i wallet pass non si possono creare. <button type="button" className="an-btn" onClick={() => setSettings(true)}>Apri le impostazioni</button></p> : null}
       <dl className="an-figures" aria-label="Riepilogo dell'elenco">
         <div><dt>Soci</dt><dd>{stats.total}</dd></div>
         <div><dt>Validi</dt><dd>{stats.valid}</dd></div>
