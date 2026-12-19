@@ -92,8 +92,14 @@ class Jobs:
     def get_model(self, job_id):
         return self.job
 
-    def update(self, job_id, changes):
+    def update_running(self, job_id, changes):
+        if self.job.status != "running":
+            return False
         self.job = replace(self.job, **changes)
+        return True
+
+    def supersede(self):
+        self.job = replace(self.job, status="failed", interrupted=True)
 
 
 class Mail:
@@ -316,6 +322,24 @@ def test_an_answer_from_the_provider_restarts_the_unknown_count(build):
     env.service.start_omaggio_job(omaggio())
     env.service.run("job-1")
     assert (env.jobs.job.status, env.jobs.job.uncertain, env.jobs.job.sent) == ("completed", 4, 2)
+
+
+@pytest.mark.parametrize("during", ["send", "render"])
+def test_a_superseded_worker_stops_sending_and_leaves_the_job_alone(build, during):
+    env = build(*map(person, "abc"))
+    if during == "send":
+        send = env.mail.send
+        env.mail.send = lambda message: (send(message), env.jobs.supersede())[0]
+    else:
+        get = env.people.get
+        env.people.get = lambda event_id, pid: (env.jobs.supersede() if pid == "b" else None) or get(event_id, pid)
+    env.service.start_omaggio_job(omaggio())
+    env.service.run("job-1")
+    assert env.mail.sent == ["a"]
+    assert (env.jobs.job.status, env.jobs.job.interrupted) == ("failed", True)
+    assert env.jobs.job.sent == (0 if during == "send" else 1)
+    # What did go out is recorded on the person, so the new job skips it.
+    assert env.people.rows["a"].omaggio_email_sent is True
 
 
 def test_one_broken_ticket_does_not_stop_the_others(build):

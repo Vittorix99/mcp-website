@@ -174,15 +174,40 @@ def test_active_job_is_returned_only_when_it_covers_the_request(env):
         first["jobId"], "running", "Job already running")
 
 
-def test_dead_running_job_is_superseded_and_keeps_its_report(env):
+@pytest.mark.parametrize("status", ["running", "queued"])
+def test_job_silent_for_two_minutes_is_interrupted_and_replaced(env, status):
     env.add("uno")
     first = env.post("/omaggio", background=True).get_json()["jobId"]
     ref = db.document(f"location_jobs/{first}")
-    ref.update({"status": "running", "updated_at": datetime.now(timezone.utc) - timedelta(minutes=11)})
+    ref.update({"status": status, "updated_at": datetime.now(timezone.utc) - timedelta(minutes=3)})
     second = env.post("/omaggio", background=True).get_json()["jobId"]
     assert second != first
-    assert (ref.get().to_dict()["status"], ref.get().to_dict()["remaining"]) == ("failed", 1)
-    assert env.deliver(second)["sent"] == 1
+    old = ref.get().to_dict()
+    assert (old["status"], old["interrupted"], old["remaining"]) == ("failed", True, 1)
+    env.deliver(first)  # a late event of the old job
+    assert env.mail.count("uno") == 0
+    assert env.deliver(second)["sent"] == 1 and env.mail.count("uno") == 1
+
+
+def test_late_worker_cannot_send_on_or_overwrite_a_replaced_job(env):
+    for name in ("uno", "due"):
+        env.add(name)
+    first = env.post("/omaggio", background=True).get_json()["jobId"]
+    ref = db.document(f"location_jobs/{first}")
+    started = []
+
+    def replace_the_job(message):
+        ref.update({"updated_at": datetime.now(timezone.utc) - timedelta(minutes=3)})
+        started.append(env.post("/omaggio", background=True).get_json()["jobId"])
+        return True
+
+    env.mail.on_send = replace_the_job
+    old = env.deliver(first)
+    assert (old["status"], old["interrupted"], old["sent"], old["cursor"]) == ("failed", True, 0, 0)
+    assert len(env.mail.messages) == 1 and started[0] != first
+    env.mail.on_send = lambda message: True
+    env.deliver(started[0])
+    assert env.mail.count("uno") == env.mail.count("due") == 1
 
 
 def test_redelivered_and_concurrent_events_run_the_job_once(env):

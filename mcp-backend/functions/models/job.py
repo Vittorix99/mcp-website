@@ -56,6 +56,8 @@ class EmailJob(Job):
     idle_batches: int = 0
     # Unknown provider outcomes in a row, across batches.
     consecutive_unknown: int = 0
+    # Set when a new request replaces a job that stopped updating.
+    interrupted: bool = False
 
 
 @dataclass

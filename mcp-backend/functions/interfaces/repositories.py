@@ -368,6 +368,8 @@ class JobRepositoryProtocol(Protocol[JobModel]):
 
 
 class EmailJobRepositoryProtocol(JobRepositoryProtocol[EmailJob], Protocol):
+    def update_running(self, job_id: str, changes: Dict[str, Any]) -> bool: ...
+
     def start_exclusive(self, job: EmailJob, *, stale_after: timedelta) -> Tuple[str, EmailJob]:
         ...
 

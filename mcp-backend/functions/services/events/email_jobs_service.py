@@ -47,8 +47,9 @@ logger = logging.getLogger("EmailJobsService")
 OMAGGIO_JOB_TYPE = "send_omaggio"
 TICKET_JOB_TYPE = "send_ticket"
 EMAIL_JOB_TYPES = (OMAGGIO_JOB_TYPE, TICKET_JOB_TYPE)
-# Every person updates the job and a batch lives at most 60 s: a running job silent for this long is dead.
-EMAIL_JOB_STALE_AFTER = timedelta(minutes=10)
+# Every person updates the job and a batch lives at most 60 s: a queued or running job silent for this long is
+# interrupted and a new request replaces it. The frontend applies the same rule (docs/backend/BACKEND_DOCS.md).
+EMAIL_JOB_STALE_AFTER = timedelta(minutes=2)
 MAX_IDLE_BATCHES = 3
 # The provider is not answering: stop instead of leaving everybody else uncertain too.
 MAX_CONSECUTIVE_UNKNOWN = 3
@@ -62,6 +63,10 @@ _COUNTERS = {
     DeliveryOutcome.ALREADY_SENT: "skipped",
     DeliveryOutcome.NOT_ELIGIBLE: "skipped",
 }
+
+
+class _Replaced(Exception):
+    """This worker's job is no longer running: it must neither send nor write any more."""
 
 
 class EmailJobsService:
@@ -156,6 +161,8 @@ class EmailJobsService:
                     return
                 participant_id = job.participant_ids[job.cursor]
                 participant = self.participant_repository.get(job.event_id, participant_id)
+                if self.job_repository.get_model(job_id).status != "running":
+                    raise _Replaced
                 outcome = self._refusal(job, participant)
                 attempted = outcome is None
                 if attempted:
@@ -174,11 +181,16 @@ class EmailJobsService:
             self._update(job_id, job, status="completed", percent=100, finished_at=datetime.now(timezone.utc))
             logger.info("Email job %s completed: sent=%s failed=%s skipped=%s uncertain=%s",
                         job_id, job.sent, job.failed, job.skipped, job.uncertain)
+        except _Replaced:
+            logger.warning("Email job %s replaced or closed: this worker stops", job_id)
         except Exception as exc:
             logger.error("Errore in worker per job %s: %s", job_id, redact_sensitive(str(exc)))
             job = job or self.job_repository.get_model(job_id)
             if job:
-                self._fail(job_id, job, f"Invio interrotto: {type(exc).__name__}")
+                try:
+                    self._fail(job_id, job, f"Invio interrotto: {type(exc).__name__}")
+                except _Replaced:
+                    logger.warning("Email job %s replaced or closed: error not recorded on it", job_id)
 
     @staticmethod
     def _refusal(job: EmailJob, participant: Optional[EventParticipant]) -> Optional[DeliveryOutcome]:
@@ -243,7 +255,8 @@ class EmailJobsService:
 
     def _update(self, job_id: str, job: EmailJob, **changes) -> EmailJob:
         changes["updated_at"] = datetime.now(timezone.utc)
-        self.job_repository.update(job_id, changes)
+        if not self.job_repository.update_running(job_id, changes):
+            raise _Replaced
         return replace(job, **changes)
 
 

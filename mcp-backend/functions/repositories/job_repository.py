@@ -35,6 +35,15 @@ def _claim_queued_tx(transaction, job_ref):
     return True
 
 
+@_fs_transactional
+def _update_running_tx(transaction, job_ref, changes):
+    snap = job_ref.get(transaction=transaction)
+    if not snap.exists or (snap.to_dict() or {}).get("status") != "running":
+        return False
+    transaction.update(job_ref, changes)
+    return True
+
+
 def _as_utc(value: Any) -> Optional[datetime]:
     if not isinstance(value, datetime):
         return None
@@ -52,7 +61,7 @@ def _start_exclusive_tx(transaction, collection, new_ref, job: EmailJob, stale_a
         if active.status not in ("queued", "running"):
             continue
         touched_at = _as_utc(active.updated_at)
-        if active.status == "running" and (touched_at is None or now - touched_at > stale_after):
+        if touched_at is None or now - touched_at > stale_after:
             stale.append(snap.reference)
             continue
         if active.resend != job.resend or not set(job.participant_ids) <= set(active.participant_ids):
@@ -65,7 +74,8 @@ def _start_exclusive_tx(transaction, collection, new_ref, job: EmailJob, stale_a
             transaction.update(snap.reference, changes)
         return snap.id, active
     for ref in stale:
-        transaction.update(ref, {"status": "failed", "error": "Stale email job superseded by a new request",
+        transaction.update(ref, {"status": "failed", "interrupted": True,
+                                 "error": "Invio interrotto: sostituito da una nuova richiesta",
                                  "finished_at": now, "updated_at": now})
     transaction.set(new_ref, job.to_firestore(include_none=True))
     return new_ref.id, job
@@ -120,6 +130,10 @@ class EmailJobRepository(JobRepository):
 
     def __init__(self) -> None:
         super().__init__(LOCATION_JOBS_COLLECTION, EmailJob)
+
+    def update_running(self, job_id: str, changes: Dict[str, Any]) -> bool:
+        """Write only while the job is still running: a replaced job must stay as the replacement left it."""
+        return _update_running_tx(db.transaction(), self.collection.document(job_id), changes)
 
     def start_exclusive(self, job: EmailJob, *, stale_after: timedelta) -> Tuple[str, EmailJob]:
         """Return the job that will send to these people: the new one or the active one that already covers them."""
