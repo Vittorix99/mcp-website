@@ -49,6 +49,9 @@ class EmailJob(Job):
     failed: int = 0
     skipped: int = 0
     uncertain: int = 0
+    # Another run was mailing them when the job got there; their outcome is on the participant.
+    in_progress: int = 0
+    in_progress_ids: List[str] = field(default_factory=list)
     remaining: int = 0
     failed_ids: List[str] = field(default_factory=list)
     uncertain_ids: List[str] = field(default_factory=list)

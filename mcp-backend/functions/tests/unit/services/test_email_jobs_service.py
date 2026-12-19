@@ -342,6 +342,15 @@ def test_a_superseded_worker_stops_sending_and_leaves_the_job_alone(build, durin
     assert env.people.rows["a"].omaggio_email_sent is True
 
 
+def test_a_delivery_running_elsewhere_is_not_reported_as_needing_a_resend(build):
+    env = build(person("a", omaggio_delivery_status="sending", omaggio_delivery_at=datetime.now(timezone.utc)))
+    env.service.start_omaggio_job(omaggio())
+    env.service.run("job-1")
+    job = env.jobs.job
+    assert (job.in_progress, job.in_progress_ids, job.uncertain, job.uncertain_ids) == (1, ["a"], 0, [])
+    assert env.mail.sent == []
+
+
 def test_one_broken_ticket_does_not_stop_the_others(build):
     env = build(person("a", omaggio=False), person("b", omaggio=False))
     render = env.service.ticket_service.documents_service.create_ticket_document

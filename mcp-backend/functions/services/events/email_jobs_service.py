@@ -58,8 +58,8 @@ _COUNTERS = {
     DeliveryOutcome.SENT: "sent",
     DeliveryOutcome.FAILED: "failed",
     DeliveryOutcome.UNCERTAIN: "uncertain",
-    # Being mailed by another run right now: this job cannot know how it ends.
-    DeliveryOutcome.IN_PROGRESS: "uncertain",
+    # Being mailed by another run right now: not a resend candidate, and this job cannot know how it ends.
+    DeliveryOutcome.IN_PROGRESS: "in_progress",
     DeliveryOutcome.ALREADY_SENT: "skipped",
     DeliveryOutcome.NOT_ELIGIBLE: "skipped",
 }
@@ -179,8 +179,8 @@ class EmailJobsService:
                     return
 
             self._update(job_id, job, status="completed", percent=100, finished_at=datetime.now(timezone.utc))
-            logger.info("Email job %s completed: sent=%s failed=%s skipped=%s uncertain=%s",
-                        job_id, job.sent, job.failed, job.skipped, job.uncertain)
+            logger.info("Email job %s completed: sent=%s failed=%s skipped=%s uncertain=%s in_progress=%s",
+                        job_id, job.sent, job.failed, job.skipped, job.uncertain, job.in_progress)
         except _Replaced:
             logger.warning("Email job %s replaced or closed: this worker stops", job_id)
         except Exception as exc:
@@ -235,7 +235,7 @@ class EmailJobsService:
         if attempted:
             changes["consecutive_unknown"] = (job.consecutive_unknown + 1
                                               if outcome is DeliveryOutcome.UNCERTAIN else 0)
-        if counter in ("failed", "uncertain"):
+        if counter in ("failed", "uncertain", "in_progress"):
             ids: List[str] = getattr(job, f"{counter}_ids")
             changes[f"{counter}_ids"] = [*ids, participant_id]
         return self._update(job_id, job, **changes)
