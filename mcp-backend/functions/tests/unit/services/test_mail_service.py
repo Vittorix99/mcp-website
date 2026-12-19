@@ -134,6 +134,8 @@ def test_mailersend_send_failure(monkeypatch):
 @pytest.mark.parametrize("status,at_most_once,unknown", [
     (0, False, True), (0, True, True),
     (500, True, True), (502, True, True), (504, True, True), (500, False, False),
+    (501, True, True), (505, True, True), (520, True, True), (522, True, True), (524, True, True),
+    (408, True, True), (408, False, False), (524, False, False),
     (503, True, False), (429, True, False), (422, True, False),
 ])
 def test_bounded_send_reports_which_refusals_may_have_been_delivered(monkeypatch, status, at_most_once, unknown):
@@ -149,3 +151,21 @@ def test_bounded_send_reports_which_refusals_may_have_been_delivered(monkeypatch
             service.send(email)
     else:
         assert service.send(email) is False
+
+
+def test_a_budget_spent_before_the_provider_call_is_a_definite_refusal(monkeypatch):
+    for name in ("MailerSendClient", "EmailBuilder"):
+        monkeypatch.setattr(mail_module, name, _UnusedProvider)
+    service = MailerSendMailService(mail_module.MailConfig("synthetic-key", "sender@example.com"))
+    email = EmailMessage(to_email="to@example.com", subject="s", text_content="t", deadline=0.0,
+                         at_most_once=True)
+    assert service.send(email) is False
+
+
+class _UnusedProvider:
+    """Accepts the message being built; creating a client or sending would be a failure."""
+    def __init__(self, *args, **kwargs):
+        assert not args, "Provider client created after the deadline"
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: self

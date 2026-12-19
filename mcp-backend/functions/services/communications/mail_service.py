@@ -9,6 +9,7 @@ from copy import deepcopy
 from config.runtime_settings import ProviderMode, RuntimeConfigurationError, get_provider_settings
 
 from clients.mailersend_client import (
+    MailerSendSendResult,
     MailerSendClient,
     MailerSendEmailBuilder,
     MailerSendRequest,
@@ -56,8 +57,10 @@ class EmailMessage:
     at_most_once: bool = False
 
 
-# 503 and 429 are refusals; with these the provider may have queued the email before failing.
-_AMBIGUOUS_STATUSES = frozenset({500, 502, 504})
+def _may_have_been_accepted(result: MailerSendSendResult) -> bool:
+    """429 and 503 are refusals; any other server error or a timeout answer can follow a queued email."""
+    status = result.status_code
+    return result.provider_called and (status == 408 or (status >= 500 and status != 503))
 
 
 class MailDeliveryUnknownError(RuntimeError):
@@ -217,7 +220,7 @@ class MailerSendMailService(MailService):
             )
             if email.deadline is not None:
                 # Avoid blocking Firestore error-log writes inside the send budget.
-                if not result.status_code or (email.at_most_once and result.status_code in _AMBIGUOUS_STATUSES):
+                if not result.status_code or (email.at_most_once and _may_have_been_accepted(result)):
                     raise MailDeliveryUnknownError("Provider delivery status unknown")
                 return False
             log_external_error(
