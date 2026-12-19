@@ -9,7 +9,6 @@ from models import Event, EventParticipant
 from repositories.event_location_repository import EventLocationRepository
 from services.communications.mail_service import EmailAttachment, EmailMessage, MailService
 from services.events.delivery import deliver_once
-from utils.safe_logging import redact_sensitive
 from utils.templates_mail import get_omaggio_email_template, get_omaggio_email_text
 
 
@@ -66,19 +65,15 @@ class OmaggioEmailService:
             location_address = location.address or None
             location_url = location.maps_url or None
 
-        pdf_attachment = None
-        try:
-            event_payload = self.ticket_service._event_payload(event_model)
-            ticket_doc = self.ticket_service.create_ticket_document(participant, event_payload)
-            if ticket_doc.buffer:
-                filename = self.ticket_service._build_attachment_filename(event_model.title)
-                pdf_attachment = EmailAttachment(
-                    content=ticket_doc.buffer.getvalue(),
-                    filename=filename,
-                )
-        except Exception as exc:
-            self.logger.warning("PDF generation failed for omaggio %s: %s", participant.id,
-                                redact_sensitive(str(exc)))
+        # A failure stops this email: an invitation without its ticket would count as sent and never be repeated.
+        event_payload = self.ticket_service._event_payload(event_model)
+        ticket_doc = self.ticket_service.create_ticket_document(participant, event_payload)
+        if not ticket_doc.buffer:
+            raise RuntimeError("Ticket PDF is empty")
+        pdf_attachment = EmailAttachment(
+            content=ticket_doc.buffer.getvalue(),
+            filename=self.ticket_service._build_attachment_filename(event_model.title),
+        )
 
         name = f"{participant.name or ''} {participant.surname or ''}".strip() or "Ospite"
         html_content = get_omaggio_email_template(

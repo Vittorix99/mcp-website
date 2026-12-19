@@ -351,6 +351,23 @@ def test_a_delivery_running_elsewhere_is_not_reported_as_needing_a_resend(build)
     assert env.mail.sent == []
 
 
+def test_an_omaggio_without_its_ticket_is_not_sent(build):
+    env = build(person("a"), person("b"))
+    render = env.service.ticket_service.documents_service.create_ticket_document
+
+    def broken(ticket, event, path):
+        if ticket["id"] == "a":
+            raise RuntimeError("synthetic PDF failure")
+        return render(ticket, event, path)
+
+    env.service.ticket_service.documents_service.create_ticket_document = broken
+    env.service.start_omaggio_job(omaggio())
+    env.service.run("job-1")
+    assert env.mail.sent == ["b"] and env.jobs.job.failed_ids == ["a"]
+    assert env.people.rows["a"].omaggio_email_sent is False
+    assert env.people.rows["a"].omaggio_delivery_status is None
+
+
 def test_one_broken_ticket_does_not_stop_the_others(build):
     env = build(person("a", omaggio=False), person("b", omaggio=False))
     render = env.service.ticket_service.documents_service.create_ticket_document

@@ -177,20 +177,18 @@ def test_empty_omaggio_list_returns_zero_counters(omaggio_http, sample, monkeypa
     assert mailer.messages == []
 
 
-def test_pdf_generation_exception_falls_back_to_email_without_attachment(omaggio_http, sample, monkeypatch):
-    _participant(sample.event.id, "pdf-fallback", email="fallback@example.com")
+def test_pdf_generation_failure_sends_nothing_and_stays_retryable(omaggio_http, sample, monkeypatch):
+    ref = _participant(sample.event.id, "pdf-failure", email="pdf@example.com")
     mailer = RecordingMailService()
     _service(monkeypatch, mailer, documents_error=RuntimeError("stub PDF failure"))
 
     response = omaggio_http.post("/omaggio", json={"event_id": sample.event.id})
 
     assert response.status_code == 200, response.get_json()
-    assert response.get_json() == {"sent": 1, "failed": 0, "skipped": 0, "total": 1,
+    assert response.get_json() == {"sent": 0, "failed": 1, "skipped": 0, "total": 1,
                                    "mode": "bulk"}
-    assert len(mailer.messages) == 1
-    assert mailer.messages[0].to_email == "fallback@example.com"
-    assert mailer.messages[0].category == "omaggio"
-    assert mailer.messages[0].attachment is None
+    assert mailer.messages == []
+    assert ref.get().to_dict()["omaggio_email_sent"] is False
 
 
 def test_delivery_flag_persistence_preserves_participant_changes_during_send(
