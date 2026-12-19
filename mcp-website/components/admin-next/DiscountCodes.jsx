@@ -11,7 +11,7 @@ import { createDiscountCode, disableDiscountCode, listDiscountCodes, updateDisco
 import { useAdminList } from "@/hooks/use-admin-list"
 import { unwrap } from "@/lib/admin-next/api"
 import { formatDateTime, formatEuro } from "@/lib/admin-next/format"
-import { DISCOUNT_TYPES, EMPTY_DISCOUNT, RESTRICTIONS, buildDiscountPayload, describeDiscount, isActive, toCsv, usage, validateDiscount } from "@/lib/admin-next/discount-codes"
+import { DISCOUNT_TYPES, EMPTY_DISCOUNT, RESTRICTIONS, buildDiscountPayload, codeLabel, codeTitle, describeDiscount, isActive, isMembersOnly, restrictedTo, toCsv, usage, usageLabel, validateDiscount } from "@/lib/admin-next/discount-codes"
 
 function stateOf(code) {
   if (usage(code).exhausted) return { tone: "bad", text: "Esaurito" }
@@ -56,11 +56,12 @@ function NewCodeDialog({ open, onOpenChange, onCreate }) {
           <div className="an-sheet-head"><Dialog.Title asChild><h2>Nuovo codice sconto</h2></Dialog.Title><Dialog.Close className="an-btn" disabled={busy}>Chiudi</Dialog.Close></div>
           <form className="an-sheet-body" onSubmit={submit} noValidate>
             <div className="an-form">
-              <div className="wide"><label className="an-field"><span>Codice</span><input value={form.code} onChange={set("code")} autoComplete="off" aria-invalid={Boolean(errors.code)} /><Err k="code" /></label></div>
+              {form.restriction !== "members_only" ? <div className="wide"><label className="an-field"><span>Codice</span><input value={form.code} onChange={set("code")} autoComplete="off" aria-invalid={Boolean(errors.code)} /><Err k="code" /></label></div> : null}
               <label className="an-field"><span>Tipo di sconto</span><select value={form.discountType} onChange={set("discountType")}>{DISCOUNT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}</select></label>
               <label className="an-field"><span>Valore</span><input type="number" min="0.01" step="0.01" value={form.discountValue} onChange={set("discountValue")} aria-invalid={Boolean(errors.discountValue)} /><Err k="discountValue" /></label>
               <label className="an-field"><span>Utilizzi massimi</span><input type="number" min="1" step="1" value={form.maxUses} onChange={set("maxUses")} aria-invalid={Boolean(errors.maxUses)} /><Err k="maxUses" /></label>
               <label className="an-field"><span>Restrizione</span><select value={form.restriction} onChange={set("restriction")}>{RESTRICTIONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}</select></label>
+              {form.restriction === "members_only" ? <p className="an-note wide">Si applica automaticamente a chi risulta socio attivo al momento dell&apos;acquisto, finché non si raggiungono gli utilizzi massimi.</p> : null}
               {form.restriction === "membership" ? <div className="wide"><label className="an-field"><span>ID tessera</span><input value={form.restrictedMembershipId} onChange={set("restrictedMembershipId")} /><Err k="restrictedMembershipId" /></label></div> : null}
               {form.restriction === "email" ? <div className="wide"><label className="an-field"><span>Email</span><input type="email" value={form.restrictedEmail} onChange={set("restrictedEmail")} /><Err k="restrictedEmail" /></label></div> : null}
             </div>
@@ -104,26 +105,28 @@ function CodePanel({ code, eventId, onClose, onChanged }) {
     try { unwrap(await updateDiscountCode(code.id, patch)); setMessage(okText); await onChanged(); if ("maxUses" in patch) setMaxUses(null) } catch (e) { setMessage(e.message) } finally { setBusy(false) }
   }
 
-  const exportPurchases = () => download(`acquisti_${code.code}.csv`, [
+  const fileName = isMembersOnly(code) ? "sconto_socie" : code.code
+  const exportPurchases = () => download(`acquisti_${fileName}.csv`, [
     ["Data", "Nome pagante", "Email", "Importo originale", "Sconto", "Importo pagato", "ID Acquisto"],
     ...(purchases ?? []).map((p) => {
       const d = Number(p.discountAmount ?? p.discount_amount ?? 0), paid = Number(p.amount_total || 0)
       return [formatDateTime(p.timestamp), `${p.payer_name || ""} ${p.payer_surname || ""}`.trim(), p.payer_email || "", (paid + d).toFixed(2), d.toFixed(2), paid.toFixed(2), p.id]
     }),
   ])
-  const exportParticipants = () => download(`partecipanti_${code.code}.csv`, [
+  const exportParticipants = () => download(`partecipanti_${fileName}.csv`, [
     ["Nome", "Cognome", "Email", "Prezzo originale", "Prezzo scontato", "Data acquisto"],
     ...(participants ?? []).map((p) => [p.name || "", p.surname || "", p.email || "", Number(p.priceOriginal ?? p.price_original ?? 0).toFixed(2), Number(p.price || 0).toFixed(2), formatDateTime(p.createdAt ?? p.created_at)]),
   ])
 
   return (
     <>
-      <DetailPanel open onOpenChange={(o) => !o && onClose()} title={code.code} description={describeDiscount(code)}>
+      <DetailPanel open onOpenChange={(o) => !o && onClose()} title={isMembersOnly(code) ? "Sconto socie/i (automatico)" : code.code} description={describeDiscount(code)}>
         <div className="an-stack">
           <Facts items={[
             ["Sconto", describeDiscount(code)],
             ["Stato", <StatusLabel key="s" tone={st.tone}>{st.text}</StatusLabel>],
-            ["Usi", `${usage(code).used} su ${usage(code).max}`],
+            ["Usi", usageLabel(code)],
+            ["Riservato a", restrictedTo(code)],
             ["Acquisti collegati", purchases ? String(purchases.length) : "…"],
             ["Sconto concesso", purchases ? formatEuro(discountTotal) : "…"],
             ["Incassato con il codice", purchases ? formatEuro(paidTotal) : "…"],
@@ -147,7 +150,7 @@ function CodePanel({ code, eventId, onClose, onChanged }) {
             : purchases && !purchases.length ? <p className="an-note">Nessun acquisto ha usato questo codice.</p> : null}
         </div>
       </DetailPanel>
-      <ConfirmDialog open={confirmOff} onOpenChange={setConfirmOff} title={`Disabilitare ${code.code}?`} danger confirmLabel="Disabilita" onConfirm={async () => { unwrap(await disableDiscountCode(code.id)); await onChanged() }}>
+      <ConfirmDialog open={confirmOff} onOpenChange={setConfirmOff} title={`Disabilitare il codice ${codeTitle(code)}?`} danger confirmLabel="Disabilita" onConfirm={async () => { unwrap(await disableDiscountCode(code.id)); await onChanged() }}>
         Il codice non si potrà più usare. Gli acquisti già fatti restano. Puoi riattivarlo dopo.
       </ConfirmDialog>
     </>
@@ -167,9 +170,10 @@ export function DiscountCodes({ eventId }) {
   useEffect(() => { load() }, [load])
 
   const columns = [
-    { key: "code", label: "Codice", primary: true, render: (c) => c.code },
+    { key: "code", label: "Codice", primary: true, render: (c) => codeLabel(c) },
     { key: "discount", label: "Sconto", render: (c) => describeDiscount(c) },
-    { key: "usage", label: "Usi", render: (c) => `${usage(c).used} / ${usage(c).max}` },
+    { key: "usage", label: "Usi", render: (c) => usageLabel(c) },
+    { key: "restricted", label: "Riservato a", render: (c) => restrictedTo(c) },
     { key: "state", label: "Stato", render: (c) => { const s = stateOf(c); return <StatusLabel tone={s.tone}>{s.text}</StatusLabel> } },
   ]
 

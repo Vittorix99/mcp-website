@@ -781,3 +781,21 @@ test("edit participant: linking a card sends the card and no identity; a linked 
   const linked = { ...original, membershipId: "c0", membership_id: "c0", membership_included: true }
   assert.deepEqual(participantDiff(linked, { ...linked, price: 12 }), { price: 12 })
 })
+
+test("members-only discount: payload, validation and labels as the old page", async () => {
+  const m = await load("lib/admin-next/discount-codes.js")
+  // Whatever was typed before choosing the restriction is not sent.
+  const f = { ...m.EMPTY_DISCOUNT, code: "typed", restrictedEmail: "a@x.it", restrictedMembershipId: "c1", discountValue: "15", maxUses: "30", restriction: "members_only" }
+  assert.deepEqual(m.validateDiscount({ ...f, code: "" }), {})
+  assert.deepEqual(m.buildDiscountPayload(f), { discountType: "PERCENTAGE", discountValue: 15, maxUses: 30, membersOnly: true })
+  assert.deepEqual(Object.keys(m.validateDiscount({ ...f, discountValue: "0", maxUses: "1.5" })).sort(), ["discountValue", "maxUses"])
+  for (const code of [{ code: "MEMBER-1A2B", members_only: true, usedCount: 2, maxUses: 30 }, { code: "MEMBER-1A2B", membersOnly: true, used_count: 2, max_uses: 30 }]) {
+    assert.equal(m.codeLabel(code), "— (automatico)")
+    assert.equal(m.codeTitle(code), "sconto socie/i (automatico)")
+    assert.equal(m.restrictedTo(code), "Socio attivo (automatico)")
+    assert.equal(m.usageLabel(code), "Socio: 2/30 usati")
+  }
+  assert.equal(m.codeLabel({ code: "MCP20" }), "MCP20")
+  assert.equal(m.usageLabel({ usedCount: 1, maxUses: 2 }), "1 / 2")
+  assert.equal(m.restrictedTo({ restrictedEmail: "a@x.it" }), "a@x.it")
+})
