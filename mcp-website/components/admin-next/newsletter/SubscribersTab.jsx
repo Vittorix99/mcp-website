@@ -9,7 +9,7 @@ import { EmptyState, ErrorState, LoadingList } from "@/components/admin-next/Sta
 import { Notice } from "@/components/admin-next/newsletter/shared"
 import { addSenderSubscriberToGroup, deleteSenderSubscriber, getSenderSubscriber, getSenderSubscriberEvents, listSenderGroupSubscribers, listSenderGroups, listSenderSubscribers, removeSenderSubscriberFromGroup, updateSenderSubscriber, upsertSenderSubscriber } from "@/services/admin/sender"
 import { unwrap } from "@/lib/admin-next/api"
-import { hasMorePages, listOf, matchSubscriber, str, subscriberGroups, subscriberName, subscriberPayload, subscriberStatus, validateSubscriber } from "@/lib/admin-next/newsletter"
+import { hasMorePages, listOf, matchSubscriber, str, subscriberFields, subscriberGroups, subscriberName, subscriberPayload, subscriberStatus, validateSubscriber } from "@/lib/admin-next/newsletter"
 
 const PAGE = 25
 const BATCH = 100
@@ -95,6 +95,12 @@ function SubscriberPanel({ subscriber, groups, onClose, onChanged }) {
         {subscriber ? (
           <div className="an-stack">
             <Facts items={[["Nome", subscriberName(current) || "—"], ["Stato", <StatusLabel key="s" tone={statusTone(subscriberStatus(current))}>{subscriberStatus(current) || "—"}</StatusLabel>], ["Iscritto dal", str(current.created).slice(0, 10) || "—"]]} />
+            {subscriberFields(current).length ? (
+              <section className="an-box" aria-label="Campi personalizzati">
+                <b>Campi personalizzati</b>
+                <Facts items={subscriberFields(current)} />
+              </section>
+            ) : null}
             <dl className="an-figures" aria-label="Email ricevute">
               {[["Inviate", campaign.sent_count], ["Aperte", campaign.opened_count], ["Click", campaign.clicked_count], ["Disiscrizioni", campaign.unsubscribed]].map(([l, v]) => <div key={l}><dt>{l}</dt><dd>{events ? v ?? 0 : "—"}</dd></div>)}
             </dl>
