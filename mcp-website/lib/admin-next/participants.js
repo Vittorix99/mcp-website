@@ -34,7 +34,7 @@ export function splitParticipants(list) {
 
 export const PARTICIPANT_FILTER_DEFAULTS = {
   query: "", gender: "all", location: "all", member: "all", payment: "all", riduzione: "all",
-  omaggi: false, page: 1, pageSize: 25,
+  omaggi: false, ticket: "all", page: 1, pageSize: 25,
 }
 
 const yes = (flag, value) => flag === "all" || (flag === "yes" ? value : !value)
@@ -44,6 +44,8 @@ const yes = (flag, value) => flag === "all" || (flag === "yes" ? value : !value)
 export function filterParticipants(list, f) {
   return (list || []).filter((p) => {
     if (Boolean(f.omaggi) !== isOmaggio(p)) return false
+    // "Biglietti da inviare": the same rule as attention(), so omaggi and "senza invio" are out.
+    if (f.ticket === "pending" && ticketState(p) !== "pending") return false
     if (!matchesQuery({ ...p, full: `${p.name ?? ""} ${p.surname ?? ""}` }, f.query, ["full", "email"])) return false
     if (f.gender !== "all" && normalizeGender(p.gender) !== f.gender) return false
     if (!yes(f.location, Boolean(p.location_sent))) return false

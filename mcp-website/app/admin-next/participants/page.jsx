@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { useSearchParams } from "next/navigation"
+import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { PageHeader } from "@/components/admin-next/PageHeader"
 import { DataList } from "@/components/admin-next/DataList"
 import { Pager } from "@/components/admin-next/Pager"
@@ -29,7 +29,7 @@ import { formatEuro } from "@/lib/admin-next/format"
 import { paginate } from "@/lib/admin-next/list"
 import {
   OMAGGIO_PRESET, PARTICIPANT_FILTER_DEFAULTS, PAYMENT_OPTIONS, filterParticipants, hasEmail, isLinked, isMember,
-  isOmaggio, freshRow, omaggioRecipients, participantDiff, paymentLabel, sortNewestFirst, splitParticipants, ticketState, txtNames,
+  isOmaggio, attention, freshRow, omaggioRecipients, participantDiff, paymentLabel, sortNewestFirst, splitParticipants, ticketState, txtNames,
 } from "@/lib/admin-next/participants"
 
 function downloadText(text, filename) {
@@ -78,7 +78,7 @@ function ParticipantsScreen() {
   const params = useSearchParams()
   const { participants, eventId: listEventId, loading, failed, ready, refreshing, refresh: loadAll } = useNextParticipants(eventId)
   const data = useAdminData()
-  const { filters, update: setFilters, reset } = useAdminFilters("participants", PARTICIPANT_FILTER_DEFAULTS)
+  const { filters, update: setFilters, reset, ready: filtersReady } = useAdminFilters("participants", PARTICIPANT_FILTER_DEFAULTS)
 
   const [showFilters, setShowFilters] = useState(false)
   const [selected, setSelected] = useState(null)
@@ -103,6 +103,19 @@ function ParticipantsScreen() {
   }, [eventId])
 
   useEffect(() => { if (params.get("add") === "1" && eventId) setForm({ open: true, initial: null }) }, [params, eventId])
+
+  // Links from "Da controllare" (?ticket=pending) and from the person search (?open=<id>).
+  const router = useRouter()
+  const pathname = usePathname()
+  useEffect(() => {
+    if (!filtersReady || params.get("ticket") !== "pending") return
+    setFilters({ ...PARTICIPANT_FILTER_DEFAULTS, pageSize: filters.pageSize, ticket: "pending" })
+    const next = new URLSearchParams(params.toString())
+    next.delete("ticket") // from here on it is a normal filter, removable like the others
+    router.replace(`${pathname}?${next.toString()}`)
+  }, [filtersReady, params, pathname, router, setFilters, filters.pageSize])
+  const opened = params.get("open")
+  useEffect(() => { if (opened) setSelected(opened) }, [opened])
 
   const { regular, omaggi } = useMemo(() => splitParticipants(participants), [participants])
   const sorted = useMemo(() => sortNewestFirst(filterParticipants(participants, filters)), [participants, filters])
@@ -223,7 +236,7 @@ function ParticipantsScreen() {
         </label>
         <div className="an-seg" role="group" aria-label="Tipo di biglietto">
           <button type="button" aria-pressed={!filters.omaggi} onClick={() => setFilters({ omaggi: false, page: 1 })}>Partecipanti</button>
-          <button type="button" aria-pressed={filters.omaggi} onClick={() => setFilters({ omaggi: true, page: 1 })}>Omaggi</button>
+          <button type="button" aria-pressed={filters.omaggi} onClick={() => setFilters({ omaggi: true, ticket: "all", page: 1 })}>Omaggi</button>
         </div>
         <button type="button" className="an-btn" aria-expanded={showFilters} onClick={() => setShowFilters((v) => !v)}>Filtri</button>
       </div>
@@ -233,6 +246,11 @@ function ParticipantsScreen() {
           <label className="an-field"><span>Genere</span>
             <select value={filters.gender} onChange={(e) => setFilters({ gender: e.target.value, page: 1 })}>
               <option value="all">Tutti</option><option value="male">Maschio</option><option value="female">Femmina</option><option value="nd">Non indicato</option>
+            </select>
+          </label>
+          <label className="an-field"><span>Biglietto</span>
+            <select value={filters.ticket} onChange={(e) => setFilters({ ticket: e.target.value, page: 1, ...(e.target.value === "pending" ? { omaggi: false } : {}) })}>
+              <option value="all">Tutti</option><option value="pending">Da inviare</option>
             </select>
           </label>
           <FlagSelect label="Posizione inviata" value={filters.location} onChange={(v) => setFilters({ location: v, page: 1 })} />
@@ -253,12 +271,18 @@ function ParticipantsScreen() {
           <button type="button" className="an-btn" disabled={jobRunning(omaggioJob) || !(gifts.send + gifts.noEmail)} onClick={() => openBulk("omaggio")}>Invia a tutti le email omaggio…</button>
           <span className="an-count">{gifts.send + gifts.noEmail} email omaggio da inviare</span>
         </div>
-      ) : (
+      ) : filters.ticket === "pending" ? (
         <div className="an-actions" style={{ marginBottom: 12 }}>
-          <button type="button" className="an-btn" disabled={jobRunning(ticketJob) || !tickets.ids.length} onClick={() => openBulk("ticket")}>Invia a tutti i biglietti…</button>
-          <span className="an-count">{tickets.ids.length} biglietti da inviare</span>
+          <button type="button" className="an-btn" aria-label="Togli il filtro «Biglietti da inviare»" onClick={() => setFilters({ ticket: "all", page: 1 })}>Biglietti da inviare ×</button>
+          <button type="button" className="an-btn primary" disabled={jobRunning(ticketJob) || !tickets.ids.length} onClick={() => openBulk("ticket")}>Invia a tutti i biglietti…</button>
+          <span className="an-count">{tickets.ids.length} da inviare in blocco{tickets.uncertain ? `, ${tickets.uncertain} da controllare uno per uno` : ""}</span>
+          {attention(participants).locationUnsent ? <Link href={`/admin-next/entrance?event=${encodeURIComponent(eventId)}#posizione`}>Posizione da inviare a {attention(participants).locationUnsent}</Link> : null}
         </div>
-      )}
+      ) : attention(participants).ticketsUnsent ? (
+        <div className="an-actions" style={{ marginBottom: 12 }}>
+          <button type="button" className="an-btn" onClick={() => setFilters({ ticket: "pending", page: 1 })}>Biglietti da inviare ({attention(participants).ticketsUnsent})</button>
+        </div>
+      ) : null}
       <EmailJobBox title="Biglietti" job={ticketJob} participants={participants} unreadable={ticketJob.unreadable} onResume={() => resume("ticket", ticketJob.view)} />
       <EmailJobBox title="Email omaggio" job={omaggioJob} participants={participants} unreadable={omaggioJob.unreadable} onResume={() => resume("omaggio", omaggioJob.view)} />
 

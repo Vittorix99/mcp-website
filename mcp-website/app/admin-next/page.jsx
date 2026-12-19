@@ -70,7 +70,7 @@ function SerataScreen() {
             <strong>{purchasesError ? "Non disponibile" : net == null ? "…" : formatEuro(net)}</strong>
             <span className="sub">Incassi manuali: <b>{formatEuro(manual)}</b></span>
           </div>
-          <Link className={`an-num attention`} href={`/admin-next/participants${q(event.id)}`}>
+          <Link className="an-num attention" href={todo.ticketsUnsent ? `/admin-next/participants${q(event.id)}&ticket=pending` : todo.locationUnsent ? `/admin-next/entrance${q(event.id)}#posizione` : `/admin-next/participants${q(event.id)}`}>
             <span className="sub">Da controllare</span>
             <strong>{todo.total}</strong>
             <span className="sub">{todo.ticketsUnsent} biglietti da inviare{todo.locationUnsent ? ` · ${todo.locationUnsent} posizioni` : ""}</span>

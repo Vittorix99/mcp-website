@@ -86,3 +86,14 @@ test("bulk tickets: only pending ones; uncertain or running are never sent in bu
   assert.throws(() => startedJobId({ error: "Un altro invio è in corso", status: 409 }), /Un altro invio/)
   assert.throws(() => startedJobId({ message: "ok", sent: 3 }), /non ha avviato/)
 })
+
+test("filter: tickets still to send, omaggi and 'senza invio' out", async () => {
+  const { filterParticipants, PARTICIPANT_FILTER_DEFAULTS, attention } = await load("lib/admin-next/participants.js")
+  const list = [
+    { id: "a" }, { id: "b", ticket_sent: true }, { id: "c", payment_method: "omaggio" }, { id: "d", send_ticket_on_create: false },
+  ]
+  const ids = filterParticipants(list, { ...PARTICIPANT_FILTER_DEFAULTS, ticket: "pending" }).map((p) => p.id)
+  assert.deepEqual(ids, ["a"])
+  assert.equal(ids.length, attention(list).ticketsUnsent)
+  assert.equal(filterParticipants(list, PARTICIPANT_FILTER_DEFAULTS).length, 3)
+})
