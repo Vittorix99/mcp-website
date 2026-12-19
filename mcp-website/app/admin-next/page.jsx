@@ -7,6 +7,8 @@ import { DataList } from "@/components/admin-next/DataList"
 import { EmptyState, ErrorState, LoadingList, StaleNotice } from "@/components/admin-next/States"
 import { EventPicker } from "@/components/admin-next/EventPicker"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
+import { Audience } from "@/components/admin-next/Audience"
+import { eventStats } from "@/lib/admin-next/event-stats"
 import { useAdminList, useNextEvents, useNextParticipants } from "@/hooks/use-admin-list"
 import { useSelectedEvent } from "@/hooks/use-selected-event"
 import { capacityRatio, formatEuro } from "@/lib/admin-next/format"
@@ -93,6 +95,13 @@ function SerataScreen() {
       ) : null}
       {purchasesError ? <div style={{ marginTop: 14 }}><ErrorState title="Incasso non disponibile" onRetry={purchasesList.refresh}>Non sono riuscito a leggere gli acquisti.</ErrorState></div> : null}
       {(purchasesList.failed && purchases != null) || (peopleFailed && ready) || eventsFailed ? <div style={{ marginTop: 14 }}><StaleNotice onRetry={() => { purchasesList.refresh(); refreshPeople(); refreshEvents() }} busy={purchasesList.refreshing || peopleRefreshing || eventsStatus === "refreshing"} /></div> : null}
+
+      {participants.length ? (
+        <section className="an-section an-stack" aria-label="Chi viene">
+          <h2>Chi viene</h2>
+          <Audience stats={eventStats(participants)} />
+        </section>
+      ) : null}
 
       <section className="an-section">
         <h2>Ultimi partecipanti</h2>

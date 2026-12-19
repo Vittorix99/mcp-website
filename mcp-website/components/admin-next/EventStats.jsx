@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { Facts } from "@/components/admin-next/DetailPanel"
 import { StackedBars } from "@/components/admin-next/StackedBars"
+import { Audience } from "@/components/admin-next/Audience"
 import { ErrorState, LoadingList, StaleNotice } from "@/components/admin-next/States"
 import { useNextParticipants } from "@/hooks/use-admin-list"
 import { getImageUrl } from "@/config/firebaseStorage"
@@ -13,12 +14,6 @@ import { listOrFailed } from "@/lib/admin-next/api"
 import { discountSummary, eventStats } from "@/lib/admin-next/event-stats"
 import { formatEuro } from "@/lib/admin-next/format"
 
-const GENDERS = [
-  { key: "male", label: "Maschio", color: "#2a78d6" },
-  { key: "female", label: "Femmina", color: "#ff5a14" },
-  { key: "nd", label: "Non indicato", color: "#8a857a" },
-]
-const PEOPLE = [{ key: "n", label: "Persone", color: "#2a78d6" }]
 const TAKINGS = [{ key: "euro", label: "Incasso", color: "#2a78d6", format: (v) => formatEuro(v) }]
 const money = (v) => (v == null || v === "" ? "—" : formatEuro(v))
 const share = (n, total) => (total > 0 ? `${((n / total) * 100).toFixed(1).replace(".", ",")}%` : "0%")
@@ -90,19 +85,7 @@ export function EventStats({ event }) {
               { label, values: { euro }, note: `${formatEuro(euro)} · ${share(euro, s.collected)}` }
             ))} />
           </section>
-          <section className="an-box" aria-label="Distribuzione per genere">
-            <b>Genere</b>
-            <StackedBars label="Partecipanti per genere" series={PEOPLE} rows={GENDERS.map(({ key, label, color }) => (
-              { label, color, values: { n: s.gender[key] }, note: `${s.gender[key]} · ${share(s.gender[key], s.total)}` }
-            ))} />
-          </section>
-          <section className="an-box" aria-label="Distribuzione per età e genere">
-            <b>Età</b>
-            {s.aged ? <StackedBars label="Partecipanti per fascia d'età e genere" series={GENDERS} rows={s.ages.map((a) => (
-              { label: a.label, values: { male: a.male, female: a.female, nd: a.nd }, note: `${a.total} · ${share(a.total, s.aged)}` }
-            ))} /> : <p>Nessuna età disponibile.</p>}
-            <p><small>Persone con età nota, dai 18 anni: {s.aged} su {s.total}.</small></p>
-          </section>
+          <Audience stats={s} />
           <div className="an-actions"><button type="button" className="an-btn" disabled={refreshing} onClick={refresh}>Aggiorna</button></div>
         </>
       )}
