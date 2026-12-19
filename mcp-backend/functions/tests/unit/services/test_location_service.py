@@ -37,8 +37,8 @@ class _ParticipantRepo:
     def stream(self, event_id):
         return iter(self.participants)
 
-    def update_from_model(self, event_id, participant_id, participant):
-        self.updated.append((event_id, participant_id, participant))
+    def mark_location_sent(self, event_id, participant_id, job_id=None):
+        self.updated.append((event_id, participant_id, job_id))
 
 
 class _EventLocationRepo:
@@ -202,7 +202,7 @@ def test_worker_send_location_processes_location_job(monkeypatch):
 
     assert participant_repo.updated[0][0] == "event-1"
     assert participant_repo.updated[0][1] == "p1"
-    assert participant_repo.updated[0][2].location_job_id == "location-job-1"
+    assert participant_repo.updated[0][2] == "location-job-1"
     assert any(update[0] == "location-job-1" and update[1].get("status") == "completed" for update in job_repo.updates)
     assert any(update[1].get("total") == 2 for update in job_repo.updates)
     assert any(update[1].get("sent") == 1 and update[1].get("failed") == 1 for update in job_repo.updates)
@@ -216,8 +216,9 @@ def test_long_location_job_continues_in_batches_until_everyone_is_attempted(monk
     attempts = []
 
     class Participants(_ParticipantRepo):
-        def update_from_model(self, event_id, participant_id, participant):
-            self.participants = [participant if row.id == participant_id else row for row in self.participants]
+        def mark_location_sent(self, event_id, participant_id, job_id=None):
+            self.participants = [replace(row, location_sent=True) if row.id == participant_id else row
+                                 for row in self.participants]
 
     class Jobs(_LocationJobRepo):
         def claim_queued(self, job_id):
@@ -287,8 +288,9 @@ class _PersistentJobs(_LocationJobRepo):
 
 
 class _PersistentParticipants(_ParticipantRepo):
-    def update_from_model(self, event_id, participant_id, participant):
-        self.participants = [participant if row.id == participant_id else row for row in self.participants]
+    def mark_location_sent(self, event_id, participant_id, job_id=None):
+        self.participants = [replace(row, location_sent=True) if row.id == participant_id else row
+                             for row in self.participants]
 
 
 @pytest.mark.parametrize("outcome", ["timeout", "refused"])

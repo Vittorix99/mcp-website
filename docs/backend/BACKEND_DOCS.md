@@ -173,7 +173,7 @@ mcp-backend/functions/
 │   ├── memberships/              # Iscrizioni, merge, wallet pass
 │   ├── payments/                 # PayPal, acquisti
 │   ├── sender/                   # Sync con Sender.net
-│   └── templates/                # Rendering template email/PDF
+│   └── templates/                # Rendering template email
 ├── triggers/                     # Cloud Function triggers Firestore
 ├── scripts/                      # Script di migrazione/utility (non deployati)
 │   └── migrate_locations.py      # Migra events.location → event_locations
@@ -353,8 +353,25 @@ Note: usare questi endpoint per abilitare il login passwordless (magic link) per
 | `DELETE` | `/delete_participant` | Rimuove partecipante |
 | `POST` | `/send_location` | Invia posizione a un partecipante |
 | `POST` | `/send_location_to_all` | Invio asincrono posizione a tutti (202 Accepted) |
-| `POST` | `/send_ticket` | Reinvia email biglietto |
-| `POST` | `/send_omaggio_emails` | Invia email dedicate agli omaggi (`payment_method=omaggio`) |
+| `POST` | `/send_ticket` | Reinvia email biglietto; con `background: true` invio a più persone in sottofondo (202) |
+| `POST` | `/send_omaggio_emails` | Invia email dedicate agli omaggi (`payment_method=omaggio`); con `background: true` in sottofondo (202) |
+
+##### Invii in sottofondo (biglietti e omaggi)
+
+Richieste:
+
+- `send_ticket`: `{ "event_id", "background": true, "participantIds": [..] }` (1-2000 id) oppure `{ "event_id", "background": true, "allPending": true }`: una sola delle due scelte. `allPending` = biglietto non inviato, non omaggio, `send_ticket_on_create` diverso da `false`. Gli omaggi non ricevono mai il biglietto da questo job. Senza `background` la richiesta resta `{ "event_id", "participant_id" }` e reinvia a una persona.
+- `send_omaggio_emails`: ai campi di sempre (`event_id`, `entryTime`, `participantId`, `skipAlreadySent`) si aggiunge `background`. `skipAlreadySent: false` in sottofondo richiede `participantId`. Senza `background` la risposta sincrona `{message, sent, failed, skipped}` non cambia.
+
+Risposta `202`: `{ "message": "Job queued" | "Job already running", "jobId", "jobCollection": "location_jobs", "total", "status": "queued" | "running" }`. Se un job dello stesso tipo è attivo sull'evento e copre già le persone richieste viene restituito quello; altrimenti `409`. Errori: `400` richiesta non valida, `404` evento (o omaggio) non trovato.
+
+Job (`location_jobs/{jobId}`, lettura admin): `type` (`send_ticket` | `send_omaggio`), `event_id`, `status` (`queued`, `running`, `completed`, `failed`), `percent`, `total`, `sent`, `failed`, `skipped`, `uncertain`, `in_progress` (li stava inviando un altro invio: non proporre il reinvio), `remaining`, `failed_ids`, `uncertain_ids`, `in_progress_ids`, `participant_ids`, `cursor`, `error`, `interrupted`. Solo id, nessun nome o email. Se il job si ferma, chi non è stato raggiunto resta da inviare ed è contato in `remaining`. Dopo 3 esiti incerti consecutivi (contati sul job, anche tra blocchi diversi) il job si ferma.
+
+**Job interrotto (regola per il frontend):** il job è interrotto se `interrupted == true`, oppure se `status` è `queued` o `running` e `updated_at` è più vecchio di 2 minuti. Va mostrato come interrotto, offrendo di avviarlo di nuovo: la nuova richiesta viene accettata, il vecchio job diventa `failed` con `interrupted: true` e il suo eventuale worker in ritardo non invia né scrive più nulla su di esso.
+
+##### Mai due volte alla stessa persona
+
+Prima di chiamare il provider il destinatario viene riservato (`ticket_delivery_status` / `omaggio_delivery_status` = `sending`, con `*_delivery_at`). Esiti: `sent`; `failed` (rifiuto certo, si può riprovare); `uncertain` (timeout, istanza terminata, esito non registrato: nessun nuovo tentativo automatico, serve il reinvio esplicito a quella persona). Un `sending` più vecchio di 5 minuti vale `uncertain`. Sono incerti anche gli errori del provider `>= 500` diversi da `503` e il suo `408`. I due stati compaiono nelle risposte partecipante. `send_ticket` singolo risponde `409` se un invio è già in corso. Il flag storico `ticket_delivery_started` senza stato e con `ticket_sent` falso vale `uncertain`: escluso dall'invio massivo, inviabile una persona alla volta; blocca anche l'invio automatico alla creazione. Le email biglietto e omaggio sono solo email: nessun PDF generato, allegato, caricato o collegato. Il testo porta evento, data, orario, location ("Comunicata via email" se non c'è), nome, membership se presente, prezzo (biglietti di eventi pubblici) e la dicitura di invito nominale. `ticket_pdf_url` resta sulle righe vecchie e non viene più scritto.
 
 #### Gestione Iscrizioni (Membership) — `api/admin/members_api.py`
 
@@ -470,7 +487,7 @@ Tutte queste integrazioni sono best-effort: loggano e non bloccano il flusso pri
 | `GET` | `/member_get_me` | Profilo socio: `name`, `subscription_valid`, `end_date`, `renewals`, `wallet_url`, `newsletter_consent`. |
 | `GET` | `/member_get_events` | Lista eventi a cui il socio ha partecipato (da `attended_events[]`). |
 | `GET` | `/member_get_purchases` | Lista acquisti del socio (da `purchases[]`), con `event_title` per acquisti evento. |
-| `GET` | `/member_get_ticket` | Ticket del socio per un evento. Query: `event_id`. Ritorna `ticket_pdf_url` e `wallet_url`. |
+| `GET` | `/member_get_ticket` | Ticket del socio per un evento. Query: `event_id`. Ritorna `ticket_pdf_url` (solo partecipazioni vecchie, altrimenti `null`) e `wallet_url`. |
 | `PATCH` | `/member_patch_preferences` | Aggiorna `newsletter_consent`. Body: `{newsletter_consent}`. Sincronizza su Sender.net (best-effort). |
 
 #### Location Evento — `api/member/location_api.py`
@@ -531,6 +548,12 @@ Tutte queste integrazioni sono best-effort: loggano e non bloccano il flusso pri
 - `send_ticket(event_id, participant_id)` — Reinvia biglietto
 - `send_omaggio_emails(event_id, entry_time, participant_id?, skip_already_sent?)` — Invio email dedicata agli omaggi
 
+#### `EmailJobsService` — `services/events/email_jobs_service.py`
+- `start_ticket_job` / `start_omaggio_job` — Crea il job (uno attivo per tipo ed evento)
+- `run(job_id)` — Worker a blocchi: nuovo blocco dopo 35 s, nessun invio oltre 50 s
+
+`services/events/delivery.py` (`deliver_once`) riserva, invia e registra l'esito; le regole stanno in `domain/delivery_rules.py`.
+
 Comportamenti non banali di `create()`:
 
 - Se arriva `membership_id`, il partecipante viene collegato esplicitamente a quella membership e il backend non prova a creare o rinnovare nulla.
@@ -554,11 +577,11 @@ Comportamenti non banali di `update()`:
 - `start_send_location_job(event_id, link, message)` — Asincrono, tutti; carica `event_locations` una volta prima del loop
 
 #### `TicketService` — `services/events/ticket_service.py`
-- `generate_ticket_pdf()` — Genera PDF biglietto con `reportlab`/`weasyprint`
+- `deliver_ticket()` — Invia il biglietto come sola email
 - `send_ticket_email()` — Invia via `MailService`
 
 #### `DocumentsService` — `services/events/documents_service.py`
-- `generate_membership_card()` — Genera PDF tessera associativa
+- Espone solo lo storage, per rimuovere i documenti dei soci
 
 ---
 
@@ -675,6 +698,8 @@ membershipId, membership_included
 entered, entered_at
 ticket_pdf_url, ticket_sent, send_ticket_on_create
 location_sent, location_sent_at, location_job_id
+omaggio_email_sent, omaggio_email_sent_at
+ticket_delivery_status, ticket_delivery_at, omaggio_delivery_status, omaggio_delivery_at
 payment_method, purchase_id, riduzione
 newsletterConsent, gender, gender_probability
 createdAt
@@ -729,6 +754,7 @@ scanned_at, scan_token, manual, operator
 ```
 type, event_id, status, address, link, message
 total, sent, failed, percent, created_at, error
+EmailJob: participant_ids, cursor, resend, entry_time, skipped, uncertain, remaining, failed_ids, uncertain_ids
 ```
 
 ### `Setting` — `models/settings.py`
@@ -788,6 +814,8 @@ Il repository non deve restituire response DTO e non deve conoscere request HTTP
 | `list(event_id)` / `get(event_id, participant_id)` | Lettura |
 | `create` / `update` / `delete` | Scrittura |
 | `count(event_id)` | Conteggio registrati |
+| `claim_delivery` / `settle_delivery` | Riserva atomica dell'invio email ed esito |
+| `mark_location_sent` | Aggiorna solo i campi location |
 | `any_with_contacts(event_id, emails, phones)` | Verifica duplicati |
 | `set_membership` / `clear_membership_reference` / `update_membership_reference` | Gestione link membership |
 
@@ -917,10 +945,9 @@ Funzioni Firebase reattive a eventi Firestore.
 
 ### `jobs_trigger.py`
 
-- **`process_send_location_job`** (Firestore listener su collezione `jobs`) — Processa invio posizione massivo:
-  - Monitora documenti con `status = "pending"`
-  - Chiama `LocationService.send_location()` per ogni partecipante
-  - Aggiorna stato job a `"completed"` o `"failed"`
+- **`process_send_location_job`** (Firestore listener su `location_jobs`) — Esegue i job con `status = "queued"`:
+  - `send_location` → `LocationService`; `send_ticket` e `send_omaggio` → `EmailJobsService`
+  - La scrittura di `queued` a fine blocco riattiva il trigger, che continua
 
 ### `new_year_trigger.py`
 
@@ -1099,9 +1126,9 @@ Non esiste al momento una API admin pubblicata per consultarli. La scelta attual
 | `mailersend` | latest | Invio email transazionale |
 | `requests` | 2.32.3 | Client HTTP generico |
 | `paypal-server-sdk` | 0.6.1 | Pagamenti PayPal |
-| `reportlab` | 4.0.4 | Generazione PDF |
+| `reportlab` | 4.0.4 | Non più usata (biglietti PDF rimossi) |
 | `pillow` | 10.3.0 | Elaborazione immagini |
-| `weasyprint` | latest | HTML → PDF |
+| `weasyprint` | latest | Non più usata (biglietti PDF rimossi) |
 | `python-dotenv` | latest | Variabili d'ambiente |
 
 ### API/Servizi Esterni

@@ -316,16 +316,13 @@ def test_manual_renewal_cascades_filled_identity_or_rolls_back(sample, collision
 
 
 def test_location_completion_cannot_erase_concurrent_entry(sample):
-    from mappers.participant_mappers import mark_participant_location_sent
     ref = register(sample)
-    repo = ParticipantRepository()
-    stale = repo.get(sample.event.id, ref.id)
     ref.update({'entered': True, 'entered_at': sample.now})
-    location = mark_participant_location_sent(stale, sent_at=sample.now, job_id='job')
-    with pytest.raises(ConflictError):
-        repo.update_from_model(sample.event.id, ref.id, location)
-    assert ref.get().to_dict()['entered'] is True
-    assert ref.get().to_dict()['entered_at'] == sample.now
+    ParticipantRepository().mark_location_sent(sample.event.id, ref.id, 'job')
+    data = ref.get().to_dict()
+    assert data['entered'] is True and data['entered_at'] == sample.now
+    # The email has left: losing this mark would send the location again at the next run.
+    assert data['location_sent'] is True and data['location_job_id'] == 'job'
 
 
 def test_merge_refuses_entry_evidence_without_scan_before_changes(sample):

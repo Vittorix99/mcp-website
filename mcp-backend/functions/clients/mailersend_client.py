@@ -24,6 +24,8 @@ class MailerSendSendResult:
     status_code: int
     payload: Optional[Any] = None
     error_message: Optional[str] = None
+    # False when the request never left: the status is then ours, not the provider's.
+    provider_called: bool = True
 
 
 @dataclass(frozen=True)
@@ -96,7 +98,8 @@ class MailerSendRoutes:
             else:
                 remaining = request.deadline - time.monotonic()
                 if remaining <= 0:
-                    return MailerSendSendResult(False, 408, error_message="Send budget exhausted before provider call")
+                    return MailerSendSendResult(False, 408, error_message="Send budget exhausted before provider call",
+                                                provider_called=False)
                 # requests applies this timeout separately to connect and read.
                 # Split the remaining budget and disable the SDK's hidden retries.
                 client = client_cls(api_key, timeout=remaining / 2, max_retries=0)

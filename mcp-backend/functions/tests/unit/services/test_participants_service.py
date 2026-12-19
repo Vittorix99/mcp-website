@@ -96,6 +96,9 @@ class _DummyParticipantRepo:
         self.updated.append((event_id, participant_id, participant))
         return True
 
+    def claim_delivery(self, event_id, participant_id, kind, *, mode, requested_at=None):
+        return None
+
     def mark_omaggio_email_sent(self, event_id, participant_id):
         participant = next(p for p in self.list_items if p.id == participant_id)
         participant.omaggio_email_sent = True
@@ -382,6 +385,14 @@ def test_send_ticket_external_error():
     service.participant_repository._participant = _participant_model()
     service.ticket_service = _DummyTicketService(result={"success": False, "error": "boom"})
     with pytest.raises(ExternalServiceError):
+        service.send_ticket("evt-1", "part-1")
+
+
+def test_send_ticket_refuses_a_retry_while_the_first_send_is_running():
+    service = _make_service()
+    service.participant_repository._participant = _participant_model()
+    service.ticket_service = _DummyTicketService(result={"success": False, "in_progress": True, "error": "in corso"})
+    with pytest.raises(ConflictError):
         service.send_ticket("evt-1", "part-1")
 
 

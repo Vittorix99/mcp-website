@@ -12,3 +12,7 @@ class OmaggioEmailPayload(EmailTemplateBasePayload):
     location_label: Optional[str] = None
     location_address: Optional[str] = None
     location_url: Optional[str] = None
+    start_time: str = ""
+    end_time: str = ""
+    membership_id: Optional[str] = None
+    members_only: bool = False

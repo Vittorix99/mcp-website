@@ -62,9 +62,9 @@ assert not any(name in sys.modules for name in blocked)
 
 @pytest.mark.parametrize("package,expected", [
     ("services.events", {
-        "DocumentsService": "documents_service", "StoredDocument": "documents_service",
+        "DocumentsService": "documents_service",
         "EventsService": "events_service", "LocationService": "location_service",
-        "ParticipantsService": "participants_service", "TicketDocument": "ticket_service",
+        "ParticipantsService": "participants_service",
         "TicketService": "ticket_service",
     }),
     ("services.payments", {

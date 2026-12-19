@@ -3,11 +3,9 @@ from importlib import import_module
 
 _EXPORT_MODULES = {
     "DocumentsService": ".documents_service",
-    "StoredDocument": ".documents_service",
     "EventsService": ".events_service",
     "LocationService": ".location_service",
     "ParticipantsService": ".participants_service",
-    "TicketDocument": ".ticket_service",
     "TicketService": ".ticket_service",
 }
 __all__ = list(_EXPORT_MODULES)

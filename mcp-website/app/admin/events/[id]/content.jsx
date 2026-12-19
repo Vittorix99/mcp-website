@@ -1146,9 +1146,11 @@ export default function EventContent({ id: eventId }) {
                                   <Badge variant={p.ticket_sent ? "success" : "secondary"}>{p.ticket_sent ? "Inviato" : "No"}</Badge>
                                 </TableCell>
                                 <TableCell className="text-center">
-                                  <Button variant="link" size="icon" onClick={() => p.ticket_pdf_url && downloadStorageFile(p.ticket_pdf_url)}>
-                                    <Download className="h-4 w-4" />
-                                  </Button>
+                                  {p.ticket_pdf_url ? (
+                                    <Button variant="link" size="icon" onClick={() => downloadStorageFile(p.ticket_pdf_url)}>
+                                      <Download className="h-4 w-4" />
+                                    </Button>
+                                  ) : "-"}
                                 </TableCell>
                                 <TableCell className="text-center">
                                   {p.purchase_id ? <Button size="sm" onClick={() => router.push(routes.admin.purchasesDetails(p.purchase_id))}>Vai</Button> : "-"}

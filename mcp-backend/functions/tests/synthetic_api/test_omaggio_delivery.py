@@ -1,7 +1,5 @@
 """OPS-05 characterization for admin omaggio delivery on the demo emulator."""
 from datetime import datetime, timezone
-from io import BytesIO
-from types import SimpleNamespace
 
 import pytest
 from flask import request
@@ -35,17 +33,6 @@ class RecordingMailService:
         return message.to_email not in self.failed_recipients
 
 
-class StubDocumentsService:
-    def __init__(self, error=None):
-        self.error = error
-
-    def create_ticket_document(self, participant, event, storage_path):
-        if self.error:
-            raise self.error
-        return SimpleNamespace(storage_path=storage_path, public_url="https://stub.invalid/ticket.pdf",
-                               buffer=BytesIO(b"PDF-STUB"))
-
-
 def _participant(event_id, participant_id, *, email, payment_method=PaymentMethod.OMAGGIO,
                  sent=False, sent_at=None):
     participant = EventParticipant(
@@ -67,11 +54,10 @@ def _participant(event_id, participant_id, *, email, payment_method=PaymentMetho
     return ref
 
 
-def _service(monkeypatch, mailer, *, documents_error=None):
+def _service(monkeypatch, mailer):
     from api.admin import participants_api
 
     service = ParticipantsService(mail_service_instance=mailer)
-    service.ticket_service.documents_service = StubDocumentsService(documents_error)
     monkeypatch.setattr(participants_api, "participants_service", service)
     return service
 
@@ -100,13 +86,16 @@ def test_bulk_omaggio_delivery_counters_persistence_and_retry(omaggio_http, samp
     assert {message.to_email for message in mailer.messages} == {"success@example.com", failed_email}
     for message in mailer.messages:
         assert message.category == "omaggio"
-        assert message.attachment.filename == "evento_inventato_participation.pdf"
-        assert message.attachment.content == b"PDF-STUB"
+        assert message.attachment is None
     sent_data = successful.get().to_dict()
     assert sent_data["omaggio_email_sent"] is True
     assert isinstance(sent_data["omaggio_email_sent_at"], datetime)
-    for ref in (already_sent, missing_email, provider_failed, non_omaggio):
+    for ref in (already_sent, missing_email, non_omaggio):
         assert ref.get().to_dict() == before[ref.id]
+    failed_data = provider_failed.get().to_dict()
+    assert failed_data.pop("omaggio_delivery_status") == "failed"
+    assert isinstance(failed_data.pop("omaggio_delivery_at"), datetime)
+    assert failed_data == {key: value for key, value in before[provider_failed.id].items() if key in failed_data}
 
     mailer.failed_recipients.clear()
     retry = omaggio_http.post("/omaggio", json={"event_id": sample.event.id,
@@ -171,22 +160,6 @@ def test_empty_omaggio_list_returns_zero_counters(omaggio_http, sample, monkeypa
     assert response.get_json() == {"sent": 0, "failed": 0, "skipped": 0, "total": 0,
                                    "mode": "bulk"}
     assert mailer.messages == []
-
-
-def test_pdf_generation_exception_falls_back_to_email_without_attachment(omaggio_http, sample, monkeypatch):
-    _participant(sample.event.id, "pdf-fallback", email="fallback@example.com")
-    mailer = RecordingMailService()
-    _service(monkeypatch, mailer, documents_error=RuntimeError("stub PDF failure"))
-
-    response = omaggio_http.post("/omaggio", json={"event_id": sample.event.id})
-
-    assert response.status_code == 200, response.get_json()
-    assert response.get_json() == {"sent": 1, "failed": 0, "skipped": 0, "total": 1,
-                                   "mode": "bulk"}
-    assert len(mailer.messages) == 1
-    assert mailer.messages[0].to_email == "fallback@example.com"
-    assert mailer.messages[0].category == "omaggio"
-    assert mailer.messages[0].attachment is None
 
 
 def test_delivery_flag_persistence_preserves_participant_changes_during_send(
