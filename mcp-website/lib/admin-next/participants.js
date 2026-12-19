@@ -187,11 +187,14 @@ const EDIT_EXCLUDED = new Set(["send_ticket_on_create"])
 // Only the changed fields are sent on edit; locked fields are never sent for a linked person.
 export function participantDiff(original, edited) {
   const locked = isLinked(original) ? new Set(LINKED_LOCKED) : new Set()
+  // Linking a card: the server copies the identity from the card, so none of it is sent.
+  const linking = !isLinked(original) && Boolean(edited.membership_id)
   const diff = {}
   for (const key of Object.keys(edited)) {
-    if (locked.has(key) || EDIT_EXCLUDED.has(key)) continue
+    if (locked.has(key) || EDIT_EXCLUDED.has(key) || (linking && LINKED_LOCKED.includes(key))) continue
     if (edited[key] !== original[key]) diff[key] = edited[key]
   }
+  if (linking) diff.membership_included = true
   return diff
 }
 
@@ -211,3 +214,28 @@ export function validateParticipant(f, { creating, leavingGift = false }) {
   if (creating && !f.payment_method) errors.payment_method = "Scegli il metodo di pagamento"
   return errors
 }
+
+// Same normalisation as the backend (utils/events_utils.py), which looks a card up by exact value.
+export const normalizeEmail = (v) => String(v ?? "").trim().toLowerCase().replaceAll(" ", "")
+export const normalizePhone = (v) => String(v ?? "").trim().replaceAll(" ", "").replace(/^[A-Za-z]+/, "")
+
+// What adding with "Includi tesseramento" does (services/events/participants_service.py):
+// the card with this email, otherwise with this phone, is renewed; with no such card a new one
+// is created; a member already active is refused.
+export function cardOutcome(form, cards) {
+  const email = normalizeEmail(form?.email)
+  const phone = normalizePhone(form?.phone)
+  if (!email && !phone) return { kind: "incomplete" }
+  const byEmail = email ? (cards || []).find((c) => c.email === email) : null
+  const card = byEmail ?? (phone ? (cards || []).find((c) => c.phone === phone) : null)
+  if (!card) return { kind: "new" }
+  // The server treats a missing flag as active (MembershipResponseDTO default).
+  return { kind: card.subscription_valid === false ? "renew" : "active", card, by: byEmail ? "email" : "telefono" }
+}
+export const sameOutcome = (a, b) => a?.kind === b?.kind && a?.card?.id === b?.card?.id
+
+// The card fields of a new participant: a chosen card is only linked, never created or renewed.
+export const createMembershipFields = (form) => ({
+  membership_id: form.membership_id || null,
+  membership_included: !form.membership_id && Boolean(form.membership_included),
+})

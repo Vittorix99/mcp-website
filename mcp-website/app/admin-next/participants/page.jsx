@@ -142,12 +142,18 @@ function ParticipantsScreen() {
       const diff = participantDiff(form.initial, values)
       if ("price" in diff && diff.price === "") diff.price = null
       if (Object.keys(diff).length) {
-        unwrap(await updateParticipant(form.initial.id, { ...diff, event_id: eventId }))
+        const res = await updateParticipant(form.initial.id, { ...diff, event_id: eventId })
+        // Cards changed, or may have (the answer of a failed request is not proof): read them again.
+        if (diff.membership_id) data.participantsChanged()
+        unwrap(res)
         await data.syncParticipant(eventId, form.initial.id)
       }
     } else {
       const { membershipId, ...rest } = values
-      const created = unwrap(await createParticipant({ ...rest, price: rest.price === "" ? null : Number(rest.price), ticket_sent: false, location_sent: false, event_id: eventId }))
+      const res = await createParticipant({ ...rest, price: rest.price === "" ? null : Number(rest.price), ticket_sent: false, location_sent: false, event_id: eventId })
+      // A card may have been created or renewed even when the answer got lost.
+      if (rest.membership_included) data.participantsChanged()
+      const created = unwrap(res)
       data.participantsChanged()
       if (created?.id) await data.syncParticipant(eventId, created.id)
       else await loadAll()

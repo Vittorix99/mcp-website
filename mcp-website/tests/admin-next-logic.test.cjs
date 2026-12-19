@@ -750,3 +750,34 @@ test("leaving omaggio on edit asks for the price", async () => {
   assert.equal(m.validateParticipant({ ...form, payment_method: "omaggio" }, { creating: false, leavingGift: true }).price, undefined)
   assert.equal(m.applyPaymentMethod({ payment_method: "omaggio", price: 0 }, "cash", "").price, "")
 })
+
+test("add participant with membership: new, renew or refused, matched as the backend does", async () => {
+  const m = await load("lib/admin-next/participants.js")
+  const cards = [
+    { id: "old", email: "ada@x.it", phone: "+39111", subscription_valid: false },
+    { id: "on", email: "bo@x.it", phone: "+39222", subscription_valid: true },
+  ]
+  assert.equal(m.cardOutcome({ email: "", phone: " " }, cards).kind, "incomplete")
+  assert.equal(m.cardOutcome({ email: "new@x.it" }, cards).kind, "new")
+  const renew = m.cardOutcome({ email: " Ada@X.it " }, cards)
+  assert.deepEqual([renew.kind, renew.card.id, renew.by], ["renew", "old", "email"])
+  const active = m.cardOutcome({ email: "new@x.it", phone: "+39 222" }, cards)
+  assert.deepEqual([active.kind, active.card.id, active.by], ["active", "on", "telefono"])
+  assert.equal(m.cardOutcome({ email: "ada@x.it", phone: "+39222" }, cards).card.id, "old") // email wins
+  assert.equal(m.sameOutcome(renew, m.cardOutcome({ email: "ada@x.it" }, cards)), true)
+  assert.equal(m.sameOutcome(renew, m.cardOutcome({ email: "ada@x.it" }, [{ ...cards[0], subscription_valid: true }])), false)
+  assert.deepEqual(m.createMembershipFields({ membership_included: true }), { membership_id: null, membership_included: true })
+  assert.deepEqual(m.createMembershipFields({}), { membership_id: null, membership_included: false })
+  // A chosen card is only linked: never a renewal.
+  assert.deepEqual(m.createMembershipFields({ membership_id: "on", membership_included: true }), { membership_id: "on", membership_included: false })
+})
+
+test("edit participant: linking a card sends the card and no identity; a linked one is never relinked", async () => {
+  const { participantDiff } = await load("lib/admin-next/participants.js")
+  const original = { name: "Ada", email: "ada@x.it", price: 10, membershipId: null }
+  assert.deepEqual(participantDiff(original, { ...original, name: "Altro", price: 12, membership_id: "c1" }),
+    { membership_id: "c1", membership_included: true, price: 12 })
+  assert.deepEqual(participantDiff(original, { ...original, name: "Altro" }), { name: "Altro" })
+  const linked = { ...original, membershipId: "c0", membership_id: "c0", membership_included: true }
+  assert.deepEqual(participantDiff(linked, { ...linked, price: 12 }), { price: 12 })
+})
