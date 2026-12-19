@@ -43,12 +43,14 @@ def test_pending_mode(kind, data, expected):
     assert refusal(DeliveryMode.PENDING, {names[k]: v for k, v in data.items()}, kind) is expected
 
 
-def test_old_started_flag_is_sendable_once_it_cannot_be_running():
+def test_old_started_flag_without_an_outcome_is_uncertain_however_old_it_is():
     data = {"ticket_delivery_started": True, "ticket_sent": False}
-    assert refusal(DeliveryMode.PENDING, data, updated_at=OLD) is None
-    assert refusal(DeliveryMode.PENDING, data, updated_at=RECENT) is DeliveryOutcome.IN_PROGRESS
-    assert refusal(DeliveryMode.RESEND, data, updated_at=RECENT) is None
+    assert refusal(DeliveryMode.PENDING, data) is DeliveryOutcome.UNCERTAIN
+    assert effective_status(TICKET, data, NOW) == "uncertain"
+    assert refusal(DeliveryMode.RESEND, data, requested_at=NOW) is None
     assert refusal(DeliveryMode.AUTOMATIC, data) is DeliveryOutcome.ALREADY_SENT
+    assert effective_status(TICKET, {**data, "ticket_sent": True}, NOW) is None
+    assert refusal(DeliveryMode.PENDING, {**data, "ticket_delivery_status": "failed"}) is None
 
 
 @pytest.mark.parametrize("status", ["sent", "uncertain"])

@@ -46,23 +46,27 @@ class DeliveryKind:
 TICKET = DeliveryKind("ticket", "ticket_sent", "ticket_delivery_status", "ticket_delivery_at",
                       "ticket_delivery_started")
 OMAGGIO = DeliveryKind("omaggio", "omaggio_email_sent", "omaggio_delivery_status", "omaggio_delivery_at")
-DELIVERY_STATE_FIELDS = tuple(name for kind in (TICKET, OMAGGIO) for name in (kind.status_field, kind.at_field))
+# Written only by the claim and its outcome, never by an edit of the participant.
+DELIVERY_STATE_FIELDS = tuple(name for kind in (TICKET, OMAGGIO)
+                              for name in (kind.status_field, kind.at_field, kind.started_field) if name)
 
 
 def effective_status(kind: DeliveryKind, data: Mapping[str, Any], now: datetime) -> Optional[str]:
-    """Stored status, except that a claim nobody can still be working on reads as uncertain."""
+    """Stored status, except that an attempt whose outcome nobody can know any more reads as uncertain."""
     status, changed_at = data.get(kind.status_field), data.get(kind.at_field)
     if status == DeliveryOutcome.SENDING.value and (changed_at is None or now - changed_at > CLAIM_EXPIRES_AFTER):
+        return DeliveryOutcome.UNCERTAIN.value
+    # The version without statuses left only its flag: the email may have arrived, however long ago that was.
+    if status is None and kind.started_field and data.get(kind.started_field) and not data.get(kind.sent_field):
         return DeliveryOutcome.UNCERTAIN.value
     return status
 
 
 def delivery_refusal(kind: DeliveryKind, data: Mapping[str, Any], *, mode: DeliveryMode, now: datetime,
-                     requested_at: Optional[datetime] = None,
-                     updated_at: Optional[datetime] = None) -> Optional[DeliveryOutcome]:
+                     requested_at: Optional[datetime] = None) -> Optional[DeliveryOutcome]:
     """Why this delivery must not start, or None when it may."""
-    started_before = bool(kind.started_field and data.get(kind.started_field))
     if mode is DeliveryMode.AUTOMATIC:
+        started_before = bool(kind.started_field and data.get(kind.started_field))
         return DeliveryOutcome.ALREADY_SENT if data.get(kind.sent_field) or started_before else None
 
     status = effective_status(kind, data, now)
@@ -80,9 +84,6 @@ def delivery_refusal(kind: DeliveryKind, data: Mapping[str, Any], *, mode: Deliv
         return DeliveryOutcome.ALREADY_SENT
     if status == DeliveryOutcome.UNCERTAIN.value:
         return DeliveryOutcome.UNCERTAIN
-    if status is None and started_before and updated_at is not None and now - updated_at <= CLAIM_EXPIRES_AFTER:
-        # Claimed by the version without statuses: wait until it cannot be running any more, then it is sendable.
-        return DeliveryOutcome.IN_PROGRESS
     return None
 
 

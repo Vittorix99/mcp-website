@@ -28,6 +28,7 @@ class EventParticipant(FirestoreModel):
     omaggio_email_sent: bool = field(default=False, metadata={"firestore_name": "omaggio_email_sent"})
     omaggio_email_sent_at: Optional[Any] = field(default=None, metadata={"firestore_name": "omaggio_email_sent_at"})
     # Last delivery attempt (domain/delivery_rules.py); the repository never writes these from the model on update.
+    ticket_delivery_started: Optional[bool] = None
     ticket_delivery_status: Optional[str] = None
     ticket_delivery_at: Optional[Any] = None
     omaggio_delivery_status: Optional[str] = None

@@ -58,7 +58,7 @@ def apply_participant_update_dto_to_model(
 
 def participant_to_response(participant: EventParticipant) -> ParticipantResponseDTO:
     now = datetime.now(timezone.utc)
-    delivery = {name: getattr(participant, name) for name in DELIVERY_STATE_FIELDS}
+    delivery = {name: getattr(participant, name) for name in (*DELIVERY_STATE_FIELDS, TICKET.sent_field)}
     return ParticipantResponseDTO(
         id=participant.id,
         event_id=participant.event_id,

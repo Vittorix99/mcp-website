@@ -244,7 +244,7 @@ class ParticipantRepository:
                 raise ConflictError('Partecipante non più presente')
             now = datetime.now(timezone.utc)
             refusal = delivery_refusal(kind, snapshot.to_dict() or {}, mode=mode, now=now,
-                                       requested_at=requested_at, updated_at=snapshot.update_time)
+                                       requested_at=requested_at)
             if refusal is not None:
                 return refusal
             fields = {kind.status_field: DeliveryOutcome.SENDING.value, kind.at_field: now}

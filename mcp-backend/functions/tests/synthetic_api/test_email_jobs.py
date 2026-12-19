@@ -105,18 +105,22 @@ def test_background_tickets_contract_and_old_started_flag(env):
     job = env.deliver(body["jobId"])
     assert (job["type"], job["sent"], job["uncertain"], job["uncertain_ids"]) == ("send_ticket", 1, 1, ["vecchio"])
     assert sender.get().to_dict()["ticket_sent"] is True
-    # The emulator row was written a moment ago, so its old claim could still be running.
     assert old.get().to_dict().get("ticket_sent") is False
-    assert env.mail.count("omaggio") == env.mail.count("senzainvio") == 0
+    assert env.mail.count("omaggio") == env.mail.count("senzainvio") == env.mail.count("vecchio") == 0
 
 
-def test_old_started_flag_is_sent_once_it_is_no_longer_recent(env, monkeypatch):
-    from domain import delivery_rules
+def test_old_started_flag_is_shown_uncertain_and_sent_only_one_person_at_a_time(env):
     old = env.add("vecchio", omaggio=False, ticket_delivery_started=True)
-    monkeypatch.setattr(delivery_rules, "CLAIM_EXPIRES_AFTER", timedelta(0))
+    assert env.post("/people").get_json()[0]["ticket_delivery_status"] == "uncertain"
     job_id = env.post("/ticket", background=True, participantIds=["vecchio"]).get_json()["jobId"]
-    assert env.deliver(job_id)["sent"] == 1
-    assert old.get().to_dict()["ticket_sent"] is True
+    assert env.deliver(job_id)["uncertain_ids"] == ["vecchio"]
+    repo = ParticipantRepository()
+    edited = repo.get(env.event_id, "vecchio")
+    edited.riduzione, edited.ticket_delivery_started = True, False
+    repo.update_from_model(env.event_id, "vecchio", edited)
+    assert old.get().to_dict()["ticket_delivery_started"] is True and env.mail.count("vecchio") == 0
+    assert env.post("/ticket", participantId="vecchio").status_code == 200
+    assert env.mail.count("vecchio") == 1 and old.get().to_dict()["ticket_sent"] is True
 
 
 def test_single_ticket_contract_is_unchanged_and_ignores_the_old_flag(env):
