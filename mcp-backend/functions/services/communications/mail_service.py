@@ -1,5 +1,6 @@
 import logging
 import os
+import re
 import tempfile
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -150,8 +151,10 @@ class MailerSendMailService(MailService):
         if self.allowed_recipients is not None:
             recipient = email.to_email.strip().lower()
             single_recipient = recipient.count("@") == 1 and not any(char in recipient for char in ",;\r\n")
+            # "name+tag@domain" lands in the mailbox of "name@domain": it is allowed with it.
+            mailbox = re.sub(r"\+[^@]*@", "@", recipient)
             allowed = single_recipient and any(
-                recipient == entry or (entry.startswith("@") and recipient.endswith(entry))
+                recipient == entry or mailbox == entry or (entry.startswith("@") and recipient.endswith(entry))
                 for entry in self.allowed_recipients)
             if not allowed:
                 logger.warning("Email recipient denied by staging allowlist")

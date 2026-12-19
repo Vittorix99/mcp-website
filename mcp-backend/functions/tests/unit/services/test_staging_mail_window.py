@@ -90,6 +90,18 @@ def test_denied_recipient_uses_none_of_the_daily_mails(monkeypatch):
     assert sent == []
 
 
+@pytest.mark.parametrize("recipient,allowed", [
+    ("owned+staging-user-1@staging.example.test", True),
+    ("other+owned@staging.example.test", False),
+    ("owned+x@other.example.test", False),
+    ("owned+x@staging.example.test,other@x.test", False),
+])
+def test_plus_addresses_of_an_allowed_mailbox(monkeypatch, recipient, allowed):
+    send, sent = staging_service(monkeypatch, lambda: None)
+    assert send(recipient) is allowed
+    assert sent == ([recipient] if allowed else [])
+
+
 def test_production_never_asks_for_a_window():
     module = importlib.import_module("services.communications.mail_service")
     service = module.build_mail_service(load_runtime_settings({
