@@ -364,7 +364,7 @@ Note: usare questi endpoint per abilitare il login passwordless (magic link) per
 | `GET` | `/get_membership` | Dettaglio iscrizione. Query: `id` o `slug` |
 | `POST` | `/create_membership` | Crea nuova iscrizione |
 | `PUT` | `/update_membership` | Aggiorna iscrizione |
-| `POST` | `/merge_memberships` | Unisce due profili duplicati. Body: `{source_id, target_id}` |
+| `POST` | `/merge_memberships` | Unisce due profili duplicati. Body: `{source_id, target_id}`. Se solo la sorgente ha un account collegato (`uid`), la destinazione lo eredita solo se mantiene la stessa email; altrimenti resta scollegata e si ricollega al prossimo login verificato. Due `uid` diversi danno 409 |
 | `DELETE` | `/delete_membership` | Elimina iscrizione |
 | `POST` | `/renew_membership` | Rinnova la membership per l'anno corrente |
 | `POST` | `/send_membership_card` | Invia tessera associativa via email |

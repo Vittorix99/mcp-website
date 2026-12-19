@@ -180,9 +180,10 @@ class MembershipRepository(BaseRepository[Membership]):
                 raise NotFoundError('Membership sorgente o destinazione non trovata')
             source = self._model_from_snapshot(source_snap)
             target = self._model_from_snapshot(target_snap)
-            # A merge must not silently transfer a Firebase account binding.
-            if source.uid and source.uid != target.uid:
-                raise ConflictError('Account associato alla sorgente: verifica manuale richiesta')
+            # Two different account bindings need a manual decision. An unbound survivor keeps the
+            # source binding (combine_membership_models), so the account is not orphaned by the merge.
+            if source.uid and target.uid and source.uid != target.uid:
+                raise ConflictError('Entrambe le membership hanno un account diverso: verifica manuale richiesta')
             merged = combine_membership_models(source, target)
             linked = registrations([source_id, target_id], transaction)
             by_event = {}

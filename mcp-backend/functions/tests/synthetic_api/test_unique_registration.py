@@ -71,14 +71,13 @@ def test_membership_reassignment_rejects_duplicate_without_partial_edit(registra
     assert database_state() == before
 
 
-def test_pending_checkout_reserves_identity_as_well_as_seats(http, sample, gateway):
+def test_pending_checkout_is_replaced_by_the_same_person_starting_again(http, sample, gateway):
     first = create_order(http, sample)
-    before = database_state()
-    duplicate = http.post('/orders', json=order_payload(sample))
-    assert duplicate.status_code == 409, duplicate.get_json()
-    assert database_state() == before
-    assert gateway.create_calls == 1
-    assert http.post('/capture', json={'order_id': first}).status_code == 200
+    second = create_order(http, sample)
+    assert gateway.create_calls == 2
+    assert http.post('/capture', json={'order_id': first}).status_code == 409
+    assert gateway.capture_calls == 0
+    assert http.post('/capture', json={'order_id': second}).status_code == 200
     assert gateway.capture_calls == 1
 
 
@@ -210,9 +209,11 @@ def test_simultaneous_checkouts_reserve_same_identity_only_once(http, sample, ga
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         responses = list(pool.map(create, range(2)))
-    assert sorted(responses) == [201, 409]
-    assert gateway.create_calls == 1 and gateway.capture_calls == 0
-    assert len(list(db.collection('orders').stream())) == 1
+    # The later checkout of the same person replaces the earlier unpaid one: exactly one stays live.
+    assert responses and all(code in (201, 409) for code in responses) and 201 in responses
+    states = sorted(row.to_dict()['state'] for row in db.collection(
+        f'event_capacity/{sample.event.id}/reservations').stream())
+    assert states.count('reserved') == 1 and set(states) <= {'reserved', 'released'}
 
 
 def test_merge_reference_collision_rejects_before_updating_other_events(http, sample):
