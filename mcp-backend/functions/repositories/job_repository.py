@@ -64,7 +64,9 @@ def _start_exclusive_tx(transaction, collection, new_ref, job: EmailJob, stale_a
         if touched_at is None or now - touched_at > stale_after:
             stale.append(snap.reference)
             continue
-        if active.resend != job.resend or not set(job.participant_ids) <= set(active.participant_ids):
+        # Those it already failed on, or left to another run, will not be tried again by this job.
+        covered = set(active.participant_ids) - set(active.failed_ids) - set(active.in_progress_ids)
+        if active.resend != job.resend or not set(job.participant_ids) <= covered:
             raise ConflictError("Un altro invio è in corso per questo evento: riprova quando è terminato")
         if active.status == "queued":
             # Writing it again fires the trigger, in case the first event was lost.
