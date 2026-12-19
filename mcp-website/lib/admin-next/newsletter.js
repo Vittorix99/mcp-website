@@ -122,3 +122,23 @@ export function consentEventOptions(consents, titles = {}) {
   }
   return [...byId].map(([id, title]) => ({ id, title }))
 }
+
+// The optional overrides of the event template. An empty field stays out, so the template's
+// own default applies.
+export function templateOverrides(fields) {
+  return Object.fromEntries(
+    ["ctaUrl", "imageUrl", "logoUrl", "unsubscribeUrl"]
+      .map((key) => [key, String(fields?.[key] ?? "").trim()])
+      .filter(([, value]) => value),
+  )
+}
+
+// Custom field values of one subscriber, as [name, value] pairs.
+export function subscriberFields(subscriber) {
+  const fields = subscriber?.fields
+  if (!fields || typeof fields !== "object") return []
+  const text = (v) => (v == null || v === "" ? "—" : typeof v === "object" ? JSON.stringify(v) : String(v))
+  return Array.isArray(fields)
+    ? fields.map((f, i) => [f?.title ?? f?.name ?? String(i + 1), text(f?.value)])
+    : Object.entries(fields).map(([key, value]) => [key, text(value)])
+}

@@ -11,7 +11,7 @@ import { useNextEvents } from "@/hooks/use-admin-list"
 import { buildEventCampaignTemplate, getEventPublicUrl, getEventTemplateTypes } from "@/lib/event-email-templates"
 import { cancelSenderCampaignSchedule, copySenderCampaign, createSenderCampaign, deleteSenderCampaign, getSenderCampaign, getSenderCampaignStats, listSenderCampaigns, listSenderGroups, scheduleSenderCampaign, sendSenderCampaign, updateSenderCampaign } from "@/services/admin/sender"
 import { unwrap } from "@/lib/admin-next/api"
-import { EMPTY_CAMPAIGN, campaignFrom, campaignPayload, campaignStatus, extractHtml, groupIds, listOf, scheduleIso, statTotal, str, validateCampaign } from "@/lib/admin-next/newsletter"
+import { EMPTY_CAMPAIGN, campaignFrom, campaignPayload, campaignStatus, extractHtml, groupIds, listOf, scheduleIso, statTotal, str, templateOverrides, validateCampaign } from "@/lib/admin-next/newsletter"
 
 const day = (v) => (v && !Number.isNaN(new Date(v).getTime()) ? new Date(v).toLocaleDateString("it-IT") : "—")
 const eventImage = (e) => [e?.photoPath, e?.image].map((v) => String(v ?? "").trim()).find((v) => /^https?:\/\//i.test(v)) ?? ""
@@ -29,6 +29,14 @@ function GroupPicker({ groups, value, onChange, failed }) {
   )
 }
 
+const NO_OVERRIDES = { ctaUrl: "", imageUrl: "", logoUrl: "", unsubscribeUrl: "" }
+const OVERRIDES = [
+  ["ctaUrl", "Link del pulsante (CTA URL)", "Pagina dell'evento"],
+  ["imageUrl", "Immagine dell'evento (URL)", "Immagine dell'evento"],
+  ["logoUrl", "Logo (URL)", "https://musiconnectingpeople.com/logo_white.png"],
+  ["unsubscribeUrl", "Link o merge tag di disiscrizione", "{{unsubscribe_link}}"],
+]
+
 function CreateSheet({ open, onOpenChange, groups, groupsFailed, onCreated }) {
   const { events } = useNextEvents()
   const [form, setForm] = useState(EMPTY_CAMPAIGN)
@@ -36,13 +44,21 @@ function CreateSheet({ open, onOpenChange, groups, groupsFailed, onCreated }) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState("")
   const [tpl, setTpl] = useState({ eventId: "", type: "event_announcement", includeLineup: true })
-  useEffect(() => { if (open) { setForm(EMPTY_CAMPAIGN); setErrors({}); setNote("") } }, [open])
+  const [overrides, setOverrides] = useState(NO_OVERRIDES)
+  useEffect(() => { if (open) { setForm(EMPTY_CAMPAIGN); setErrors({}); setNote(""); setTpl((t) => ({ ...t, eventId: "" })); setOverrides(NO_OVERRIDES) } }, [open])
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+
+  // Another event starts from its own link and image; logo and unsubscribe stay as typed.
+  function pickEvent(eventId) {
+    const ev = events.find((e) => String(e.id) === eventId)
+    setTpl((t) => ({ ...t, eventId }))
+    setOverrides((o) => ({ ...o, ctaUrl: ev ? getEventPublicUrl(ev) || "" : "", imageUrl: ev ? eventImage(ev) : "" }))
+  }
 
   function generate() {
     const ev = events.find((e) => String(e.id) === tpl.eventId)
     if (!ev) { setNote("Scegli un evento per generare il modello."); return }
-    const built = buildEventCampaignTemplate({ type: tpl.type, event: ev, ctaUrl: getEventPublicUrl(ev), imageUrl: eventImage(ev), includeLineup: tpl.includeLineup })
+    const built = buildEventCampaignTemplate({ type: tpl.type, event: ev, ctaUrl: getEventPublicUrl(ev), imageUrl: eventImage(ev), ...templateOverrides(overrides), includeLineup: tpl.includeLineup })
     setForm((f) => ({ ...f, title: built.title, subject: built.subject, content_html: built.html }))
     setNote("")
   }
@@ -62,9 +78,11 @@ function CreateSheet({ open, onOpenChange, groups, groupsFailed, onCreated }) {
         <section className="an-box">
           <b>Parti da un evento (facoltativo)</b>
           <div className="an-form">
-            <label className="an-field"><span>Evento</span><select value={tpl.eventId} onChange={(e) => setTpl((t) => ({ ...t, eventId: e.target.value }))}><option value="">Scegli…</option>{events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}</select></label>
+            <label className="an-field"><span>Evento</span><select value={tpl.eventId} onChange={(e) => pickEvent(e.target.value)}><option value="">Scegli…</option>{events.map((e) => <option key={e.id} value={e.id}>{e.title}</option>)}</select></label>
             <label className="an-field"><span>Modello</span><select value={tpl.type} onChange={(e) => setTpl((t) => ({ ...t, type: e.target.value }))}>{getEventTemplateTypes().map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
             <label className="an-check wide"><input type="checkbox" checked={tpl.includeLineup} onChange={(e) => setTpl((t) => ({ ...t, includeLineup: e.target.checked }))} /> Includi la lineup</label>
+            {OVERRIDES.map(([key, label, fallback]) => <div className="wide" key={key}><label className="an-field"><span>{label}</span><input value={overrides[key]} onChange={(e) => setOverrides((o) => ({ ...o, [key]: e.target.value }))} placeholder={fallback} autoComplete="off" spellCheck={false} /></label></div>)}
+            <p className="wide"><small>Vuoto: vale il valore mostrato in grigio. Per le immagini serve un indirizzo http(s).</small></p>
           </div>
           <div className="an-actions"><button type="button" className="an-btn" onClick={generate}>Genera il modello</button></div>
         </section>

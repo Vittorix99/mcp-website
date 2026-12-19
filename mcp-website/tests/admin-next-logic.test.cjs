@@ -799,3 +799,17 @@ test("members-only discount: payload, validation and labels as the old page", as
   assert.equal(m.usageLabel({ usedCount: 1, maxUses: 2 }), "1 / 2")
   assert.equal(m.restrictedTo({ restrictedEmail: "a@x.it" }), "a@x.it")
 })
+
+test("campaign template: only the filled overrides are passed, trimmed", async () => {
+  const { templateOverrides } = await load("lib/admin-next/newsletter.js")
+  assert.deepEqual(templateOverrides({ ctaUrl: " https://a.it ", imageUrl: "", logoUrl: "  ", unsubscribeUrl: "{{unsubscribe_url}}" }),
+    { ctaUrl: "https://a.it", unsubscribeUrl: "{{unsubscribe_url}}" })
+  assert.deepEqual(templateOverrides(undefined), {})
+})
+
+test("subscriber custom fields: object or list, empty values as a dash", async () => {
+  const { subscriberFields } = await load("lib/admin-next/newsletter.js")
+  assert.deepEqual(subscriberFields({ fields: { city: "Roma", n: 0, x: null } }), [["city", "Roma"], ["n", "0"], ["x", "—"]])
+  assert.deepEqual(subscriberFields({ fields: [{ title: "Città", value: "Roma" }] }), [["Città", "Roma"]])
+  assert.deepEqual(subscriberFields({}), [])
+})
