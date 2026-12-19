@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import { confirmationMatches } from "@/lib/admin-next/confirm"
 
@@ -11,6 +11,9 @@ export function ConfirmDialog({ open, onOpenChange, title, children, confirmLabe
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const allowed = !disabled && (!requireText || confirmationMatches(requireText, typed))
+
+  // Also when the screen closes it (event change): nothing typed or failed carries over.
+  useEffect(() => { if (!open) { setTyped(""); setError("") } }, [open])
 
   async function run() {
     if (!allowed || busy) return

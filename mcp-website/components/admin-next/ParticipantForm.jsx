@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import * as Dialog from "@radix-ui/react-dialog"
 import { useAdminList } from "@/hooks/use-admin-list"
 import { matchesQuery } from "@/lib/admin-next/list"
-import { LINKED_LOCKED, PAYMENT_OPTIONS, applyPaymentMethod, isLinked, maskBirthdate, validateParticipant } from "@/lib/admin-next/participants"
+import { LINKED_LOCKED, PAYMENT_OPTIONS, applyPaymentMethod, isLinked, isOmaggio, maskBirthdate, ticketOnCreate, validateParticipant } from "@/lib/admin-next/participants"
 
 const NO_CARDS = []
 const EMPTY = { name: "", surname: "", email: "", phone: "", birthdate: "", gender: "", price: "", payment_method: "", riduzione: false, send_ticket_on_create: false }
@@ -55,7 +55,7 @@ export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPr
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.type === "checkbox" ? e.target.checked : e.target.value }))
   const lock = (key) => locked && LINKED_LOCKED.includes(key)
-  const setMethod = (e) => setForm((f) => applyPaymentMethod(f, e.target.value, editing ? initial.price : defaultPrice))
+  const setMethod = (e) => setForm((f) => applyPaymentMethod(f, e.target.value, editing ? (Number(initial.price) > 0 ? initial.price : "") : defaultPrice))
 
   function pickCard(card) {
     setForm((f) => ({ ...f, name: card.name ?? "", surname: card.surname ?? "", email: card.email ?? "", phone: card.phone ?? "", birthdate: card.birthdate ?? "", membership_id: card.id }))
@@ -65,13 +65,13 @@ export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPr
   async function submit(e) {
     e.preventDefault()
     if (check) return
-    const found = validateParticipant(form, { creating: !editing })
+    const found = validateParticipant(form, { creating: !editing, leavingGift: editing && isOmaggio(initial) })
     setErrors(found)
     if (Object.keys(found).length) return
     setBusy(true)
     setSubmitError("")
     try {
-      await onSubmit(form)
+      await onSubmit(editing ? form : { ...form, send_ticket_on_create: ticketOnCreate(form) })
       onOpenChange(false)
     } catch (err) {
       setSubmitError(err?.message || "Salvataggio non riuscito.")
@@ -127,7 +127,7 @@ export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPr
                 </select>
               </Field></div>
               <label className="an-check wide"><input type="checkbox" checked={Boolean(form.riduzione)} onChange={set("riduzione")} /> Riduzione</label>
-              {!editing ? <label className="an-check wide"><input type="checkbox" checked={Boolean(form.send_ticket_on_create)} onChange={set("send_ticket_on_create")} /> Invia il biglietto al salvataggio</label> : null}
+              {!editing && form.payment_method !== "omaggio" ? <label className="an-check wide"><input type="checkbox" checked={Boolean(form.send_ticket_on_create)} onChange={set("send_ticket_on_create")} /> Invia il biglietto al salvataggio</label> : null}
             </div>
             </fieldset>
             {submitError ? <p className="an-note" role="alert" style={{ border: "2px solid var(--an-red)", background: "var(--an-white)", fontWeight: 700 }}>{submitError}</p> : null}

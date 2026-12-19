@@ -127,6 +127,19 @@ export function applyPaymentMethod(form, method, fallbackPrice) {
 // The row an edit form is built from: only from a list that was just read.
 export const freshRow = (res, id) => (res?.status === "fresh" ? res.data?.find((p) => p.id === id) ?? null : null)
 
+// Send confirmations: only for the event they were opened on, with that event's list just read.
+export const sendAllowed = ({ openedFor, eventId, listEventId, check }) =>
+  Boolean(openedFor) && check === "fresh" && openedFor === eventId && listEventId === eventId
+
+// One omaggio email: only an explicit "Rimanda" on someone already sent may send again.
+export const singleSendSkip = (sentWhenOpened) => !sentWhenOpened
+
+// A network or server failure does not say whether the email left.
+export const ambiguousSend = (res) => Boolean(res?.error) && (res.status === 0 || res.status >= 500)
+
+// A gift never gets the standard ticket, whatever the checkbox held.
+export const ticketOnCreate = (form) => form.payment_method !== "omaggio" && Boolean(form.send_ticket_on_create)
+
 export const hasEmail = (p) => Boolean(String(p?.email ?? "").trim())
 
 // How many omaggio emails one "send" produces, in the server's order:
@@ -185,7 +198,7 @@ export function participantDiff(original, edited) {
   return diff
 }
 
-export function validateParticipant(f, { creating }) {
+export function validateParticipant(f, { creating, leavingGift = false }) {
   const errors = {}
   if (!String(f.name ?? "").trim()) errors.name = "Inserisci il nome"
   if (!String(f.surname ?? "").trim()) errors.surname = "Inserisci il cognome"
@@ -196,6 +209,8 @@ export function validateParticipant(f, { creating }) {
   if (bd && !/^\d{2}-\d{2}-\d{4}$/.test(bd)) errors.birthdate = "Usa il formato GG-MM-AAAA"
   else if (!bd && creating) errors.birthdate = "Serve la data di nascita: senza, il sistema la rifiuta come minorenne"
   if (f.price !== "" && f.price != null && !(Number(f.price) >= 0)) errors.price = "Importo non valido"
+  // Editing an omaggio into a paid method: the price must be typed, not kept at 0.
+  if (leavingGift && f.payment_method !== "omaggio" && (f.price === "" || f.price == null)) errors.price = "Inserisci l'importo"
   if (creating && !f.payment_method) errors.payment_method = "Scegli il metodo di pagamento"
   return errors
 }

@@ -8,6 +8,8 @@ import { StatusLabel } from "@/components/admin-next/StatusLabel"
 import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
 import { useAdminData, useNextEvents, useNextParticipants } from "@/hooks/use-admin-list"
 import { useLocationJob } from "@/hooks/use-location-job"
+import { useSendCheck } from "@/hooks/use-send-check"
+import { SendCheckNote } from "@/components/admin-next/SendCheckNote"
 import { useSelectedEvent } from "@/hooks/use-selected-event"
 import { useError } from "@/contexts/errorContext"
 import { endpoints } from "@/config/endpoints"
@@ -17,7 +19,7 @@ import { unwrap } from "@/lib/admin-next/api"
 import { PAYMENT_OPTIONS } from "@/lib/admin-next/participants"
 import { deactivateScanToken, generateScanToken, manualEntry, verifyScanToken } from "@/services/admin/entrance"
 import { EMPTY_LOCATION, canSendLocation, checkinList, entryRoute, normalizeLocation, packScanToken, readScanToken, scanTokenKey } from "@/lib/admin-next/entrance"
-import { enteredCount, locationRecipients, maskBirthdate, priceForMethod, validateParticipant } from "@/lib/admin-next/participants"
+import { enteredCount, locationRecipients, maskBirthdate, priceForMethod, sendAllowed, validateParticipant } from "@/lib/admin-next/participants"
 
 const time = (d) => d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })
 
@@ -139,7 +141,7 @@ function QuickAdd({ event, onCreated }) {
   )
 }
 
-function LocationBox({ eventId, participants, send, job }) {
+function LocationBox({ eventId, listEventId, refresh, participants, send, job }) {
   const { setError } = useError()
   const [data, setData] = useState(EMPTY_LOCATION)
   const [published, setPublished] = useState(false)
@@ -148,8 +150,11 @@ function LocationBox({ eventId, participants, send, job }) {
   const [saving, setSaving] = useState(false)
   const [togglingPublished, setTogglingPublished] = useState(false)
   const [note, setNote] = useState("")
-  const [confirm, setConfirm] = useState(false)
-  const running = job.status === "running"
+  const [confirmFor, setConfirmFor] = useState(null) // the event the confirmation was opened on
+  const confirmOpen = confirmFor === eventId
+  useEffect(() => { setConfirmFor(null) }, [eventId])
+  const { check, retry } = useSendCheck(confirmOpen, refresh)
+  const running = job.status === "running" || job.status === "queued"
 
   const load = useCallback(() => {
     let live = true
@@ -218,13 +223,14 @@ function LocationBox({ eventId, participants, send, job }) {
               </div>
             ) : job.status === "completed" ? <p role="status" style={{ marginTop: 8 }}>Invio completato: {job.sent} inviati{job.failed ? `, ${job.failed} falliti` : ""}.</p> : null}
             <div className="an-actions" style={{ marginTop: 8 }}>
-              <button type="button" className="an-btn primary" disabled={running || !canSendLocation(data) || toSend === 0} onClick={() => setConfirm(true)}>Invia a tutti</button>
+              <button type="button" className="an-btn primary" disabled={running || !canSendLocation(data) || toSend === 0} onClick={() => setConfirmFor(eventId)}>Invia a tutti</button>
             </div>
             {!canSendLocation(data) ? <p>Salva prima l&apos;indirizzo preciso per poter inviare.</p> : null}
           </div>
         </>
       )}
-      <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Inviare la posizione a tutti?" confirmLabel={`Invia a ${toSend} ${people}`} onConfirm={() => send({ message: data.message || undefined })}>
+      <ConfirmDialog open={confirmOpen} onOpenChange={(o) => !o && setConfirmFor(null)} title="Inviare la posizione a tutti?" confirmLabel={`Invia a ${toSend} ${people}`} disabled={!sendAllowed({ openedFor: confirmFor, eventId, listEventId, check }) || toSend === 0} onConfirm={() => send({ message: data.message || undefined })}>
+        <SendCheckNote check={check} onRetry={retry} />
         <p>Parte un&apos;email a {toSend} {people}, omaggi compresi. Non si può annullare.</p>
       </ConfirmDialog>
     </section>
@@ -235,7 +241,7 @@ function EntranceScreen() {
   const { events, loading, failed: eventsFailed, refresh: refreshEvents } = useNextEvents()
   const { event, select } = useSelectedEvent(events)
   const eventId = event?.id
-  const { participants, refresh: loadAll, failed, ready, refreshing } = useNextParticipants(eventId)
+  const { participants, eventId: listEventId, refresh: loadAll, failed, ready, refreshing } = useNextParticipants(eventId)
   const data = useAdminData()
   const { send: sendLocationToAll, job } = useLocationJob(eventId, loadAll)
   const { setError } = useError()
@@ -302,7 +308,7 @@ function EntranceScreen() {
         </div>
         <div className="an-stack">
           <QuickAdd event={event} onCreated={async (id) => { data.participantsChanged(); if (id) await data.syncParticipant(eventId, id); else await loadAll() }} />
-          <LocationBox eventId={eventId} participants={participants} send={sendLocationToAll} job={job} />
+          <LocationBox eventId={eventId} listEventId={listEventId} refresh={loadAll} participants={participants} send={sendLocationToAll} job={job} />
         </div>
       </div>
     </>

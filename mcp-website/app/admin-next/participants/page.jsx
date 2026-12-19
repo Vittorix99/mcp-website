@@ -46,6 +46,10 @@ const FLAG = [["all", "Tutti"], ["yes", "Sì"], ["no", "No"]]
 
 const OmaggioStatus = ({ sent }) => <StatusLabel tone={sent ? "ok" : "todo"}>{sent ? "Email omaggio inviata" : "Email omaggio non inviata"}</StatusLabel>
 
+const SendResult = ({ result }) => (
+  <div className="an-note" role={result.warn ? "alert" : "status"} style={result.warn ? { border: "2px solid var(--an-red)", background: "var(--an-white)", fontWeight: 700 } : undefined}><p>{result.text}</p></div>
+)
+
 function FlagSelect({ label, value, onChange }) {
   return (
     <label className="an-field">
@@ -60,7 +64,7 @@ function ParticipantsScreen() {
   const { event, select } = useSelectedEvent(events)
   const eventId = event?.id
   const params = useSearchParams()
-  const { participants, loading, failed, ready, refreshing, refresh: loadAll } = useNextParticipants(eventId)
+  const { participants, eventId: listEventId, loading, failed, ready, refreshing, refresh: loadAll } = useNextParticipants(eventId)
   const data = useAdminData()
   const { filters, update: setFilters, reset } = useAdminFilters("participants", PARTICIPANT_FILTER_DEFAULTS)
 
@@ -73,8 +77,14 @@ function ParticipantsScreen() {
   const [omaggioSend, setOmaggioSend] = useState(null) // { participant } for one, { participant: null } for all
   const [omaggioDone, setOmaggioDone] = useState(null) // { participantId, text }
 
-  // The entry time and the last result belong to one event only.
-  useEffect(() => { setEntryTime(""); setOmaggioDone(null) }, [eventId])
+  // Open dialogs, the entry time and the last result belong to one event only (also on browser back/forward).
+  useEffect(() => {
+    setEntryTime("")
+    setOmaggioDone(null)
+    setOmaggioSend(null)
+    setConfirmDelete(false)
+    setForm((f) => (f.open ? { ...f, open: false } : f))
+  }, [eventId])
 
   useEffect(() => { if (params.get("add") === "1" && eventId) setForm({ open: true, initial: null }) }, [params, eventId])
 
@@ -219,11 +229,11 @@ function ParticipantsScreen() {
       {filters.omaggi ? (
         <div className="an-actions" style={{ marginBottom: 12 }}>
           <button type="button" className="an-btn primary" onClick={(e) => openAdd(e, OMAGGIO_PRESET)}>Aggiungi omaggio</button>
-          <button type="button" className="an-btn" disabled={!omaggioRecipients(participants, { skipAlreadySent: false }).send} onClick={() => { setOmaggioDone(null); setOmaggioSend({ participant: null }) }}>Invia email omaggi…</button>
+          <button type="button" className="an-btn" disabled={!omaggioRecipients(participants, { skipAlreadySent: false }).send} onClick={() => { setOmaggioDone(null); setOmaggioSend({ eventId, participant: null }) }}>Invia email omaggi…</button>
           <span className="an-count">{omaggi.filter((p) => !p.omaggio_email_sent).length} email omaggio da inviare</span>
         </div>
       ) : null}
-      {omaggioDone && !omaggioDone.participantId ? <div className="an-note" role="status"><p>{omaggioDone.text}</p></div> : null}
+      {omaggioDone && !omaggioDone.participantId ? <SendResult result={omaggioDone} /> : null}
 
       {(failed && ready) || eventsFailed ? <StaleNotice onRetry={() => { loadAll(); refreshEvents() }} busy={refreshing} /> : null}
       {failed && !ready ? <ErrorState onRetry={loadAll}>I partecipanti non si sono caricati.</ErrorState> : loading && !participants.length ? <LoadingList /> : page.total === 0 ? (
@@ -253,10 +263,10 @@ function ParticipantsScreen() {
               {current.membershipId || current.membership_id ? <Link href={`/admin-next/memberships?id=${encodeURIComponent(current.membershipId || current.membership_id)}`}>Vai alla tessera</Link> : null}
               {current.ticket_pdf_url ? <button type="button" className="an-btn quiet" onClick={() => downloadStorageFile(current.ticket_pdf_url)}>Scarica il biglietto (PDF)</button> : null}
             </div>
-            {omaggioDone?.participantId === current.id ? <div className="an-note" role="status"><p>{omaggioDone.text}</p></div> : null}
+            {omaggioDone?.participantId === current.id ? <SendResult result={omaggioDone} /> : null}
             <div className="an-actions">
               {isOmaggio(current)
-                ? <button type="button" className="an-btn primary" disabled={!hasEmail(current)} onClick={() => { setOmaggioDone(null); setOmaggioSend({ participant: current }) }}>{current.omaggio_email_sent ? "Reinvia l'email omaggio" : "Invia l'email omaggio"}</button>
+                ? <button type="button" className="an-btn primary" disabled={!hasEmail(current)} onClick={() => { setOmaggioDone(null); setOmaggioSend({ eventId, participant: current }) }}>{current.omaggio_email_sent ? "Reinvia l'email omaggio" : "Invia l'email omaggio"}</button>
                 : <button type="button" className="an-btn primary" disabled={sending} onClick={() => ticket(current)}>{current.ticket_sent ? "Reinvia il biglietto" : "Invia il biglietto"}</button>}
               <button type="button" className="an-btn" disabled={sending} onClick={() => location(current)}>{current.location_sent ? "Reinvia la posizione" : "Invia la posizione"}</button>
               <button type="button" className="an-btn" onClick={() => openEdit(current)}>Modifica</button>
@@ -279,13 +289,13 @@ function ParticipantsScreen() {
 
       <ParticipantForm open={form.open} onOpenChange={(o) => setForm((f) => ({ ...f, open: o }))} initial={form.initial} preset={form.preset} defaultPrice={event?.price} onSubmit={save} check={form.check} onRetry={() => openEdit(form.initial)} />
 
-      {omaggioSend ? (
+      {omaggioSend && omaggioSend.eventId === eventId ? (
         <OmaggioEmailDialog
-          eventId={eventId} participant={omaggioSend.participant} participants={participants}
+          eventId={omaggioSend.eventId} currentEventId={eventId} listEventId={listEventId} refresh={loadAll} participant={omaggioSend.participant} participants={participants}
           entryTime={entryTime} onEntryTime={setEntryTime}
           reload={() => (omaggioSend.participant ? data.syncParticipant(eventId, omaggioSend.participant.id) : loadAll())}
           onClose={() => setOmaggioSend(null)}
-          onSent={(text) => setOmaggioDone({ participantId: omaggioSend.participant?.id ?? null, text })}
+          onSent={(done) => setOmaggioDone({ participantId: omaggioSend.participant?.id ?? null, ...done })}
         />
       ) : null}
     </>

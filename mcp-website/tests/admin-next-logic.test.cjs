@@ -725,3 +725,29 @@ test("participant edit: the form row comes only from a list just read", async ()
   assert.equal(m.freshRow({ status: "fresh", data }, "p2"), null)
   assert.deepEqual(m.freshRow({ status: "fresh", data }, "p1"), data[0])
 })
+
+test("send confirmations: event match, skip flag, ambiguous failure, gift ticket", async () => {
+  const m = await load("lib/admin-next/participants.js")
+  const ok = { openedFor: "e1", eventId: "e1", listEventId: "e1", check: "fresh" }
+  assert.equal(m.sendAllowed(ok), true)
+  for (const change of [{ eventId: "e2" }, { listEventId: "e2" }, { openedFor: null }, { check: "checking" }, { check: "failed" }]) {
+    assert.equal(m.sendAllowed({ ...ok, ...change }), false, JSON.stringify(change))
+  }
+  assert.equal(m.singleSendSkip(false), true)
+  assert.equal(m.singleSendSkip(true), false)
+  assert.equal(m.ambiguousSend({ error: "x", status: 502 }), true)
+  assert.equal(m.ambiguousSend({ error: "x", status: 0 }), true)
+  assert.equal(m.ambiguousSend({ error: "x", status: 400 }), false)
+  assert.equal(m.ambiguousSend({ sent: 1 }), false)
+  assert.equal(m.ticketOnCreate({ payment_method: "omaggio", send_ticket_on_create: true }), false)
+  assert.equal(m.ticketOnCreate({ payment_method: "cash", price: 0, send_ticket_on_create: true }), true)
+})
+
+test("leaving omaggio on edit asks for the price", async () => {
+  const m = await load("lib/admin-next/participants.js")
+  const form = { name: "A", surname: "B", email: "a@b.it", birthdate: "", payment_method: "cash", price: "" }
+  assert.ok(m.validateParticipant(form, { creating: false, leavingGift: true }).price)
+  assert.equal(m.validateParticipant({ ...form, price: "0" }, { creating: false, leavingGift: true }).price, undefined)
+  assert.equal(m.validateParticipant({ ...form, payment_method: "omaggio" }, { creating: false, leavingGift: true }).price, undefined)
+  assert.equal(m.applyPaymentMethod({ payment_method: "omaggio", price: 0 }, "cash", "").price, "")
+})
