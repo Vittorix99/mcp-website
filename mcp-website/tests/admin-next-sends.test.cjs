@@ -48,3 +48,41 @@ test("single send: the server status shows on the row without a local send", asy
   assert.equal(rowSend("ticket", { ticket_delivery_status: "sending" }, { phase: "failed" }).phase, "sending")
   assert.equal(rowSend("omaggio", { omaggio_delivery_status: "sent" }), null)
 })
+
+test("job view: running, interrupted after 2 minutes without updates, completed with its lists", async () => {
+  const { jobView, latestJob } = await load("lib/admin-next/email-job.js")
+  const now = Date.parse("2026-12-19T12:00:00Z")
+  const at = (secondsAgo) => ({ toMillis: () => now - secondsAgo * 1000 })
+  const view = (job) => jobView({ id: "j", created_at: at(600), ...job }, now)
+  assert.equal(jobView(null).state, "idle")
+  assert.equal(view({ status: "queued", updated_at: at(10) }).state, "running")
+  assert.equal(view({ status: "running", updated_at: at(119) }).state, "running")
+  assert.equal(view({ status: "running", updated_at: at(121) }).state, "interrupted")
+  assert.equal(view({ status: "queued", updated_at: at(121) }).state, "interrupted")
+  assert.equal(view({ status: "failed", updated_at: at(1) }).state, "interrupted")
+  const done = view({ status: "completed", updated_at: at(500), total: 3, sent: 1, failed: 1, uncertain: 1, failed_ids: ["a"], uncertain_ids: ["b"] })
+  assert.deepEqual([done.state, done.sent, done.total, done.failedIds, done.uncertainIds, done.old], ["completed", 1, 3, ["a"], ["b"], false])
+  assert.equal(view({ status: "completed", updated_at: at(90000) }).old, true)
+  const jobs = [{ id: "old", type: "send_ticket", created_at: at(100) }, { id: "new", type: "send_ticket", created_at: at(5) }, { id: "loc", type: "send_location", created_at: at(1) }]
+  assert.equal(latestJob(jobs, "send_ticket").id, "new")
+})
+
+test("bulk tickets: only pending ones; uncertain or running are never sent in bulk", async () => {
+  const { ticketRecipients, namesFor, startedJobId } = await load("lib/admin-next/email-job.js")
+  const list = [
+    { id: "a", email: "a@x.it" },
+    { id: "b", email: "b@x.it", ticket_sent: true },
+    { id: "c", email: "c@x.it", ticket_delivery_status: "uncertain" },
+    { id: "d", email: "d@x.it", ticket_delivery_status: "sending" },
+    { id: "e", email: "e@x.it", payment_method: "omaggio" },
+    { id: "f", email: "f@x.it", send_ticket_on_create: false },
+    { id: "g", email: "" },
+    { id: "h", email: "h@x.it", ticket_delivery_status: "failed" },
+  ]
+  assert.deepEqual(ticketRecipients(list), { ids: ["a", "g", "h"], uncertain: 2, noEmail: 1 })
+  assert.deepEqual(namesFor(["a", "zz"], [{ id: "a", name: "Ada", surname: "Rossi" }]), ["Ada Rossi", "persona non più in elenco"])
+  assert.equal(startedJobId({ jobId: "j1" }), "j1")
+  assert.throws(() => startedJobId({ error: "x", status: 0 }), /potrebbe essere partito/)
+  assert.throws(() => startedJobId({ error: "Un altro invio è in corso", status: 409 }), /Un altro invio/)
+  assert.throws(() => startedJobId({ message: "ok", sent: 3 }), /non ha avviato/)
+})

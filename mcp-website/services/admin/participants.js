@@ -68,3 +68,12 @@ export async function sendOmaggioEmailsService(eventId, entryTime, options = {})
     skipAlreadySent,
   });
 }
+
+// Background send to everyone: the server answers with the job to follow.
+export async function startTicketJobService({ eventId, participantIds }) {
+  return safeFetch(endpoints.admin.sendTicket, 'POST', { event_id: eventId, background: true, participantIds });
+}
+
+export async function startOmaggioJobService({ eventId, entryTime }) {
+  return safeFetch(endpoints.admin.sendOmaggioEmails, 'POST', { event_id: eventId, background: true, entryTime, skipAlreadySent: true });
+}

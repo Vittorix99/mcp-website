@@ -691,13 +691,12 @@ test("omaggi: send-all count, result summary and location recipients", async () 
     { id: "4", payment_method: "cash", email: "c@x.it" },
     { id: "5", payment_method: "cash", email: "d@x.it", location_sent: true },
   ]
-  assert.deepEqual(m.omaggioRecipients(list), { send: 1, skipped: 1, noEmail: 1 })
-  assert.deepEqual(m.omaggioRecipients(list, { skipAlreadySent: false }), { send: 2, skipped: 0, noEmail: 1 })
-  assert.deepEqual(m.omaggioRecipients(null), { send: 0, skipped: 0, noEmail: 0 })
-
-  assert.equal(m.omaggioSummary({ sent: 2, failed: 0, skipped: 0, total: 2 }), "Email omaggio: 2 inviate su 2 omaggi, 0 saltate perché già inviate, 0 non riuscite.")
-  assert.equal(m.omaggioSummary({ sent: 1, failed: 1, skipped: 1, total: 3 }), "Email omaggio: 1 inviata su 3 omaggi, 1 saltata perché già inviata, 1 non riuscita.")
-  assert.match(m.omaggioSummary({}), /non ha confermato/)
+  assert.deepEqual(m.omaggioRecipients(list), { send: 1, skipped: 1, noEmail: 1, uncertain: 0 })
+  assert.deepEqual(m.omaggioRecipients(null), { send: 0, skipped: 0, noEmail: 0, uncertain: 0 })
+  assert.deepEqual(m.omaggioRecipients([
+    { payment_method: "omaggio", email: "a@x.it", omaggio_delivery_status: "uncertain" },
+    { payment_method: "omaggio", email: "b@x.it", omaggio_delivery_status: "sent" },
+  ]), { send: 0, skipped: 1, noEmail: 0, uncertain: 1 })
 
   // The backend emails everyone with an address and no location yet, gifts included.
   assert.equal(m.locationRecipients(list), 3)

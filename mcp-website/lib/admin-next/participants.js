@@ -142,25 +142,19 @@ export const ticketOnCreate = (form) => form.payment_method !== "omaggio" && Boo
 
 export const hasEmail = (p) => Boolean(String(p?.email ?? "").trim())
 
-// How many omaggio emails one "send" produces, in the server's order:
-// already sent is skipped first, then a missing address fails.
-export function omaggioRecipients(list, { skipAlreadySent = true } = {}) {
-  const count = { send: 0, skipped: 0, noEmail: 0 }
+// How many omaggio emails one "send to everyone" produces, in the server's order:
+// already sent is skipped first, an uncertain or running delivery is never repeated, a missing address fails.
+export function omaggioRecipients(list) {
+  const count = { send: 0, skipped: 0, noEmail: 0, uncertain: 0 }
   for (const p of list || []) {
     if (!isOmaggio(p)) continue
-    if (skipAlreadySent && p.omaggio_email_sent) count.skipped += 1
+    const status = p.omaggio_delivery_status
+    if (p.omaggio_email_sent || status === "sent") count.skipped += 1
+    else if (status === "uncertain" || status === "sending") count.uncertain += 1
     else if (!hasEmail(p)) count.noEmail += 1
     else count.send += 1
   }
   return count
-}
-
-export function omaggioSummary(res) {
-  const { sent, total, skipped, failed } = res || {}
-  if (![sent, total, skipped, failed].every(Number.isFinite)) {
-    return "Il server non ha confermato quante email sono partite: controlla lo stato di ogni omaggio."
-  }
-  return `Email omaggio: ${sent} ${sent === 1 ? "inviata" : "inviate"} su ${total} ${total === 1 ? "omaggio" : "omaggi"}, ${skipped} ${skipped === 1 ? "saltata perché già inviata" : "saltate perché già inviate"}, ${failed} ${failed === 1 ? "non riuscita" : "non riuscite"}.`
 }
 
 // "Invia a tutti" la posizione: the server emails everyone with an address who has not

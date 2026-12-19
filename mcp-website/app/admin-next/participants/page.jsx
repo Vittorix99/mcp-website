@@ -12,13 +12,17 @@ import { DetailPanel, Facts } from "@/components/admin-next/DetailPanel"
 import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
 import { EventPicker } from "@/components/admin-next/EventPicker"
 import { ParticipantForm } from "@/components/admin-next/ParticipantForm"
-import { OmaggioEmailDialog } from "@/components/admin-next/OmaggioEmailDialog"
+import { EntryTimeField, OmaggioEmailDialog } from "@/components/admin-next/OmaggioEmailDialog"
 import { useAdminData, useNextEvents, useNextParticipants } from "@/hooks/use-admin-list"
-import { createParticipant, deleteParticipant, sendLocationToParticipant, sendTicketToParticipant, updateParticipant } from "@/services/admin/participants"
+import { createParticipant, deleteParticipant, sendLocationToParticipant, sendTicketToParticipant, startOmaggioJobService, startTicketJobService, updateParticipant } from "@/services/admin/participants"
 import { unwrap } from "@/lib/admin-next/api"
 import { useAdminFilters } from "@/hooks/use-admin-filters"
 import { useSelectedEvent } from "@/hooks/use-selected-event"
 import { useRowSends } from "@/hooks/use-row-sends"
+import { useEmailJob } from "@/hooks/use-email-job"
+import { EmailJobBox } from "@/components/admin-next/EmailJobBox"
+import { BulkSendDialog } from "@/components/admin-next/BulkSendDialog"
+import { MAX_JOB_RECIPIENTS, ticketRecipients } from "@/lib/admin-next/email-job"
 import { exportParticipantsToExcel } from "@/lib/excel"
 import { downloadStorageFile } from "@/config/firebaseStorage"
 import { formatEuro } from "@/lib/admin-next/format"
@@ -83,14 +87,16 @@ function ParticipantsScreen() {
   const [resend, setResend] = useState(null) // { kind, id }: an uncertain send to repeat
   const sends = useRowSends(eventId, data)
   const [entryTime, setEntryTime] = useState("")
-  const [omaggioSend, setOmaggioSend] = useState(null) // { participant } for one, { participant: null } for all
-  const [omaggioDone, setOmaggioDone] = useState(null) // { participantId, text }
+  const [omaggioSend, setOmaggioSend] = useState(null) // { participant }
+  const [bulk, setBulk] = useState(null) // { kind, eventId, ids? }: a "send to everyone" confirmation
+  const ticketJob = useEmailJob(eventId, "ticket", loadAll)
+  const omaggioJob = useEmailJob(eventId, "omaggio", loadAll)
 
   // Open dialogs, the entry time and the last result belong to one event only (also on browser back/forward).
   useEffect(() => {
     setEntryTime("")
-    setOmaggioDone(null)
     setOmaggioSend(null)
+    setBulk(null)
     setConfirmDelete(false)
     setResend(null)
     setForm((f) => (f.open ? { ...f, open: false } : f))
@@ -145,6 +151,17 @@ function ParticipantsScreen() {
     if (sends.of(kind, p)?.phase === "uncertain") setResend({ kind, id: p.id })
     else sends.start(kind, p, wasSent(kind, p), REQUESTS[kind](p))
   }
+  // "Riprendi" sends only what that job had not finished; a new send covers everyone still to send.
+  const tickets = ticketRecipients(participants)
+  const bulkTicketIds = bulk?.ids ? tickets.ids.filter((id) => bulk.ids.includes(id)) : tickets.ids
+  const gifts = omaggioRecipients(participants)
+  const jobRunning = (job) => job.view.state === "running"
+  const openBulk = (kind, ids) => setBulk({ kind, eventId, ids })
+  function resume(kind, view) {
+    if (view.entryTime) setEntryTime(view.entryTime)
+    openBulk(kind, kind === "ticket" ? view.participantIds : undefined)
+  }
+
   const resendPerson = resend ? participants.find((p) => p.id === resend.id) ?? null : null
   const busy = (kind, p) => sends.of(kind, p)?.phase === "sending"
 
@@ -233,11 +250,17 @@ function ParticipantsScreen() {
       {filters.omaggi ? (
         <div className="an-actions" style={{ marginBottom: 12 }}>
           <button type="button" className="an-btn primary" onClick={(e) => openAdd(e, OMAGGIO_PRESET)}>Aggiungi omaggio</button>
-          <button type="button" className="an-btn" disabled={!omaggioRecipients(participants, { skipAlreadySent: false }).send} onClick={() => { setOmaggioDone(null); setOmaggioSend({ eventId, participant: null }) }}>Invia email omaggi…</button>
-          <span className="an-count">{omaggi.filter((p) => !p.omaggio_email_sent).length} email omaggio da inviare</span>
+          <button type="button" className="an-btn" disabled={jobRunning(omaggioJob) || !(gifts.send + gifts.noEmail)} onClick={() => openBulk("omaggio")}>Invia a tutti le email omaggio…</button>
+          <span className="an-count">{gifts.send + gifts.noEmail} email omaggio da inviare</span>
         </div>
-      ) : null}
-      {omaggioDone ? <SendResult result={omaggioDone} /> : null}
+      ) : (
+        <div className="an-actions" style={{ marginBottom: 12 }}>
+          <button type="button" className="an-btn" disabled={jobRunning(ticketJob) || !tickets.ids.length} onClick={() => openBulk("ticket")}>Invia a tutti i biglietti…</button>
+          <span className="an-count">{tickets.ids.length} biglietti da inviare</span>
+        </div>
+      )}
+      <EmailJobBox title="Biglietti" job={ticketJob} participants={participants} unreadable={ticketJob.unreadable} onResume={() => resume("ticket", ticketJob.view)} />
+      <EmailJobBox title="Email omaggio" job={omaggioJob} participants={participants} unreadable={omaggioJob.unreadable} onResume={() => resume("omaggio", omaggioJob.view)} />
 
       {(failed && ready) || eventsFailed ? <StaleNotice onRetry={() => { loadAll(); refreshEvents() }} busy={refreshing} /> : null}
       {failed && !ready ? <ErrorState onRetry={loadAll}>I partecipanti non si sono caricati.</ErrorState> : loading && !participants.length ? <LoadingList /> : page.total === 0 ? (
@@ -275,7 +298,7 @@ function ParticipantsScreen() {
             })}
             <div className="an-actions">
               {isOmaggio(current)
-                ? <button type="button" className="an-btn primary" disabled={!hasEmail(current) || busy("omaggio", current)} onClick={() => { setOmaggioDone(null); setOmaggioSend({ eventId, participant: current }) }}>{busy("omaggio", current) ? "In invio…" : current.omaggio_email_sent ? "Reinvia l'email omaggio" : "Invia l'email omaggio"}</button>
+                ? <button type="button" className="an-btn primary" disabled={!hasEmail(current) || busy("omaggio", current)} onClick={() => setOmaggioSend({ eventId, participant: current })}>{busy("omaggio", current) ? "In invio…" : current.omaggio_email_sent ? "Reinvia l'email omaggio" : "Invia l'email omaggio"}</button>
                 : <button type="button" className="an-btn primary" disabled={busy("ticket", current)} onClick={() => send("ticket", current)}>{busy("ticket", current) ? "In invio…" : current.ticket_sent ? "Reinvia il biglietto" : "Invia il biglietto"}</button>}
               <button type="button" className="an-btn" disabled={busy("location", current)} onClick={() => send("location", current)}>{busy("location", current) ? "In invio…" : current.location_sent ? "Reinvia la posizione" : "Invia la posizione"}</button>
               <button type="button" className="an-btn" onClick={() => openEdit(current)}>Modifica</button>
@@ -312,11 +335,26 @@ function ParticipantsScreen() {
         <OmaggioEmailDialog
           eventId={omaggioSend.eventId} currentEventId={eventId} listEventId={listEventId} refresh={loadAll} participant={omaggioSend.participant} participants={participants}
           entryTime={entryTime} onEntryTime={setEntryTime}
-          reload={loadAll}
           onClose={() => setOmaggioSend(null)}
           onSendOne={(p, openedSent, request) => { sends.start("omaggio", p, openedSent, request) }}
-          onSent={(done) => setOmaggioDone(done)}
         />
+      ) : null}
+
+      {bulk?.kind === "ticket" && bulk.eventId === eventId ? (
+        <BulkSendDialog title="Inviare i biglietti a tutti?" eventTitle={event.title} eventId={bulk.eventId} currentEventId={eventId} listEventId={listEventId} refresh={loadAll}
+          count={bulkTicketIds.length} blocked={bulkTicketIds.length > MAX_JOB_RECIPIENTS} onClose={() => setBulk(null)}
+          onConfirm={() => ticketJob.start(() => startTicketJobService({ eventId, participantIds: bulkTicketIds }), bulkTicketIds.length)}>
+          <p>Vale per tutti i biglietti da inviare dell&apos;evento, anche quelli nascosti da ricerca e filtri. Gli omaggi non sono compresi.{tickets.uncertain ? ` Esclusi perché con esito incerto o invio in corso: ${tickets.uncertain}; vanno controllati e rimandati uno per uno.` : ""}{tickets.noEmail ? ` Senza indirizzo email, risulteranno non riusciti: ${tickets.noEmail}.` : ""}</p>
+          {bulkTicketIds.length > MAX_JOB_RECIPIENTS ? <p className="an-note" role="alert">Più di {MAX_JOB_RECIPIENTS} destinatari: non si può inviare in un colpo solo.</p> : null}
+        </BulkSendDialog>
+      ) : null}
+      {bulk?.kind === "omaggio" && bulk.eventId === eventId ? (
+        <BulkSendDialog title="Inviare le email omaggio a tutti?" eventTitle={event.title} eventId={bulk.eventId} currentEventId={eventId} listEventId={listEventId} refresh={loadAll}
+          count={gifts.send + gifts.noEmail} onClose={() => setBulk(null)}
+          onConfirm={() => omaggioJob.start(() => startOmaggioJobService({ eventId, entryTime: entryTime.trim() || null }), gifts.send + gifts.noEmail)}>
+          <p>Vale per tutti gli omaggi dell&apos;evento, anche quelli nascosti da ricerca e filtri. Chi l&apos;ha già ricevuta è saltato{gifts.skipped ? ` (${gifts.skipped})` : ""}.{gifts.uncertain ? ` Esclusi perché con esito incerto o invio in corso: ${gifts.uncertain}.` : ""}{gifts.noEmail ? ` Senza indirizzo email, risulteranno non riusciti: ${gifts.noEmail}.` : ""}</p>
+          <EntryTimeField value={entryTime} onChange={setEntryTime} />
+        </BulkSendDialog>
       ) : null}
     </>
   )
