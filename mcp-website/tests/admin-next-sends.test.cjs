@@ -224,3 +224,22 @@ test("door counters come from the funnel, with its anomalies", async () => {
   assert.equal(doorCounters({ error: "x" }), null)
   assert.equal(doorCounters({}), null)
 })
+
+test("event statistics: same totals, omaggi, discounts and age buckets as today", async () => {
+  const { eventStats, discountSummary } = await load("lib/admin-next/event-stats.js")
+  const now = new Date(2026, 11, 19, 12)
+  const s = eventStats([
+    { price: "20", payment_method: "cash", gender: "male", birthdate: "20-12-2005", createdAt: new Date(2026, 11, 19).toISOString() },
+    { price: 15, payment_method: "website", gender: "female", birthdate: "1990-01-01", discountCodeId: "d" },
+    { price: 0, payment_method: "omaggio", birthdate: "" },
+  ], now)
+  assert.deepEqual([s.total, s.last24h, s.collected, s.nonPaypal, s.omaggi, s.discounted, s.discountedAmount], [3, 1, 35, 20, 1, 1, 15])
+  assert.deepEqual(s.gender, { male: 1, female: 1, nd: 1 })
+  assert.equal(s.aged, 2)
+  assert.equal(s.ages[0].male, 1) // still 20 the day before the birthday
+  assert.equal(s.ages[3].female, 1)
+  assert.deepEqual(
+    discountSummary([{ isActive: true, usedCount: 2 }, { is_active: false, used_count: 1 }],
+      [{ ref_id: "e", discountCodeId: "d", discountAmount: 5 }, { ref_id: "x", discountCodeId: "d", discountAmount: 9 }, { ref_id: "e", discountAmount: 7 }], "e"),
+    { active: 1, used: 3, given: 5 })
+})

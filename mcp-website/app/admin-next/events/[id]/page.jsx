@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/admin-next/PageHeader"
 import { EventForm } from "@/components/admin-next/EventForm"
 import { GuideEditor } from "@/components/admin-next/GuideEditor"
 import { DiscountCodes } from "@/components/admin-next/DiscountCodes"
+import { EventStats } from "@/components/admin-next/EventStats"
 import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
 import { StatusLabel } from "@/components/admin-next/StatusLabel"
 import { EmptyState, ErrorState, LoadingList, StaleNotice } from "@/components/admin-next/States"
@@ -16,7 +17,7 @@ import { unwrap } from "@/lib/admin-next/api"
 import { formatEventDate } from "@/lib/admin-next/events"
 import { EVENT_STATUS_OPTIONS, visitEvent } from "@/lib/admin-next/event-form"
 
-const TABS = [["dati", "Dati"], ["guida", "Guida"], ["sconti", "Codici sconto"]]
+const TABS = [["dati", "Dati"], ["guida", "Guida"], ["sconti", "Codici sconto"], ["statistiche", "Statistiche"]]
 
 export default function EventDetailPage() {
   const { id } = useParams()
@@ -98,6 +99,7 @@ export default function EventDetailPage() {
       ) : null}
       {tab === "guida" ? <GuideEditor eventId={id} slug={event.slug} onDirtyChange={setGuideDirty} /> : null}
       {tab === "sconti" ? <DiscountCodes eventId={id} /> : null}
+      {tab === "statistiche" ? <EventStats event={event} /> : null}
     </>
   )
 }
