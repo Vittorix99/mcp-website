@@ -19,7 +19,7 @@ const q = (id) => `?event=${encodeURIComponent(id)}`
 const onlineNet = (purchases) => totals(Array.isArray(purchases) ? purchases : []).net
 
 function SerataScreen() {
-  const { events, loading } = useNextEvents()
+  const { events, loading, failed: eventsFailed, refresh: refreshEvents, status: eventsStatus } = useNextEvents()
   const { event, kind, select } = useSelectedEvent(events)
   const { participants, ready, failed: peopleFailed, refresh: refreshPeople, refreshing: peopleRefreshing } = useNextParticipants(event?.id)
   const purchasesList = useAdminList("purchases", event?.id || "")
@@ -92,7 +92,7 @@ function SerataScreen() {
         </div>
       ) : null}
       {purchasesError ? <div style={{ marginTop: 14 }}><ErrorState title="Incasso non disponibile" onRetry={purchasesList.refresh}>Non sono riuscito a leggere gli acquisti.</ErrorState></div> : null}
-      {(purchasesList.failed && purchases != null) || (peopleFailed && ready) ? <div style={{ marginTop: 14 }}><StaleNotice onRetry={() => { purchasesList.refresh(); refreshPeople() }} busy={purchasesList.refreshing || peopleRefreshing} /></div> : null}
+      {(purchasesList.failed && purchases != null) || (peopleFailed && ready) || eventsFailed ? <div style={{ marginTop: 14 }}><StaleNotice onRetry={() => { purchasesList.refresh(); refreshPeople(); refreshEvents() }} busy={purchasesList.refreshing || peopleRefreshing || eventsStatus === "refreshing"} /></div> : null}
 
       <section className="an-section">
         <h2>Ultimi partecipanti</h2>

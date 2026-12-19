@@ -146,6 +146,7 @@ export function createListCache({ now = () => Date.now() } = {}) {
 // What a screen sees of an entry. Only the data of the key it asked for is passed in, so a screen
 // never shows another event's list; with nothing cached the status is "loading", not an empty list.
 //   status: "loading" (nothing to show yet) | "fresh" | "refreshing" (old data on screen) | "failed" (the data, if any, is outdated)
+//   failed: the last fetch failed and nothing has succeeded since (`error` is cleared only on success).
 export function listView(snapshot, active = true) {
   const snap = active && snapshot ? snapshot : IDLE
   const status = !active || snap.status === "idle" ? "loading" : snap.status === "stale" ? "refreshing" : snap.status
@@ -154,7 +155,8 @@ export function listView(snapshot, active = true) {
     status,
     fresh: status === "fresh",
     refreshing: status === "refreshing" || status === "loading",
-    failed: status === "failed",
+    // Stays true while a retry runs: the old data on screen is still not confirmed.
+    failed: status === "failed" || (snap.error != null && snap.data != null),
     error: snap.error,
     updatedAt: snap.updatedAt,
   }

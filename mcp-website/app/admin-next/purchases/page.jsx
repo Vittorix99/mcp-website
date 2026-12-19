@@ -26,7 +26,7 @@ const eur = (v) => (num(v) == null ? "—" : formatEuro(num(v)))
 
 function PurchasesScreen() {
   const params = useSearchParams()
-  const { events } = useNextEvents()
+  const { events, failed: eventsFailed, refresh: refreshEvents } = useNextEvents()
   const data = useAdminData()
   const { filters, update, reset, ready } = useAdminFilters("purchases", PURCHASE_FILTER_DEFAULTS)
   const [selectedId, setSelectedId] = useState(null)
@@ -94,7 +94,7 @@ function PurchasesScreen() {
         <button type="button" className="an-btn primary" onClick={() => setManualOpen(true)}>Nuovo acquisto</button>
       </>} />
 
-      {list.failed ? <StaleNotice onRetry={load} busy={list.refreshing} /> : null}
+      {list.failed || eventsFailed ? <StaleNotice onRetry={() => { load(); refreshEvents() }} busy={list.refreshing} /> : null}
       <dl className="an-figures" aria-label="Totali dell'elenco filtrato (solo acquisti validi)">
         <div><dt>Lordo</dt><dd>{formatEuro(sum.gross)}</dd></div>
         <div><dt>Commissioni</dt><dd>{formatEuro(sum.fees)}</dd></div>
@@ -163,6 +163,7 @@ function PurchasesScreen() {
             </div>
             <section aria-labelledby="an-linked-h">
               <h2 id="an-linked-h">Partecipanti collegati</h2>
+              {people.failed && people.data != null ? <StaleNotice onRetry={people.refresh} busy={people.refreshing} /> : null}
               {linkedFailed ? (
                 <p className="an-note" role="alert">Non sono riuscito a leggere i partecipanti collegati. <button type="button" className="an-btn" onClick={() => people.refresh()}>Riprova</button></p>
               ) : linked === null ? <p>Carico…</p> : linked.length === 0 ? <p>Nessun partecipante collegato a questo acquisto.</p> : (

@@ -56,7 +56,7 @@ function FlagSelect({ label, value, onChange }) {
 }
 
 function ParticipantsScreen() {
-  const { events, loading: eventsLoading } = useNextEvents()
+  const { events, loading: eventsLoading, failed: eventsFailed, refresh: refreshEvents } = useNextEvents()
   const { event, select } = useSelectedEvent(events)
   const eventId = event?.id
   const params = useSearchParams()
@@ -218,7 +218,7 @@ function ParticipantsScreen() {
       ) : null}
       {omaggioDone && !omaggioDone.participantId ? <div className="an-note" role="status"><p>{omaggioDone.text}</p></div> : null}
 
-      {failed && ready ? <StaleNotice onRetry={loadAll} busy={refreshing} /> : null}
+      {(failed && ready) || eventsFailed ? <StaleNotice onRetry={() => { loadAll(); refreshEvents() }} busy={refreshing} /> : null}
       {failed && !ready ? <ErrorState onRetry={loadAll}>I partecipanti non si sono caricati.</ErrorState> : loading && !participants.length ? <LoadingList /> : page.total === 0 ? (
         <EmptyState title={participants.length ? "Nessun risultato" : "Ancora nessun partecipante"} action={participants.length ? <button type="button" className="an-btn" onClick={reset}>Azzera filtri</button> : null}>
           {participants.length ? "Nessuno corrisponde a ricerca e filtri." : "Aggiungi il primo partecipante o aspetta le vendite."}

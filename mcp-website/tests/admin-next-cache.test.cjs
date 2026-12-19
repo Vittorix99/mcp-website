@@ -251,3 +251,21 @@ test("cache: a forced refresh does not join the older request in flight", async 
   assert.equal(b.status, "fresh")
   assert.equal(a, b)
 })
+
+test("cache: outdated data keeps its notice during retry, revisit and invalidate", async () => {
+  const { createListCache, listView } = await load("lib/admin-next/list-cache.js")
+  const cache = createListCache()
+  const key = "u|participants|e1"
+  await cache.load(key, async () => [{ id: "p1" }], { owner: "u" })
+  await cache.load(key, async () => { throw new Error("giu") }, { owner: "u" })
+  assert.equal(listView(cache.get(key)).failed, true)
+  cache.invalidate("u|participants|")
+  assert.equal(listView(cache.get(key)).failed, true)
+  const g = gate()
+  const retry = cache.load(key, g.fetcher, { owner: "u", force: true })
+  const during = listView(cache.get(key))
+  assert.deepEqual([during.failed, during.refreshing, during.fresh], [true, true, false])
+  g.resolve([{ id: "p1" }])
+  await retry
+  assert.equal(listView(cache.get(key)).failed, false)
+})

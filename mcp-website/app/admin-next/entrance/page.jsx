@@ -232,7 +232,7 @@ function LocationBox({ eventId, participants, send, job }) {
 }
 
 function EntranceScreen() {
-  const { events, loading } = useNextEvents()
+  const { events, loading, failed: eventsFailed, refresh: refreshEvents } = useNextEvents()
   const { event, select } = useSelectedEvent(events)
   const eventId = event?.id
   const { participants, refresh: loadAll, failed, ready, refreshing } = useNextParticipants(eventId)
@@ -283,7 +283,7 @@ function EntranceScreen() {
               <label className="an-field grow"><span>Cerca per nome</span><input type="search" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
               <label className="an-check"><input type="checkbox" checked={onlyMissing} onChange={(e) => setOnlyMissing(e.target.checked)} /> Solo chi manca</label>
             </div>
-            {failed && ready ? <StaleNotice onRetry={loadAll} busy={refreshing} /> : null}
+            {(failed && ready) || eventsFailed ? <StaleNotice onRetry={() => { loadAll(); refreshEvents() }} busy={refreshing} /> : null}
             {!ready ? (failed ? <ErrorState onRetry={loadAll}>I partecipanti non si sono caricati.</ErrorState> : <LoadingList rows={3} />) : list.length === 0 ? <EmptyState title={onlyMissing ? "Sono entrati tutti" : "Nessun risultato"}>{onlyMissing ? "Nessuno è ancora da far entrare." : "Prova a cambiare la ricerca."}</EmptyState> : (
               <ul className="an-list">
                 {list.map((p) => (
