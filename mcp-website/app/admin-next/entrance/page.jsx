@@ -17,10 +17,11 @@ import { endpoints } from "@/config/endpoints"
 import { safeFetch } from "@/lib/fetch"
 import { createParticipant, updateParticipant } from "@/services/admin/participants"
 import { unwrap } from "@/lib/admin-next/api"
+import { getEventFunnel } from "@/services/admin/stats"
 import { PAYMENT_OPTIONS } from "@/lib/admin-next/participants"
 import { deactivateScanToken, generateScanToken, manualEntry, verifyScanToken } from "@/services/admin/entrance"
-import { EMPTY_LOCATION, canSendLocation, checkinList, entryRoute, normalizeLocation, packScanToken, readScanToken, scanTokenKey } from "@/lib/admin-next/entrance"
-import { enteredCount, locationRecipients, maskBirthdate, priceForMethod, sendAllowed, validateParticipant } from "@/lib/admin-next/participants"
+import { EMPTY_LOCATION, canSendLocation, checkinList, doorCounters, entryRoute, normalizeLocation, packScanToken, readScanToken, scanLinkState, scanTokenKey } from "@/lib/admin-next/entrance"
+import { locationRecipients, maskBirthdate, priceForMethod, sendAllowed, validateParticipant } from "@/lib/admin-next/participants"
 
 const time = (d) => d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })
 
@@ -31,8 +32,25 @@ function ScannerLink({ eventId }) {
   const [copied, setCopied] = useState(false)
   const [confirm, setConfirm] = useState(false)
 
+  const [checked, setChecked] = useState("checking") // checking | valid | unknown | gone
+
+  // The saved link may have been switched off elsewhere: ask the server before showing it.
   useEffect(() => {
-    setLink(readScanToken(window.localStorage.getItem(scanTokenKey(eventId))))
+    let live = true
+    const saved = readScanToken(window.localStorage.getItem(scanTokenKey(eventId)))
+    setLink(saved)
+    setChecked("checking")
+    if (!saved) return undefined
+    verifyScanToken(saved.token).then((res) => {
+      if (!live) return
+      const state = scanLinkState(res)
+      if (state === "invalid") {
+        window.localStorage.removeItem(scanTokenKey(eventId))
+        setLink(null)
+        setChecked("gone")
+      } else setChecked(state)
+    })
+    return () => { live = false }
   }, [eventId])
 
   async function generate() {
@@ -43,6 +61,7 @@ function ScannerLink({ eventId }) {
       const packed = packScanToken(res.token, window.location.origin)
       window.localStorage.setItem(scanTokenKey(eventId), JSON.stringify(packed))
       setLink(readScanToken(JSON.stringify(packed)))
+      setChecked("valid")
     } finally { setBusy(false) }
   }
 
@@ -62,15 +81,16 @@ function ScannerLink({ eventId }) {
     if (!res?.error) return clear()
     // The request may have failed after the server processed it: check before giving up.
     const check = await verifyScanToken(link.token)
-    if (check?.valid === false && ["inactive", "expired", "not_found"].includes(check?.reason)) return clear()
+    if (scanLinkState(check) === "invalid") return clear()
     throw new Error(res.error)
   }
 
   return (
     <section className="an-box" aria-labelledby="an-scan-h">
       <h2 id="an-scan-h">Link dello scanner</h2>
-      {link ? (
+      {link && checked === "checking" ? <p role="status">Verifico il link salvato…</p> : link ? (
         <>
+          {checked === "unknown" ? <p className="an-note" role="alert">Non ho potuto verificare se il link è ancora attivo.</p> : null}
           <p className="an-url">{link.url}</p>
           <p className="an-count">Valido fino alle {time(link.expiresAt)}</p>
           <div className="an-actions">
@@ -81,6 +101,7 @@ function ScannerLink({ eventId }) {
         </>
       ) : (
         <>
+          {checked === "gone" ? <p className="an-note" role="status">Il link salvato non è più valido.</p> : null}
           <p>Nessun link attivo in questo browser. Genera un link per chi controlla gli ingressi: dura 12 ore.</p>
           <div className="an-actions"><button type="button" className="an-btn primary" disabled={busy} onClick={generate}>{busy ? "Genero…" : "Genera il link"}</button></div>
         </>
@@ -89,6 +110,31 @@ function ScannerLink({ eventId }) {
         <p>Chi ha il link non potrà più scansionare. Puoi generarne uno nuovo.</p>
       </ConfirmDialog>
     </section>
+  )
+}
+
+// Counters from real scans. Read again whenever the participant list changes.
+function DoorCounters({ eventId, participants, onRefresh, busy }) {
+  const [state, setState] = useState({ eventId: null, counters: null })
+  useEffect(() => {
+    if (!eventId) return undefined
+    let live = true
+    getEventFunnel(eventId).then((res) => { if (live) setState({ eventId, counters: doorCounters(res) }) })
+    return () => { live = false }
+  }, [eventId, participants])
+
+  const mine = state.eventId === eventId
+  const counters = mine ? state.counters : null
+  const value = (key) => (counters ? counters[key] : mine ? "Non disponibile" : "…")
+
+  return (
+    <>
+      <dl className="an-figures" aria-label="Contatori degli ingressi">
+        {[["Entrati", "entered"], ["Mancanti", "missing"], ["Totale", "total"]].map(([label, key]) => <div key={key}><dt>{label}</dt><dd>{value(key)}</dd></div>)}
+      </dl>
+      {counters?.warnings.length ? <p className="an-note" role="alert">Dati ingressi da verificare: {counters.warnings.join("; ")}. Il contatore «Entrati» conta solo gli scan.</p> : null}
+      <div className="an-actions"><button type="button" className="an-btn" disabled={busy} onClick={onRefresh}>Aggiorna</button></div>
+    </>
   )
 }
 
@@ -278,7 +324,7 @@ function EntranceScreen() {
     <>
       <PageHeader
         title="Ingressi e posizione"
-        description={ready ? `${enteredCount(participants)} entrati su ${participants.length}` : " "}
+        description="Contatori dagli scan, link dello scanner e posizione."
         back={{ href: eventId ? `/admin-next/events/${eventId}` : "/admin-next/events", label: "Evento" }}
       />
       <div className="an-toolbar"><div className="grow"><EventPicker events={events} value={eventId} onChange={select} /></div></div>
@@ -286,6 +332,7 @@ function EntranceScreen() {
       <div className="an-split">
         <div className="an-stack">
           <ScannerLink eventId={eventId} />
+          <DoorCounters eventId={eventId} participants={participants} onRefresh={loadAll} busy={refreshing} />
           <section className="an-section" style={{ marginTop: 0 }} aria-labelledby="an-in-h">
             <h2 id="an-in-h">Chi sta entrando</h2>
             <div className="an-toolbar">
@@ -297,9 +344,9 @@ function EntranceScreen() {
               <ul className="an-list">
                 {list.map((p) => (
                   <li key={p.id} className="an-card">
-                    <span className="an-card-main an-cell-main"><b>{p.name} {p.surname}</b><small>{p.email}</small></span>
+                    <span className="an-card-main an-cell-main"><b>{p.name} {p.surname}</b><small>{p.email}</small>{p.birthdate ? <small>Nato il {p.birthdate}</small> : null}</span>
                     {p.entered ? <StatusLabel tone="ok">Entrato</StatusLabel> : null}
-                    {entryRoute(p) === "participant" ? <StatusLabel tone="off">Senza tessera</StatusLabel> : null}
+                    {entryRoute(p) === "membership" ? <StatusLabel tone="info">Socio</StatusLabel> : <StatusLabel tone="off">Senza tessera</StatusLabel>}
                     <button type="button" className={`an-btn ${p.entered ? "" : "primary"}`} disabled={busyId === p.id} onClick={() => mark(p, !p.entered)}>
                       {p.entered ? "Annulla ingresso" : "Segna entrato"}
                     </button>

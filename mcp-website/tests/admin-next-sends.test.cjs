@@ -207,3 +207,20 @@ test("location message: only a typed text that differs from the saved one is sen
   assert.equal(locationMessageOverride(" Porta B ", "Saved"), "Porta B")
   assert.equal(locationMessageOverride("Porta B", ""), "Porta B")
 })
+
+test("scan link: only an explicit refusal drops a saved link", async () => {
+  const { scanLinkState } = await load("lib/admin-next/entrance.js")
+  assert.equal(scanLinkState({ valid: true }), "valid")
+  for (const reason of ["inactive", "expired", "not_found"]) assert.equal(scanLinkState({ valid: false, reason, error: "x", status: 401 }), "invalid")
+  assert.equal(scanLinkState({ error: "rete", status: 0 }), "unknown")
+  assert.equal(scanLinkState({ error: "no", status: 401 }), "unknown")
+})
+
+test("door counters come from the funnel, with its anomalies", async () => {
+  const { doorCounters } = await load("lib/admin-next/entrance.js")
+  assert.deepEqual(doorCounters({ entered: 3, registered: 10 }), { entered: 3, total: 10, missing: 7, warnings: [] })
+  assert.equal(doorCounters({ entered: 3, registered: 2, anomalies: { missing_scan: 1, orphan_scan: 2 } }).missing, 0)
+  assert.equal(doorCounters({ entered: 3, registered: 2, anomalies: { missing_scan: 1, orphan_scan: 2 } }).warnings.length, 2)
+  assert.equal(doorCounters({ error: "x" }), null)
+  assert.equal(doorCounters({}), null)
+})

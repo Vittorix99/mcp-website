@@ -54,3 +54,26 @@ export function locationMessageOverride(draft, saved) {
   const text = String(draft ?? "").trim()
   return text && text !== String(saved ?? "").trim() ? text : undefined
 }
+
+// What a verify answer says about a saved scan link. Only the server's explicit refusal makes it
+// "invalid": a network or server failure says nothing, so the link is kept ("unknown").
+export function scanLinkState(res) {
+  if (res?.valid === true) return "valid"
+  if (res?.valid === false && ["inactive", "expired", "not_found"].includes(res.reason)) return "invalid"
+  return "unknown"
+}
+
+// Door counters from the event funnel (real scans), as the current admin shows them.
+// null when the answer has no figures.
+export function doorCounters(funnel) {
+  const entered = funnel?.entered
+  const total = funnel?.registered
+  if (funnel?.error || entered == null || total == null) return null
+  const a = funnel.anomalies || {}
+  const warnings = [
+    a.missing_scan > 0 && `${a.missing_scan} con flag ingresso ma senza scan (non contati)`,
+    a.flag_mismatch > 0 && `${a.flag_mismatch} con scan ma flag ingresso non allineato`,
+    a.orphan_scan > 0 && `${a.orphan_scan} scan senza partecipante`,
+  ].filter(Boolean)
+  return { entered, total, missing: Math.max(0, total - entered), warnings }
+}
