@@ -51,13 +51,14 @@ function PurchasesScreen() {
   const purchases = list.data
   const load = list.refresh
 
-  // Opens the purchase of the link once the list of all events is there.
+  // Opens the purchase of the link once a list that holds it is there. A cached list without it is
+  // not the answer: the read made after the link was applied may still bring it.
   const opened = useRef(null)
   useEffect(() => {
     if (!q || !linkOverride || !purchases || opened.current === q) return
     const found = findById(purchases, q)
-    if (found) { setSelectedId(found.id); opened.current = q } else if (list.fresh) opened.current = q
-  }, [q, linkOverride, purchases, list.fresh])
+    if (found) { setSelectedId(found.id); opened.current = q }
+  }, [q, linkOverride, purchases])
 
   // Any manual filter change drops the one-time deep-link override and persists normally.
   const change = useCallback((patch) => { setLinkOverride(null); update(patch) }, [update])
@@ -84,18 +85,15 @@ function PurchasesScreen() {
     { key: "amount", label: "Importo", money: true, render: (p) => eur(p.amount_total) },
   ]
 
-  if (list.failed && !purchases) return <ErrorState onRetry={load}>Non sono riuscito a leggere gli acquisti.</ErrorState>
-  if (!purchases) return <LoadingList />
-
   return (
     <>
-      <PageHeader title="Acquisti" description={effective.event === "all" ? `${purchases.length} acquisti in tutto` : `${purchases.length} acquisti di questo evento`} actions={<>
+      <PageHeader title="Acquisti" description={!purchases ? " " : effective.event === "all" ? `${purchases.length} acquisti in tutto` : `${purchases.length} acquisti di questo evento`} actions={<>
         <button type="button" className="an-btn" onClick={() => setRecoverOpen(true)}>Recupera ordine</button>
         <button type="button" className="an-btn primary" onClick={() => setManualOpen(true)}>Nuovo acquisto</button>
       </>} />
 
-      {list.failed || eventsFailed ? <StaleNotice onRetry={() => { load(); refreshEvents() }} busy={list.refreshing} /> : null}
-      <dl className="an-figures" aria-label="Totali dell'elenco filtrato (solo acquisti validi)">
+      {(list.failed && purchases) || eventsFailed ? <StaleNotice onRetry={() => { load(); refreshEvents() }} busy={list.refreshing} /> : null}
+      <dl hidden={!purchases} className="an-figures" aria-label="Totali dell'elenco filtrato (solo acquisti validi)">
         <div><dt>Lordo</dt><dd>{formatEuro(sum.gross)}</dd></div>
         <div><dt>Commissioni</dt><dd>{formatEuro(sum.fees)}</dd></div>
         <div><dt>Netto</dt><dd>{formatEuro(sum.net)}</dd></div>
@@ -136,7 +134,9 @@ function PurchasesScreen() {
         </label>
       </div>
 
-      {page.total === 0 ? (
+      {!purchases ? (
+        list.failed ? <ErrorState onRetry={load}>Non sono riuscito a leggere gli acquisti.</ErrorState> : <LoadingList />
+      ) : page.total === 0 ? (
         <EmptyState title={purchases.length ? "Nessun acquisto trovato" : "Ancora nessun acquisto"} action={purchases.length ? <button type="button" className="an-btn" onClick={clearFilters}>Azzera filtri</button> : null}>
           {purchases.length ? (effective.query ? `Nessun risultato per «${effective.query}».` : "Nessun acquisto corrisponde ai filtri.") : "Gli acquisti compariranno qui appena arrivano."}
         </EmptyState>

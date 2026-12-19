@@ -18,7 +18,7 @@ const day = (iso) => {
 const TYPE = { membership: "Tessera", event: "Evento", event_and_membership: "Tessera ed evento" }
 
 // Detail of one card: facts, actions, renewals, purchases and events attended.
-export function MembershipPanel({ id, refreshKey = 0, updated = null, onClose, onEdit, onChanged }) {
+export function MembershipPanel({ id, refreshKey = 0, updated = null, onUpdatedUsed, onClose, onEdit, onChanged }) {
   const [member, setMember] = useState(null)
   const [purchases, setPurchases] = useState([])
   const [purchasesFailed, setPurchasesFailed] = useState(false)
@@ -52,7 +52,12 @@ export function MembershipPanel({ id, refreshKey = 0, updated = null, onClose, o
   useEffect(() => { setMember(null); setNote("") }, [id])
   // `updated` = the card was edited elsewhere and `{ id, member }` is its fresh state: only the card is replaced,
   // its renewals, purchases and events did not change. `refreshKey` changes when more than that changed (a merge).
-  useEffect(() => { if (updated?.member && updated.id === id) setMember(updated.member) }, [updated, id])
+  // Used once: left in place it would overwrite a newer read when the card is reopened.
+  useEffect(() => {
+    if (!updated) return
+    if (updated.member && updated.id === id) setMember(updated.member)
+    onUpdatedUsed?.()
+  }, [updated, id, onUpdatedUsed])
 
   useEffect(() => { load() }, [load, refreshKey])
 

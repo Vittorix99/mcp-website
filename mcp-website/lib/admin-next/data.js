@@ -1,7 +1,7 @@
 // The shared in-memory cache of /admin-next and the calls that fill and update it.
 // Keys are `<owner>|<list>|<id>`: owner = the signed-in user, so a different user can never
 // read another user's entries; id = the event, the year or "all".
-import { createListCache } from "@/lib/admin-next/list-cache"
+import { adminCache } from "@/lib/admin-next/list-cache"
 import { prepareParticipants, normalizeParticipant, patchRow, reconcileMembership, removeRow, sortParticipants, upsertRow } from "@/lib/admin-next/rows"
 import { unwrap } from "@/lib/admin-next/api"
 import { getAllEventsAdmin } from "@/services/admin/events"
@@ -9,7 +9,7 @@ import { getParticipantById, getParticipantsByEvent } from "@/services/admin/par
 import { getAllPurchases } from "@/services/admin/purchases"
 import { getMembershipById, getMemberships } from "@/services/admin/memberships"
 
-export const adminCache = createListCache()
+export { adminCache }
 
 export const LISTS = { events: "events", participants: "participants", purchases: "purchases", memberships: "memberships" }
 export const keyOf = (owner, list, id = "all") => `${owner}|${list}|${id ?? "all"}`

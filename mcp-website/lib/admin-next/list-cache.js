@@ -143,6 +143,10 @@ export function createListCache({ now = () => Date.now() } = {}) {
   return { get, subscribe, load, patch, patchPrefix, invalidate, remove, retainOwner, clear, size: () => entries.size }
 }
 
+// The one instance of /admin-next (here, not in data.js, so the user provider can empty it
+// without pulling in the admin services).
+export const adminCache = createListCache()
+
 // What a screen sees of an entry. Only the data of the key it asked for is passed in, so a screen
 // never shows another event's list; with nothing cached the status is "loading", not an empty list.
 //   status: "loading" (nothing to show yet) | "fresh" | "refreshing" (old data on screen) | "failed" (the data, if any, is outdated)

@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useEffect, useMemo, useState } from "react"
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
 import * as Dialog from "@radix-ui/react-dialog"
 import { PageHeader } from "@/components/admin-next/PageHeader"
@@ -78,6 +78,7 @@ function MembershipsScreen() {
   const [selectedId, setSelectedId] = useState(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [updated, setUpdated] = useState(null)
+  const clearUpdated = useCallback(() => setUpdated(null), [])
   const [form, setForm] = useState({ open: false, member: null })
   const [settings, setSettings] = useState(false)
   const [report, setReport] = useState(false)
@@ -201,7 +202,7 @@ function MembershipsScreen() {
           </>
         )}
 
-      <MembershipPanel id={selectedId} refreshKey={refreshKey} updated={updated} onClose={() => setSelectedId(null)} onEdit={(m) => setForm({ open: true, member: m })} onChanged={panelChanged} />
+      <MembershipPanel id={selectedId} refreshKey={refreshKey} updated={updated} onUpdatedUsed={clearUpdated} onClose={() => setSelectedId(null)} onEdit={(m) => setForm({ open: true, member: m })} onChanged={panelChanged} />
       <MembershipForm open={form.open} onOpenChange={(o) => setForm((f) => ({ ...f, open: o }))} member={form.member} onSubmit={save} onMerge={merge} />
       <MembershipSettings open={settings} onOpenChange={setSettings} year={year} onPriceChange={setPrice} />
       <ReportDialog open={report} onOpenChange={setReport} events={events} />
