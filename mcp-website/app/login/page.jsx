@@ -10,13 +10,13 @@ import {
   redirectNeedsServerSession,
   replaceWithMemberRedirect,
 } from "@/lib/member-session"
+import "./auth.css"
+
 function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 }
 
 const MCP_SIGNIN_EMAIL_KEY = "mcp_signin_email"
-
-const HN = "var(--font-helvetica), Helvetica, Arial, sans-serif"
 
 export default function LoginPage() {
   const [email, setEmail] = useState("")
@@ -74,173 +74,68 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="auth-shell">
-      {/* Left — editorial panel */}
-      <div className="auth-left">
-        <div style={{ position: "relative", zIndex: 1 }}>
-          <p style={{
-            fontFamily: HN,
-            fontWeight: 900,
-            fontSize: "clamp(3.5rem, 7vw, 6.5rem)",
-            color: "#ffffff",
-            letterSpacing: "-0.025em",
-            lineHeight: 0.88,
-            margin: "0 0 0.1em 0",
-            textTransform: "uppercase",
-          }}>AREA</p>
-          <p style={{
-            fontFamily: HN,
-            fontWeight: 900,
-            fontSize: "clamp(3.5rem, 7vw, 6.5rem)",
-            color: "#E07800",
-            letterSpacing: "-0.025em",
-            lineHeight: 0.88,
-            margin: 0,
-            textTransform: "uppercase",
-          }}>SOCI</p>
-          <p style={{
-            fontFamily: HN,
-            fontWeight: 300,
-            fontSize: "0.6875rem",
-            letterSpacing: "0.24em",
-            textTransform: "uppercase",
-            color: "rgba(255,255,255,0.25)",
-            marginTop: "1.75rem",
-          }}>Portale riservato ai soci MCP</p>
-        </div>
+    <div data-ws9-reset className="au-page">
+      <section className="c-ink au-band">
+        <div className="au-grid">
+          {/* Left: editorial type block */}
+          <div className="au-side">
+            <p className="d au-big">
+              <span>AREA</span>
+              <span className="au-accent">SOCI</span>
+            </p>
+            <p className="tag au-tag">Portale riservato ai soci MCP</p>
+          </div>
 
-        <p style={{
-          fontFamily: HN,
-          fontWeight: 300,
-          fontSize: "0.625rem",
-          letterSpacing: "0.16em",
-          textTransform: "uppercase",
-          color: "rgba(255,255,255,0.14)",
-          margin: 0,
-          position: "relative",
-          zIndex: 1,
-        }}>© MCP {new Date().getFullYear()}</p>
-      </div>
-
-      {/* Right — form */}
-      <div className="auth-right">
-        <div className="auth-form-wrap">
-          {sent ? (
-            <div>
-              <div className="auth-accent-bar" />
-              <h1 style={{
-                fontFamily: HN,
-                fontWeight: 900,
-                fontSize: "clamp(1.5rem, 4vw, 2rem)",
-                letterSpacing: "-0.01em",
-                textTransform: "uppercase",
-                color: "#ffffff",
-                margin: "0 0 1.25rem 0",
-                lineHeight: 1.1,
-              }}>
-                Controlla<br />la tua inbox
-              </h1>
-              <p style={{
-                fontFamily: HN,
-                fontWeight: 300,
-                fontSize: "0.875rem",
-                letterSpacing: "0.03em",
-                color: "rgba(255,255,255,0.42)",
-                margin: "0 0 2rem 0",
-                lineHeight: 1.7,
-              }}>
-                Ti abbiamo inviato un link di accesso.<br />
-                Controlla anche la cartella spam.
-              </p>
-              <button
-                onClick={() => setSent(false)}
-                style={{
-                  background: "none",
-                  border: "none",
-                  padding: 0,
-                  cursor: "pointer",
-                  fontFamily: HN,
-                  fontSize: "0.625rem",
-                  letterSpacing: "0.22em",
-                  textTransform: "uppercase",
-                  color: "rgba(224,120,0,0.7)",
-                  textDecoration: "underline",
-                  textUnderlineOffset: "4px",
-                }}
-              >
-                Usa un'altra email
-              </button>
-            </div>
-          ) : (
-            <div>
-              <div className="auth-accent-bar" />
-              <h2 style={{
-                fontFamily: HN,
-                fontWeight: 900,
-                fontSize: "1rem",
-                letterSpacing: "0.14em",
-                textTransform: "uppercase",
-                color: "#ffffff",
-                margin: "0 0 0.5rem 0",
-              }}>Accedi</h2>
-              <p style={{
-                fontFamily: HN,
-                fontWeight: 300,
-                fontSize: "0.8125rem",
-                letterSpacing: "0.02em",
-                color: "rgba(255,255,255,0.38)",
-                margin: "0 0 2.5rem 0",
-                lineHeight: 1.65,
-              }}>
-                Inserisci la tua email. Ricevi un link magico — nessuna password.
-              </p>
-
-              <form onSubmit={handleSubmit} noValidate>
-                <div style={{ marginBottom: "2rem" }}>
-                  <label style={{
-                    display: "block",
-                    fontFamily: HN,
-                    fontWeight: 700,
-                    fontSize: "0.5625rem",
-                    letterSpacing: "0.24em",
-                    textTransform: "uppercase",
-                    color: "rgba(255,255,255,0.32)",
-                    marginBottom: "0.875rem",
-                  }}>
-                    Email
-                  </label>
-                  <input
-                    className="auth-input"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="la-tua@email.it"
-                    required
-                    autoFocus
-                  />
-                  {error && (
-                    <p style={{
-                      fontFamily: HN,
-                      fontSize: "0.6875rem",
-                      letterSpacing: "0.04em",
-                      color: "#D10000",
-                      margin: "0.75rem 0 0 0",
-                    }}>{error}</p>
-                  )}
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="auth-btn"
-                >
-                  {loading ? "Invio in corso…" : "Invia link di accesso →"}
+          {/* Right: form */}
+          <div className="au-panel c-paper contact" aria-live="polite">
+            {sent ? (
+              <div>
+                <h1 className="d">
+                  Controlla<br />la tua inbox
+                </h1>
+                <p className="au-intro">
+                  Ti abbiamo inviato un link di accesso.<br />
+                  Controlla anche la cartella spam.
+                </p>
+                <button type="button" onClick={() => setSent(false)} className="au-link">
+                  Usa un'altra email
                 </button>
-              </form>
-            </div>
-          )}
+              </div>
+            ) : (
+              <div>
+                <h1 className="d">Accedi</h1>
+                <p className="au-intro">
+                  Inserisci la tua email. Ricevi un link magico — nessuna password.
+                </p>
+
+                <form onSubmit={handleSubmit} noValidate>
+                  <div className="field">
+                    <label htmlFor="login-email">Email</label>
+                    <input
+                      id="login-email"
+                      name="email"
+                      type="email"
+                      autoComplete="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="la-tua@email.it"
+                      required
+                      autoFocus
+                      aria-invalid={error ? "true" : undefined}
+                      aria-describedby={error ? "login-error" : undefined}
+                    />
+                  </div>
+                  {error && <p className="error" id="login-error">{error}</p>}
+                  <button type="submit" disabled={loading} className="btn fill">
+                    {loading ? "Invio in corso…" : "Invia link di accesso →"}
+                  </button>
+                </form>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+        <p className="au-copy">© MCP {new Date().getFullYear()}</p>
+      </section>
     </div>
   )
 }

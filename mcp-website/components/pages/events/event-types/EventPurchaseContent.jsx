@@ -13,10 +13,6 @@ import { SelectParticipants } from "@/components/pages/events/SelectParticipants
 import { resolvePurchaseMode, PURCHASE_MODES, EVENT_STATUSES } from "@/config/events-utils"
 import { validateDiscountCode } from "@/services/discountCodes"
 
-const ACC = "#E07800"
-const HN = "var(--font-helvetica), Helvetica, Arial, sans-serif"
-const CH = "var(--font-charter), Georgia, serif"
-
 const splitLines = (txt = "") =>
   String(txt).replace(/\\n/g, "\n").split("\n").filter((l) => l.trim().length)
 
@@ -136,108 +132,65 @@ export default function EventPurchaseContent({ id, event, settings, membershipPr
 
   if (!event) {
     return (
-      <div style={{ minHeight: "200px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <Loader2 style={{ width: 24, height: 24, color: ACC }} className="animate-spin" />
-      </div>
+      <section className="c-orange evp evp-loading">
+        <Loader2 style={{ width: 24, height: 24, color: "var(--ink)" }} className="animate-spin" />
+      </section>
     )
   }
 
   return (
-    <div className="event-purchase-section" style={{ background: "#080808", padding: "64px 0 100px" }}>
-      <div className="event-purchase-shell" style={{ maxWidth: "680px", margin: "0 auto", padding: "0 48px" }}>
+    <section className="c-orange evp" id="tickets">
+      <div className="evp-grid">
+        <div className="evp-aside">
+          {/* Section label */}
+          <h2 className="d evp-title">Acquista</h2>
 
-        {/* Section label */}
-        <div style={{ display: "flex", alignItems: "center", gap: "16px", marginBottom: "40px" }}>
-          <div style={{ width: "36px", height: "1px", background: ACC }} />
-          <p style={{
-            fontFamily: HN, fontSize: "8px", fontWeight: 700,
-            letterSpacing: "0.4em", textTransform: "uppercase",
-            color: ACC, margin: 0,
-          }}>Acquista</p>
+          {/* Mode info */}
+          {MODE_COPY[purchaseMode] && !isEnded && !isComingSoon && (
+            <p className="evp-lead">{MODE_COPY[purchaseMode]}</p>
+          )}
+
+          {/* Statuto */}
+          <a
+            href="https://drive.google.com/file/d/1IABjzNtUon0Ti32iJMxQdSPkLa4GcdKN/view"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="evp-statuto"
+            onMouseEnter={e => e.currentTarget.style.color = "rgba(245,243,239,0.6)"}
+            onMouseLeave={e => e.currentTarget.style.color = "rgba(245,243,239,0.3)"}
+          >Statuto dell'associazione ↗</a>
+
+          {/* Price display */}
+          {!isEnded && !isComingSoon && !isOnRequest && (
+            <PriceBlock event={event} membershipPrice={membershipPrice} membershipIncluded={membershipIncluded} quantity={quantity} />
+          )}
         </div>
 
-        {/* Mode info */}
-        {MODE_COPY[purchaseMode] && !isEnded && !isComingSoon && (
-          <p style={{
-            fontFamily: CH, fontSize: "15px", fontStyle: "italic",
-            lineHeight: 1.75, color: "rgba(245,243,239,0.45)",
-            marginBottom: "20px",
-          }}>{MODE_COPY[purchaseMode]}</p>
-        )}
-
-        {/* Statuto */}
-        <a
-          href="https://drive.google.com/file/d/1IABjzNtUon0Ti32iJMxQdSPkLa4GcdKN/view"
-          target="_blank"
-          rel="noopener noreferrer"
-          style={{
-            display: "inline-block",
-            fontFamily: HN, fontSize: "8px", letterSpacing: "0.28em",
-            textTransform: "uppercase", color: "rgba(245,243,239,0.3)",
-            textDecoration: "none",
-            borderBottom: "1px solid rgba(245,243,239,0.12)", paddingBottom: "2px",
-            marginBottom: "40px",
-          }}
-          onMouseEnter={e => e.currentTarget.style.color = "rgba(245,243,239,0.6)"}
-          onMouseLeave={e => e.currentTarget.style.color = "rgba(245,243,239,0.3)"}
-        >Statuto dell'associazione ↗</a>
-
-        {/* Price display */}
-        {!isEnded && !isComingSoon && !isOnRequest && (
-          <PriceBlock event={event} membershipPrice={membershipPrice} membershipIncluded={membershipIncluded} quantity={quantity} />
-        )}
-
-        {/* Separator */}
-        <div style={{ height: "1px", background: "rgba(245,243,239,0.06)", marginBottom: "40px" }} />
-
+        <div className="evp-main">
         {/* States */}
         {isComingSoon ? (
-          <div style={{ textAlign: "center", padding: "40px 0" }}>
-            <p style={{
-              fontFamily: HN, fontSize: "9px", fontWeight: 700,
-              letterSpacing: "0.3em", textTransform: "uppercase",
-              color: ACC, marginBottom: "12px",
-            }}>Coming Soon</p>
-            <p style={{
-              fontFamily: CH, fontSize: "16px", fontStyle: "italic",
-              color: "rgba(245,243,239,0.4)", margin: 0,
-            }}>Le iscrizioni per questo evento non sono ancora aperte.</p>
+          <div className="evp-state">
+            <p className="evp-kicker">Coming Soon</p>
+            <p className="evp-msg">Le iscrizioni per questo evento non sono ancora aperte.</p>
           </div>
         ) : isEnded ? (
-          <div style={{ textAlign: "center", padding: "40px 0" }}>
-            <p style={{
-              fontFamily: CH, fontSize: "16px", fontStyle: "italic",
-              color: "rgba(245,243,239,0.4)", marginBottom: "24px",
-            }}>Evento concluso</p>
+          <div className="evp-state">
+            <p className="evp-msg">Evento concluso</p>
             {event.photosReady && (
               <Link
                 href={`/events-foto/${event.slug}`}
-                style={{
-                  display: "inline-block", padding: "12px 32px",
-                  background: ACC, borderRadius: "2px",
-                  fontFamily: HN, fontWeight: 700, fontSize: "10px",
-                  letterSpacing: "0.26em", textTransform: "uppercase",
-                  color: "#fff", textDecoration: "none",
-                }}
+                className="btn fill"
               >Guarda le foto →</Link>
             )}
           </div>
         ) : isOnRequest ? (
-          <div style={{
-            padding: "24px 28px",
-            background: "rgba(224,120,0,0.05)",
-            border: "1px solid rgba(224,120,0,0.2)",
-          }}>
-            <p style={{
-              fontFamily: HN, fontSize: "9px", fontWeight: 700,
-              letterSpacing: "0.3em", textTransform: "uppercase",
-              color: ACC, marginBottom: "12px",
-            }}>Evento su richiesta</p>
-            <p style={{ fontFamily: CH, fontSize: "15px", lineHeight: 1.7, color: "rgba(245,243,239,0.55)", margin: 0 }}>
+          <div className="evp-state evp-request">
+            <p className="evp-kicker">Evento su richiesta</p>
+            <p className="evp-msg">
               Invia una mail a{" "}
               <a
                 href="mailto:info@musicconnectingpeople.org"
-                style={{ color: ACC, textDecoration: "none", borderBottom: `1px solid ${ACC}` }}
+                className="evp-link"
               >info@musicconnectingpeople.org</a>
               {" "}indicando nome, cognome e motivo dell'interesse.
             </p>
@@ -266,32 +219,26 @@ export default function EventPurchaseContent({ id, event, settings, membershipPr
                   }}
                 />
 
-                <div style={{ marginTop: "24px" }}>
-                  <label style={{
-                    display: "flex", alignItems: "flex-start", gap: "12px", cursor: "pointer",
-                  }}>
+                <div className="evp-consent-wrap">
+                  <label className="evp-consent">
                     <input
                       type="checkbox"
                       checked={newsletterConsent}
                       onChange={(e) => setNewsletterConsent(e.target.checked)}
-                      style={{ marginTop: "3px", accentColor: ACC, cursor: "pointer" }}
                     />
-                    <span style={{
-                      fontFamily: CH, fontSize: "13px", lineHeight: 1.6,
-                      color: "rgba(245,243,239,0.45)",
-                    }}>
+                    <span>
                       Acconsento a ricevere comunicazioni promozionali via email, come descritto nella nostra{" "}
                       <a
                         href="https://www.iubenda.com/privacy-policy/78147975"
                         target="_blank"
                         rel="noopener noreferrer"
-                        style={{ color: "rgba(245,243,239,0.55)", textDecoration: "underline" }}
+                        className="evp-link"
                       >informativa sulla privacy</a>.
                     </span>
                   </label>
                 </div>
 
-                <div style={{ marginTop: "32px" }}>
+                <div className="evp-pay-wrap">
                   <DiscountCodePanel
                     open={discountOpen}
                     onToggle={() => setDiscountOpen((value) => !value)}
@@ -317,6 +264,7 @@ export default function EventPurchaseContent({ id, event, settings, membershipPr
             )}
           </>
         )}
+        </div>
       </div>
 
       {!paymentBlocked && !isOnRequest && !isComingSoon && !isEnded && (
@@ -341,7 +289,7 @@ export default function EventPurchaseContent({ id, event, settings, membershipPr
           }}
         />
       )}
-    </div>
+    </section>
   )
 }
 
@@ -365,73 +313,38 @@ function DiscountCodePanel({
   const isInvalid = status === "invalid" && errorMessage
 
   return (
-    <div style={{ marginBottom: "18px", borderTop: "1px solid rgba(245,243,239,0.08)", paddingTop: "18px" }}>
+    <div className="evp-discount">
       <button
         type="button"
         onClick={onToggle}
-        style={{
-          width: "100%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "12px",
-          background: "transparent",
-          border: 0,
-          padding: 0,
-          cursor: "pointer",
-          color: "#F5F3EF",
-          fontFamily: HN,
-          fontSize: "10px",
-          fontWeight: 800,
-          letterSpacing: "0.22em",
-          textTransform: "uppercase",
-        }}
+        className="evp-discount-toggle"
+        aria-expanded={open}
       >
-        <span style={{ display: "inline-flex", alignItems: "center", gap: "9px" }}>
-          <Tag style={{ width: 15, height: 15, color: ACC }} />
+        <span className="evp-discount-label">
+          <Tag style={{ width: 15, height: 15 }} />
           Hai un codice sconto?
         </span>
-        <span style={{ color: "rgba(245,243,239,0.42)" }}>{open ? "−" : "+"}</span>
+        <span className="evp-discount-sign">{open ? "−" : "+"}</span>
       </button>
 
       {open && (
-        <div style={{ marginTop: "14px" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "10px" }}>
+        <div className="evp-discount-body">
+          <label htmlFor="discount-code" className="evp-label">Codice sconto</label>
+          <div className="evp-discount-row">
             <input
+              id="discount-code"
               value={code}
               onChange={(event) => onCodeChange(event.target.value)}
               placeholder="CODICE"
               disabled={isLoading || isValid}
-              style={{
-                minWidth: 0,
-                height: "44px",
-                background: "rgba(245,243,239,0.04)",
-                border: "1px solid rgba(245,243,239,0.12)",
-                color: "#F5F3EF",
-                padding: "0 12px",
-                fontFamily: HN,
-                fontSize: "13px",
-                fontWeight: 800,
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                outline: "none",
-              }}
+              className="evp-discount-input"
             />
             {isValid ? (
               <button
                 type="button"
                 onClick={onRemove}
                 aria-label="Rimuovi codice sconto"
-                style={{
-                  width: "44px",
-                  height: "44px",
-                  display: "grid",
-                  placeItems: "center",
-                  background: "rgba(245,243,239,0.04)",
-                  border: "1px solid rgba(245,243,239,0.12)",
-                  color: "rgba(245,243,239,0.72)",
-                  cursor: "pointer",
-                }}
+                className="btn evp-discount-btn"
               >
                 <X style={{ width: 17, height: 17 }} />
               </button>
@@ -440,19 +353,7 @@ function DiscountCodePanel({
                 type="button"
                 onClick={onApply}
                 disabled={isLoading}
-                style={{
-                  height: "44px",
-                  padding: "0 18px",
-                  background: isLoading ? "rgba(224,120,0,0.4)" : ACC,
-                  border: 0,
-                  color: "#fff",
-                  fontFamily: HN,
-                  fontSize: "9px",
-                  fontWeight: 800,
-                  letterSpacing: "0.18em",
-                  textTransform: "uppercase",
-                  cursor: isLoading ? "default" : "pointer",
-                }}
+                className="btn fill evp-discount-btn"
               >
                 {isLoading ? <Loader2 style={{ width: 16, height: 16 }} className="animate-spin" /> : "Applica"}
               </button>
@@ -460,14 +361,14 @@ function DiscountCodePanel({
           </div>
 
           {isValid && (
-            <div style={{ marginTop: "10px", display: "flex", alignItems: "center", gap: "8px", color: "#9ee6b2", fontFamily: CH, fontSize: "13px" }}>
+            <div className="evp-discount-ok">
               <CheckCircle2 style={{ width: 16, height: 16 }} />
               <span>Codice {code} applicato — −{formatEuro(discountAmount)}</span>
             </div>
           )}
 
           {isInvalid && (
-            <p style={{ margin: "10px 0 0", color: "#ffb6b6", fontFamily: CH, fontSize: "13px", lineHeight: 1.45 }}>
+            <p className="evp-discount-err">
               {errorMessage}
             </p>
           )}
@@ -485,69 +386,37 @@ function PriceBlock({ event, membershipPrice, membershipIncluded, quantity }) {
   if (price === 0 && fee === 0) return null
 
   return (
-    <div style={{ marginBottom: "32px" }}>
+    <div className="evp-price">
       {/* Membership badge */}
       {membershipIncluded && (
-        <p style={{
-          fontFamily: HN, fontSize: "8px", fontWeight: 700,
-          letterSpacing: "0.3em", textTransform: "uppercase",
-          color: ACC, marginBottom: "12px",
-        }}>Tessera MCP inclusa per i nuovi soci</p>
+        <p className="evp-kicker">Tessera MCP inclusa per i nuovi soci</p>
       )}
 
       {/* Base price row */}
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: fee > 0 ? "8px" : "0" }}>
-        <span style={{
-          fontFamily: HN, fontSize: "9px", fontWeight: 700,
-          letterSpacing: "0.3em", textTransform: "uppercase",
-          color: "rgba(245,243,239,0.45)",
-        }}>Quota di partecipazione</span>
-        <span style={{
-          fontFamily: HN, fontWeight: 900, fontSize: "28px",
-          letterSpacing: "-0.02em", color: "#F5F3EF",
-        }}>€ {price.toFixed(2).replace(".", ",")}</span>
+      <div className="evp-row">
+        <span className="evp-row-label">Quota di partecipazione</span>
+        <span className="evp-row-value big">€ {price.toFixed(2).replace(".", ",")}</span>
       </div>
 
       {/* Fee row */}
       {fee > 0 && (
-        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: "8px" }}>
-          <span style={{
-            fontFamily: HN, fontSize: "9px", fontWeight: 700,
-            letterSpacing: "0.3em", textTransform: "uppercase",
-            color: "rgba(245,243,239,0.45)",
-          }}>Commissione</span>
-          <span style={{
-            fontFamily: HN, fontWeight: 700, fontSize: "16px",
-            color: "rgba(245,243,239,0.65)",
-          }}>+ € {fee.toFixed(2).replace(".", ",")}</span>
+        <div className="evp-row">
+          <span className="evp-row-label">Commissione</span>
+          <span className="evp-row-value">+ € {fee.toFixed(2).replace(".", ",")}</span>
         </div>
       )}
 
       {/* Total when quantity > 1 */}
       {quantity > 1 && (
-        <div style={{
-          display: "flex", alignItems: "baseline", justifyContent: "space-between",
-          marginTop: "12px", paddingTop: "12px",
-          borderTop: "1px solid rgba(245,243,239,0.08)",
-        }}>
-          <span style={{
-            fontFamily: HN, fontSize: "9px", fontWeight: 700,
-            letterSpacing: "0.3em", textTransform: "uppercase",
-            color: "rgba(245,243,239,0.45)",
-          }}>Totale ({quantity} persone)</span>
-          <span style={{
-            fontFamily: HN, fontWeight: 900, fontSize: "22px",
-            letterSpacing: "-0.02em", color: ACC,
-          }}>€ {total.toFixed(2).replace(".", ",")}</span>
+        <div className="evp-row total">
+          <span className="evp-row-label">Totale ({quantity} persone)</span>
+          <span className="evp-row-value big">€ {total.toFixed(2).replace(".", ",")}</span>
         </div>
       )}
 
       {/* Membership note */}
       {membershipIncluded && membershipPrice != null && (
-        <p style={{
-          fontFamily: CH, fontSize: "12px", fontStyle: "italic",
-          color: "rgba(245,243,239,0.35)", margin: "10px 0 0",
-        }}>
+        <p className="evp-note">
           Tessera associativa annuale (€ {membershipPrice}/anno) inclusa nel prezzo.
         </p>
       )}
@@ -558,19 +427,12 @@ function PriceBlock({ event, membershipPrice, membershipIncluded, quantity }) {
 function ProceedButton({ onClick }) {
   const [hov, setHov] = useState(false)
   return (
-    <div style={{ marginTop: "32px" }}>
+    <div className="evp-proceed">
       <button
         onClick={onClick}
         onMouseEnter={() => setHov(true)}
         onMouseLeave={() => setHov(false)}
-        style={{
-          display: "block", width: "100%", padding: "16px 0",
-          background: hov ? "#C96C00" : ACC,
-          border: "none", cursor: "pointer", borderRadius: "2px",
-          fontFamily: HN, fontWeight: 700, fontSize: "10px",
-          letterSpacing: "0.28em", textTransform: "uppercase",
-          color: "#fff", transition: "background 0.2s",
-        }}
+        className={`btn fill evp-proceed-btn${hov ? " is-hov" : ""}`}
       >Procedi con i dati dei partecipanti →</button>
     </div>
   )

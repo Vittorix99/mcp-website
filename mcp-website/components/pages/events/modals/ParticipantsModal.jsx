@@ -159,7 +159,7 @@ export default function ParticipantsModal({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -5 }}
             >
-              <Alert className="bg-red-900/30 text-red-300 border-red-700">
+              <Alert className="evm-alert err">
                 <AlertDescription className="text-sm space-y-1">
                   {checkErrors.map((msg, i) => (
                     <p key={`error-${i}`}>{msg}</p>
@@ -175,7 +175,7 @@ export default function ParticipantsModal({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -5 }}
             >
-              <Alert className="bg-yellow-900/30 text-yellow-300 border-yellow-700 mt-2">
+              <Alert className="evm-alert warn">
                 <AlertDescription className="text-sm">
                   Questo evento è riservato ai membri dell’associazione. I dati inseriti non risultano associati a un membro registrato.
                 </AlertDescription>
@@ -190,22 +190,22 @@ export default function ParticipantsModal({
               exit={{ opacity: 0, y: -5 }}
               ref={disclaimerRef}
             >
-              <Alert className="bg-yellow-900/30 text-yellow-300 border-yellow-700 mt-2">
+              <Alert className="evm-alert warn">
                 <AlertDescription className="text-sm space-y-2">
                   <p>
                     Alcuni partecipanti non risultano membri dell’associazione culturale. Procedendo con l’acquisto,
                     i partecipanti non membri accettano di diventare membri MCP ETS e accettano lo Statuto
                     dell’associazione.
                   </p>
-                  <div className="text-xs opacity-80">
+                  <div className="evm-small">
                     Non membri rilevati: {(eventMeta?.nonMembers?.length ? eventMeta.nonMembers : nonMembers).join(", ")}
                   </div>
                 </AlertDescription>
               </Alert>
-              <label className="mt-2 flex items-start gap-2 text-sm text-yellow-200">
+              <label className="evm-consent">
                 <input
                   type="checkbox"
-                  className="mt-1 pointer-events-auto"
+                  className="pointer-events-auto"
                   checked={!!consentChecked}
                   onChange={(e) => setConsentChecked(e.target.checked)}
                 />
@@ -218,7 +218,7 @@ export default function ParticipantsModal({
           )}
         </AnimatePresence>
 
-        <div className={fieldsLocked ? "pointer-events-none opacity-70" : ""}>
+        <div className={fieldsLocked ? "pointer-events-none evm-locked" : ""}>
           {[
             { key: "name", label: "Nome" },
             { key: "surname", label: "Cognome" },
@@ -226,8 +226,8 @@ export default function ParticipantsModal({
             { key: "phone", label: "Telefono" },
             { key: "birthdate", label: "Data di nascita (gg-mm-aaaa)" },
           ].map(({ key, label, type }) => (
-            <div key={key} className="space-y-2">
-              <Label htmlFor={`${key}-${current}`} className="text-gray-300 text-sm font-medium">
+            <div key={key} className="evm-field">
+              <Label htmlFor={`${key}-${current}`} className="evm-label">
                 {label}
               </Label>
               <Input
@@ -240,7 +240,7 @@ export default function ParticipantsModal({
                   else updateField(key, e.target.value)
                 }}
                 disabled={fieldsLocked}
-                className="bg-black/30 border-mcp-orange/50 text-white placeholder-gray-500 focus:border-mcp-orange transition-colors duration-300 h-12 disabled:opacity-60 disabled:cursor-not-allowed"
+                className="evm-input"
                 placeholder={label}
               />
             </div>
@@ -257,18 +257,18 @@ export default function ParticipantsModal({
         variant="ghost"
         onClick={() => setCurrent((c) => Math.max(0, c - 1))}
         disabled={current === 0 || fieldsLocked}
-        className="flex-1 h-12"
+        className="evm-btn flex-1"
       >
         <ChevronLeft className="w-4 h-4 mr-2" />
         Indietro
       </Button>
 
       {current < quantity - 1 ? (
-        <Button type="submit" disabled={!isCurrentValid() || fieldsLocked} className="flex-1 h-12">
+        <Button type="submit" disabled={!isCurrentValid() || fieldsLocked} className="evm-btn primary flex-1">
           Avanti <ChevronRight className="ml-2 w-4 h-4" />
         </Button>
       ) : (
-        <Button type="submit" disabled={loading || !isCurrentValid() || (requireConsent && !consentChecked)} className="flex-1 h-12">
+        <Button type="submit" disabled={loading || !isCurrentValid() || (requireConsent && !consentChecked)} className="evm-btn primary flex-1">
           {loading ? (
             <span className="flex items-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" /> {requireConsent ? "Conferma" : "Verifica..."}
@@ -284,32 +284,30 @@ export default function ParticipantsModal({
   // Mobile full-screen overlay
   if (!isDesktop && open) {
     return (
-      <div className="fixed inset-0 z-50 bg-black no-nav">
+      <div className="evm evm-full no-nav">
         <div className="flex flex-col h-full min-h-0">
           {/* Header */}
-          <div className="flex items-center justify-between p-4 border-b border-mcp-orange/20">
+          <div className="evm-bar flex items-center justify-between p-4">
             <div className="flex items-center gap-3">
               <Button
                 variant="ghost"
                 size="icon"
                 onClick={() => onOpenChange(false)}
-                className="text-white hover:bg-mcp-orange/20"
+                className="evm-btn evm-icon"
                 disabled={blockClose}
                 title={blockClose ? "Conferma l'accettazione per continuare" : undefined}
               >
                 <X className="w-5 h-5" />
               </Button>
               <div>
-                <h2 className="text-lg font-helvetica font-bold gradient-text">
+                <h2 className="evm-title">
                   Partecipante {current + 1} di {quantity}
                 </h2>
                 <div className="flex gap-1 mt-1">
                   {Array.from({ length: quantity }).map((_, i) => (
                     <div
                       key={i}
-                      className={`h-1 flex-1 rounded-full transition-colors ${
-                        i <= current ? "bg-mcp-orange" : "bg-gray-700"
-                      }`}
+                      className={`evm-dot flex-1${i <= current ? " on" : ""}`}
                     />
                   ))}
                 </div>
@@ -325,7 +323,7 @@ export default function ParticipantsModal({
 
             {/* Footer */}
             <div
-              className="sticky bottom-0 p-4 border-t border-mcp-orange/20 bg-black/95 backdrop-blur supports-[backdrop-filter]:bg-black/60"
+              className="evm-foot sticky bottom-0 p-4"
               style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 1rem)' }}
             >
               {renderFooter()}
@@ -343,27 +341,25 @@ export default function ParticipantsModal({
       onOpenChange(v)
     }}>
       <DialogContent
-        className="sm:max-w-[480px] max-h-[90vh] bg-black border-mcp-orange/50 rounded-xl"
+        className="evm evm-dialog sm:max-w-[480px] max-h-[90vh]"
         onInteractOutside={(e) => { if (blockClose) e.preventDefault() }}
         onEscapeKeyDown={(e) => { if (blockClose) e.preventDefault() }}
       >
         <DialogHeader>
-          <DialogTitle className="text-2xl font-helvetica font-bold gradient-text text-center">
+          <DialogTitle className="evm-title">
             Partecipante {current + 1} di {quantity}
           </DialogTitle>
           <div className="flex gap-1 mt-3">
             {Array.from({ length: quantity }).map((_, i) => (
               <div
                 key={i}
-                className={`h-1 flex-1 rounded-full transition-colors ${
-                  i <= current ? "bg-mcp-orange" : "bg-gray-700"
-                }`}
+                className={`evm-dot flex-1${i <= current ? " on" : ""}`}
               />
             ))}
           </div>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-6 min-h-0 max-h-[50vh] overflow-y-auto pr-2 pb-4">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-6 min-h-0 max-h-[64vh] overflow-y-auto pr-2 pb-4">
           {renderFields()}
           {renderFooter()}
         </form>

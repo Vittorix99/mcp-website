@@ -1,0 +1,18 @@
+/* Error pages (/error, /error/not-admin, /error/page-dimension, 404): one paper band. */
+[data-ws9] .err-page {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(var(--vh, 1vh) * 100 - var(--header-h, 0px));
+  background: var(--paper);
+}
+[data-ws9] .err-page > .err { flex: 1 0 auto; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 20px; }
+[data-ws9] .err-code {
+  font-size: clamp(120px, 26vw, 400px);
+  line-height: 0.8;
+  color: var(--orange);
+}
+[data-ws9] .err-title { font-size: clamp(40px, 7vw, 112px); max-width: 14ch; }
+[data-ws9] .err-text { font-size: clamp(17px, 1.6vw, 22px); line-height: 1.4; max-width: 38ch; margin-bottom: 12px; }
+@media (max-width: 520px) {
+  [data-ws9] .err-title { font-size: clamp(34px, 11vw, 48px); }
+}

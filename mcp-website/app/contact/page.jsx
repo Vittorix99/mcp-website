@@ -1,5 +1,6 @@
 import { ContactUs } from "@/components/pages/ContactUs"
 import { getBaseUrlFromEnv } from "@/lib/seo/base-url"
+import "./contact.css"
 
 const baseUrl = getBaseUrlFromEnv()
 
@@ -10,9 +11,5 @@ export const metadata = {
 }
 
 export default function ContactPage() {
-  return (
-    <div style={{ minHeight: "100svh", background: "#080808", paddingTop: "80px" }}>
-      <ContactUs />
-    </div>
-  )
+  return <ContactUs />
 }

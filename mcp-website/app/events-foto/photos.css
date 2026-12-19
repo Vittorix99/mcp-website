@@ -1,0 +1,47 @@
+/* /events-foto and /events-foto/[slug]: WS9 restyle.
+   Reuses ws9-base primitives (.d .head .btn .posters .card .c-*). */
+
+/* ---------- shared head ---------- */
+[data-ws9] .ph-top .head,
+[data-ws9] .phd-top .head { margin-bottom: clamp(20px, 3vw, 40px); }
+[data-ws9] .ph-sub { font-size: 19px; font-weight: 700; }
+[data-ws9] .ph-msg { font-weight: 700; font-size: 19px; }
+[data-ws9] .ph-error { border-left: 6px solid var(--orange); padding-left: 14px; }
+[data-ws9] .ph-top .ph-msg:last-child,
+[data-ws9] .phd-top .ph-msg:last-child { margin-bottom: 0; }
+
+/* ---------- album index ---------- */
+[data-ws9] .ph-albums .posters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+[data-ws9] .ph-albums .card { min-width: 0; }
+[data-ws9] .ph-albums .card h3 { overflow-wrap: anywhere; }
+[data-ws9] .ph-albums .card .ph { background: var(--ink); }
+[data-ws9] .ph-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--paper);
+  font-weight: 700;
+  font-size: 15px;
+}
+[data-ws9] .ph-skel { pointer-events: none; }
+[data-ws9] .ph-skel .ph { background: var(--ink); opacity: 0.35; }
+[data-ws9] .ph-skel h3 { height: 1.9em; }
+[data-ws9] .ph-skel small { min-height: 30px; }
+
+/* ---------- album page ---------- */
+[data-ws9] .phd-title { min-width: 0; }
+[data-ws9] .phd-date { font-weight: 700; font-size: 19px; margin-bottom: 12px; }
+[data-ws9] .phd-count { font-weight: 700; font-size: 15px; }
+[data-ws9] .phd-pager { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+[data-ws9] .phd-pager-end { justify-content: center; margin-top: clamp(32px, 5vw, 64px); }
+[data-ws9] .phd-pos { font-weight: 700; padding: 0 8px; }
+[data-ws9] .phd-nav { white-space: nowrap; }
+[data-ws9] .phd-nav.is-disabled { opacity: 0.4; cursor: default; }
+[data-ws9] .phd-photos { padding-inline: var(--pad); }
+
+@media (max-width: 860px) { [data-ws9] .ph-albums .posters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) {
+  [data-ws9] .ph-albums .posters { grid-template-columns: minmax(0, 1fr); }
+  [data-ws9] .phd-photos { padding-inline: 8px; }
+}

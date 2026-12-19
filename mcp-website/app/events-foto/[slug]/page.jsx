@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import { EventContent } from "./content"
 import { Loader2 } from "lucide-react"
+import "../photos.css"
 import { getAllEvents } from "@/services/events"
 import { endpoints } from "@/config/endpoints"
 import { getFolderPage } from "@/config/firebaseStorage"
@@ -25,6 +26,18 @@ export async function generateStaticParams() {
     console.error("Errore nel recupero degli eventi:", error)
     return []
   }
+}
+
+// WS9 paper band shown while the event photos load (same wrapper as the loaded page).
+function PhotosLoading() {
+  return (
+    <div data-ws9-reset className="phd-page">
+      <section className="c-paper phd-top" role="status">
+        <Loader2 className="animate-spin motion-reduce:animate-none" width={32} height={32} aria-hidden="true" />
+        <span className="sr-only">Caricamento...</span>
+      </section>
+    </div>
+  )
 }
 
 async function fetchEvent(eventSlug) {
@@ -80,7 +93,7 @@ export default async function EventPhotosDetailPage({ params, searchParams }) {
   const { slug } = await params
 
   if (!slug) {
-    return <Suspense fallback={<div>Caricamento...</div>} />
+    return <Suspense fallback={<PhotosLoading />} />
   }
 
   const resolvedSearchParams = await searchParams
@@ -100,11 +113,7 @@ export default async function EventPhotosDetailPage({ params, searchParams }) {
 
   return (
     <Suspense
-      fallback={
-        <div className="min-h-screen bg-black flex items-center justify-center">
-          <Loader2 className="w-8 h-8 text-mcp-orange animate-spin" />
-        </div>
-      }
+      fallback={<PhotosLoading />}
     >
       <EventContent
         initialEvent={initialEvent}

@@ -955,3 +955,12 @@ Due incarichi delegati.
   test backend passati nella review; due P3. Corretto il test mancante sui risultati tardivi di acquisti ed eventi
   (fallisce senza la protezione, 7/7 con la protezione). Accettato come limite il secondo: un errore di import
   dell'SDK diverso da `ImportError` emergerebbe al primo invio invece che all'avvio.
+
+### WS9 home — revisione finale 2 (14/12/2026)
+
+- `[Sonnet]` high: review finale indipendente `2ad89d4..19533a0`, sola lettura. Esito: pronta con correzioni,
+  0 critici, 8 importanti (7 codice, 1 decisione owner sul font), 11 minori.
+- `[Sonnet]` medium: ondata di correzioni `19533a0..a98ad55` (I1, I3-I7 + 2 minori). Lint 0 errori; verifiche
+  puppeteer su overlap e reduced motion.
+- `[Sonnet]` high: re-review mirata. Tutti i punti risolti; nuovo N1 (prezzo null letto come gratuito) corretto
+  dal coordinatore in `d8373cf` insieme al punto di scatto del logo con animazioni disattivate.

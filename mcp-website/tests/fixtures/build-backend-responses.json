@@ -7,5 +7,6 @@
   },
   "get_published_radio_episodes": [],
   "get_latest_radio_episode": null,
-  "get_radio_seasons": []
+  "get_radio_seasons": [],
+  "get_setting": { "value": "mix" }
 }

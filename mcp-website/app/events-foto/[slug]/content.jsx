@@ -5,10 +5,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { MasonryGallery } from "@/components/pages/pictures/MasonGallery"
 import ImageModal from "@/components/pages/modals/ImageModal"
-
-const ACC = "#E07800"
-const HN = "var(--font-helvetica), Helvetica, Arial, sans-serif"
-const CH = "var(--font-charter), Georgia, serif"
+import "../photos.css"
 
 function formatDate(dateString) {
   try {
@@ -19,27 +16,12 @@ function formatDate(dateString) {
   }
 }
 
-function NavButton({ href, label, disabled }) {
+function NavButton({ href, label, disabled, aria }) {
   if (disabled) {
-    return (
-      <span style={{
-        padding: "8px 16px",
-        border: "1px solid rgba(245,243,239,0.08)",
-        fontFamily: HN, fontSize: "9px",
-        letterSpacing: "0.22em", textTransform: "uppercase",
-        color: "rgba(245,243,239,0.2)", cursor: "default",
-      }}>{label}</span>
-    )
+    return <span className="btn phd-nav is-disabled" aria-disabled="true">{label}</span>
   }
   return (
-    <Link href={href} prefetch={false} style={{
-      padding: "8px 16px",
-      border: "1px solid rgba(245,243,239,0.18)",
-      fontFamily: HN, fontSize: "9px",
-      letterSpacing: "0.22em", textTransform: "uppercase",
-      color: "rgba(245,243,239,0.55)", textDecoration: "none",
-      transition: "border-color 0.2s, color 0.2s",
-    }}>{label}</Link>
+    <Link className="btn phd-nav" href={href} prefetch={false} aria-label={aria}>{label}</Link>
   )
 }
 
@@ -121,102 +103,94 @@ export function EventContent({
       return
     }
 
-    setSelectedImage({ src: imageSrc })
+    const index = images.indexOf(image)
+    setSelectedImage({ src: imageSrc, index })
   }
+
+  const showAt = (index) => {
+    const target = images[index]
+    if (!target) return
+    setSelectedImage({ src: target.fullSrc || target.src, index })
+  }
+  const hasIndex = selectedImage && selectedImage.index >= 0
+  const goPrev = hasIndex && selectedImage.index > 0 ? () => showAt(selectedImage.index - 1) : undefined
+  const goNext = hasIndex && selectedImage.index < images.length - 1 ? () => showAt(selectedImage.index + 1) : undefined
 
   if (!event) {
     return (
-      <div style={{ minHeight: "100svh", background: "#080808", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <p style={{ fontFamily: CH, fontSize: "16px", fontStyle: "italic", color: "rgba(245,243,239,0.35)" }}>Event not found.</p>
+      <div data-ws9-reset className="phd-page">
+        <section className="c-paper phd-top">
+          <Link href="/events-foto" className="back">← All photos</Link>
+          <p className="ph-msg">Event not found.</p>
+        </section>
       </div>
     )
   }
   const hasPhotos = totalLength > 0 || images.length > 0
+  const countLabel = totalLength > 0 ? `${totalLength} photos` : images.length > 0 ? `${images.length} photos` : ""
+
+  const pagerTop = totalPages > 1 && (
+    <div className="phd-pager" role="navigation" aria-label="Photo pages">
+      {canPrev && <NavButton href={pageHref(1)} label="«" aria="First page" />}
+      {canPrev && <NavButton href={pageHref(currentPage - 1)} label="‹ Prev" />}
+      {canNext && <NavButton href={pageHref(currentPage + 1)} label="Next ›" />}
+      {canNext && <NavButton href={pageHref(totalPages)} label="»" aria="Last page" />}
+    </div>
+  )
 
   return (
-    <div style={{ minHeight: "100svh", background: "#080808", paddingTop: "100px" }}>
-      {/* Header */}
-      <div style={{ padding: "40px 40px 48px" }}>
-        <Link href="/events-foto" style={{
-          fontFamily: HN, fontSize: "9px", letterSpacing: "0.32em",
-          textTransform: "uppercase", color: "rgba(245,243,239,0.35)",
-          textDecoration: "none", display: "block", marginBottom: "28px",
-        }}>← All Events</Link>
-        {event.date && (
-          <p style={{
-            fontFamily: CH, fontSize: "13px", fontStyle: "italic",
-            color: "rgba(245,243,239,0.4)", marginBottom: "8px",
-          }}>{formatDate(event.date)}</p>
-        )}
-        <h1 style={{
-          fontFamily: HN, fontWeight: 900,
-          fontSize: "clamp(36px,7vw,90px)", letterSpacing: "-0.04em",
-          textTransform: "uppercase", color: "#F5F3EF", lineHeight: 0.84,
-          marginBottom: "8px",
-        }}>{event.title || "Event Photos"}</h1>
-        <p style={{
-          fontFamily: HN, fontSize: "9px",
-          letterSpacing: "0.3em", textTransform: "uppercase",
-          color: "rgba(245,243,239,0.28)",
-        }}>
-          {totalLength > 0 ? `${totalLength} photos` : images.length > 0 ? `${images.length} photos` : ""}
-          {totalPages > 1 ? ` · Page ${currentPage} / ${totalPages}` : ""}
-        </p>
-      </div>
-
-      {!hasPhotos ? (
-        <div style={{ padding: "0 40px 80px" }}>
-          <p style={{ fontFamily: CH, fontSize: "16px", fontStyle: "italic", color: "rgba(245,243,239,0.35)" }}>
-            No photos available.
+    <div data-ws9-reset className="phd-page">
+      <section className="c-paper phd-top">
+        <Link href="/events-foto" className="back">← All photos</Link>
+        <div className="head">
+          <div className="phd-title">
+            {event.date && <p className="phd-date">{formatDate(event.date)}</p>}
+            <h1 className="d pg-title">{event.title || "Event Photos"}</h1>
+          </div>
+          <p className="phd-count">
+            {countLabel}
+            {totalPages > 1 ? ` · Page ${currentPage} / ${totalPages}` : ""}
           </p>
         </div>
-      ) : (
-        <>
-          {/* Pagination top */}
-          {totalPages > 1 && (
-            <div style={{ padding: "0 40px 32px", display: "flex", gap: "8px", alignItems: "center" }}>
-              {canPrev && <NavButton href={pageHref(1)} label="«" />}
-              {canPrev && <NavButton href={pageHref(currentPage - 1)} label="‹ Prev" />}
-              {canNext && <NavButton href={pageHref(currentPage + 1)} label="Next ›" />}
-              {canNext && <NavButton href={pageHref(totalPages)} label="»" />}
-            </div>
-          )}
+        {!hasPhotos && <p className="ph-msg">No photos available.</p>}
+        {hasPhotos && pagerTop}
+      </section>
 
-          <div style={{ padding: "0 clamp(24px,4vw,56px) 80px" }}>
-            <MasonryGallery
-              images={images}
-              eagerCount={4}
-              onEagerLoaded={prefetchNextPage}
-              onImageClick={handleImageClick}
-            />
-          </div>
+      {hasPhotos && (
+        <section className="c-green phd-photos">
+          <MasonryGallery
+            images={images}
+            eagerCount={4}
+            onEagerLoaded={prefetchNextPage}
+            onImageClick={handleImageClick}
+          />
 
-          {/* Pagination bottom */}
           {totalPages > 1 && (
-            <div style={{ padding: "0 40px 80px", display: "flex", gap: "8px", alignItems: "center", justifyContent: "center" }}>
+            <div className="phd-pager phd-pager-end" role="navigation" aria-label="Photo pages">
               {canPrev && <NavButton href={pageHref(currentPage - 1)} label="‹ Previous" />}
-              <span style={{ fontFamily: HN, fontSize: "9px", letterSpacing: "0.2em", textTransform: "uppercase", color: "rgba(245,243,239,0.35)", padding: "0 16px" }}>
-                {currentPage} / {totalPages}
-              </span>
+              <span className="phd-pos">{currentPage} / {totalPages}</span>
               {canNext && <NavButton href={pageHref(currentPage + 1)} label="Next ›" />}
             </div>
           )}
-        </>
-      )}
 
-      {selectedImage && (
-        <ImageModal
-          imageUrl={selectedImage?.src}
-          onClose={() => setSelectedImage(null)}
-          onDownload={() => {
-            const link = document.createElement("a")
-            link.href = selectedImage?.fullSrc || selectedImage?.src
-            link.download = `${event?.title || "event"}_photo.jpg`
-            document.body.appendChild(link)
-            link.click()
-            document.body.removeChild(link)
-          }}
-        />
+          {selectedImage && (
+            <ImageModal
+              imageUrl={selectedImage?.src}
+              onClose={() => setSelectedImage(null)}
+              onPrev={goPrev}
+              onNext={goNext}
+              position={hasIndex && images.length > 1 ? `${(currentPage - 1) * pageSize + selectedImage.index + 1} / ${totalLength > 0 ? totalLength : images.length}` : undefined}
+              onDownload={() => {
+                const link = document.createElement("a")
+                link.href = selectedImage?.fullSrc || selectedImage?.src
+                link.download = `${event?.title || "event"}_photo.jpg`
+                document.body.appendChild(link)
+                link.click()
+                document.body.removeChild(link)
+              }}
+            />
+          )}
+        </section>
       )}
     </div>
   )

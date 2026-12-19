@@ -2,9 +2,8 @@ import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import Link from "next/link"
 import { endpoints, getServerBaseUrl } from "@/config/endpoints"
+import "./guide.css"
 
-const HN = "var(--font-helvetica), Helvetica, Arial, sans-serif"
-const BF = 'Charter, Georgia, "Times New Roman", serif'
 
 // ── JWT helpers ───────────────────────────────────────────────────────────────
 
@@ -70,10 +69,22 @@ function fmt(dateStr) {
   return d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit", year: "numeric" })
 }
 
+// Standalone document: no site chrome, so it carries the WS9 tokens itself.
+function GuideDoc({ children }) {
+  return (
+    <div data-ws9>
+      <div data-ws9-reset className="gd c-paper">
+        <article className="gd-doc">{children}</article>
+      </div>
+    </div>
+  )
+}
+
 function Logo() {
   return (
-    <Link href="/" style={{ textDecoration: "none", display: "inline-block", marginBottom: "2.5rem" }}>
-      <span style={{ fontFamily: HN, fontWeight: 900, fontSize: "0.875rem", color: "#E07800", letterSpacing: "0.32em", textTransform: "uppercase" }}>MCP</span>
+    <Link href="/" className="gd-logo">
+      <span className="logo" aria-hidden="true" />
+      <span className="sr-only">MCP</span>
     </Link>
   )
 }
@@ -83,59 +94,45 @@ function SectionBlock({ section }) {
   const isChecklist = section.type === "checklist"
   const lines = (section.content || "").split("\n")
   return (
-    <div style={{ marginBottom: "2.25rem" }}>
-      <h3 className="guide-section-label">{isWarning ? "⚠ " : ""}{section.title}</h3>
+    <section className={`gd-block${isWarning ? " warn" : ""}`}>
+      <h2 className="gd-label">{isWarning ? "⚠ " : ""}{section.title}</h2>
       {isChecklist ? (
-        <ul style={{ margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+        <ul className="gd-list">
           {lines.map((line, i) => {
             const text = line.startsWith("- ") ? line.slice(2) : line
             return text ? (
-              <li key={i} style={{ display: "flex", gap: "0.75rem", alignItems: "flex-start" }}>
-                <span style={{ color: "#E07800", marginTop: "0.2em", flexShrink: 0 }}>—</span>
-                <span style={{ fontFamily: BF, fontSize: "1rem", color: "#c8c8c8", lineHeight: 1.65 }}>{text}</span>
+              <li key={i}>
+                <span className="dash" aria-hidden="true">—</span>
+                <span>{text}</span>
               </li>
             ) : null
           })}
         </ul>
       ) : (
-        <p style={{ fontFamily: BF, fontSize: "1rem", color: "#c8c8c8", margin: 0, lineHeight: 1.75, whiteSpace: "pre-line" }}>
-          {section.content}
-        </p>
+        <p className="gd-text">{section.content}</p>
       )}
-    </div>
+    </section>
   )
 }
 
 function LocationBlock({ location, hint }) {
   return (
-    <div style={{ marginBottom: "2.25rem" }}>
-      <h3 className="guide-section-label">Location</h3>
-      {location.label && (
-        <p style={{ fontFamily: HN, fontWeight: 700, fontSize: "1.125rem", color: "#ffffff", margin: "0 0 0.375rem 0", textTransform: "uppercase", letterSpacing: "-0.01em" }}>
-          {location.label}
-        </p>
-      )}
-      {(hint || location.hint) && (
-        <p style={{ fontFamily: BF, fontSize: "0.9375rem", color: "rgba(255,255,255,0.45)", margin: "0 0 0.625rem 0", lineHeight: 1.6 }}>
-          {hint || location.hint}
-        </p>
-      )}
-      {location.address && (
-        <p style={{ fontFamily: BF, fontSize: "0.9375rem", color: "#c8c8c8", margin: "0 0 1rem 0" }}>
-          {location.address}
-        </p>
-      )}
+    <section className="gd-block">
+      <h2 className="gd-label">Location</h2>
+      {location.label && <p className="gd-place">{location.label}</p>}
+      {(hint || location.hint) && <p className="gd-text">{hint || location.hint}</p>}
+      {location.address && <p className="gd-text">{location.address}</p>}
       {location.maps_url && (
-        <a href={location.maps_url} target="_blank" rel="noreferrer" style={{ fontFamily: HN, fontWeight: 700, fontSize: "0.5625rem", letterSpacing: "0.22em", textTransform: "uppercase", color: "#E07800", textDecoration: "none" }}>
+        <a href={location.maps_url} target="_blank" rel="noreferrer" className="gd-link">
           Apri in Google Maps →
         </a>
       )}
       {location.maps_embed_url && (
-        <div style={{ marginTop: "1.25rem", borderRadius: "2px", overflow: "hidden", border: "1px solid #1a1a1a" }}>
+        <div className="gd-map">
           <iframe src={location.maps_embed_url} width="100%" height="260" style={{ border: "none", display: "block" }} loading="lazy" title="Mappa evento" allowFullScreen />
         </div>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -143,24 +140,13 @@ function LocationBlock({ location, hint }) {
 
 function AccessDeniedScreen({ title, message, cta }) {
   return (
-    <div className="guide-page">
+    <GuideDoc>
       <Logo />
-      <p style={{ fontFamily: HN, fontWeight: 700, fontSize: "0.5625rem", letterSpacing: "0.28em", textTransform: "uppercase", color: "#E07800", margin: "0 0 0.875rem 0" }}>Guide</p>
-      {title && (
-        <h1 style={{ fontFamily: HN, fontWeight: 900, fontSize: "clamp(2rem, 5vw, 2.75rem)", color: "#ffffff", margin: "0 0 2rem 0", lineHeight: 1.1, letterSpacing: "-0.02em", textTransform: "uppercase" }}>
-          {title}
-        </h1>
-      )}
-      <hr className="guide-divider" />
-      <p style={{ fontFamily: HN, fontSize: "0.8125rem", color: "rgba(255,255,255,0.35)", marginTop: "2rem", letterSpacing: "0.04em" }}>
-        {cta}
-      </p>
-      {message && (
-        <p style={{ fontFamily: HN, fontSize: "0.75rem", color: "rgba(255,255,255,0.2)", marginTop: "0.75rem", letterSpacing: "0.04em" }}>
-          {message}
-        </p>
-      )}
-    </div>
+      <p className="gd-eyebrow">Guide</p>
+      {title && <h1 className="d gd-title">{title}</h1>}
+      <p className="gd-cta">{cta}</p>
+      {message && <p className="gd-text">{message}</p>}
+    </GuideDoc>
   )
 }
 
@@ -218,39 +204,25 @@ export default async function EventGuidePage({ params }) {
   const { sections } = guideData
 
   return (
-    <div className="guide-page">
+    <GuideDoc>
       <Logo />
 
-      <div style={{ marginBottom: "2rem" }}>
-        <p style={{ fontFamily: HN, fontWeight: 700, fontSize: "0.5625rem", letterSpacing: "0.28em", textTransform: "uppercase", color: "#E07800", margin: "0 0 0.875rem 0" }}>Guide</p>
-        <h1 style={{ fontFamily: HN, fontWeight: 900, fontSize: "clamp(2rem, 5vw, 2.75rem)", color: "#ffffff", margin: "0 0 0.5rem 0", lineHeight: 1.1, letterSpacing: "-0.02em", textTransform: "uppercase" }}>
-          {event_title}
-        </h1>
-        <p style={{ fontFamily: HN, fontWeight: 300, fontSize: "0.75rem", letterSpacing: "0.18em", color: "#E07800", margin: "0 0 0.625rem 0", textTransform: "uppercase" }}>
+      <header className="gd-head">
+        <p className="gd-eyebrow">Guide</p>
+        <h1 className="d gd-title">{event_title}</h1>
+        <p className="gd-when">
           {fmt(event_date)}{event_start_time ? ` · ${event_start_time}` : ""}
         </p>
-        {lineup?.length > 0 && (
-          <p style={{ fontFamily: BF, fontSize: "0.9375rem", color: "rgba(255,255,255,0.38)", margin: 0 }}>
-            {lineup.join(", ")}
-          </p>
-        )}
-      </div>
-
-      <hr className="guide-divider" />
+        {lineup?.length > 0 && <p className="gd-lineup">{lineup.join(", ")}</p>}
+      </header>
 
       {location ? (
-        <>
-          <LocationBlock location={location} hint={location_hint} />
-          <hr className="guide-divider" />
-        </>
+        <LocationBlock location={location} hint={location_hint} />
       ) : location_hint ? (
-        <>
-          <div style={{ marginBottom: "2.25rem" }}>
-            <h3 className="guide-section-label">Location</h3>
-            <p style={{ fontFamily: BF, fontSize: "0.9375rem", color: "rgba(255,255,255,0.45)", lineHeight: 1.6 }}>{location_hint}</p>
-          </div>
-          <hr className="guide-divider" />
-        </>
+        <section className="gd-block">
+          <h2 className="gd-label">Location</h2>
+          <p className="gd-text">{location_hint}</p>
+        </section>
       ) : null}
 
       {sections?.map((s) => (
@@ -258,22 +230,19 @@ export default async function EventGuidePage({ params }) {
       ))}
 
       {(ticket?.ticket_pdf_url || ticket?.wallet_url) && (
-        <>
-          <hr className="guide-divider" />
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-            {ticket.ticket_pdf_url && (
-              <a href={ticket.ticket_pdf_url} target="_blank" rel="noreferrer" className="auth-btn" style={{ display: "inline-block", width: "auto", padding: "0.875rem 2rem" }}>
-                Scarica il tuo invito (PDF) →
-              </a>
-            )}
-            {ticket.wallet_url && (
-              <a href={ticket.wallet_url} target="_blank" rel="noreferrer" className="dash-outline-btn" style={{ display: "inline-block", width: "auto", padding: "0.875rem 2rem" }}>
-                Aggiungi al Wallet →
-              </a>
-            )}
-          </div>
-        </>
+        <div className="gd-actions">
+          {ticket.ticket_pdf_url && (
+            <a href={ticket.ticket_pdf_url} target="_blank" rel="noreferrer" className="btn fill">
+              Scarica il tuo invito (PDF) →
+            </a>
+          )}
+          {ticket.wallet_url && (
+            <a href={ticket.wallet_url} target="_blank" rel="noreferrer" className="btn">
+              Aggiungi al Wallet →
+            </a>
+          )}
+        </div>
       )}
-    </div>
+    </GuideDoc>
   )
 }

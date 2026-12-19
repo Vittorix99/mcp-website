@@ -2,9 +2,9 @@
 
 import { useEffect } from "react"
 
-export function useReveal() {
+export function useReveal(selector = ".reveal") {
   useEffect(() => {
-    const els = document.querySelectorAll(".reveal")
+    const els = document.querySelectorAll(selector)
     if (!els.length) return
     const io = new IntersectionObserver((entries) => {
       entries.forEach(e => {

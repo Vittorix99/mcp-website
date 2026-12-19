@@ -2,21 +2,19 @@
 
 import { useEffect, useState } from "react"
 import Image from "next/image"
-import { Ticker } from "@/components/Ticker"
-import { SectionLabel } from "@/components/SectionLabel"
-import { useReveal } from "@/hooks/useReveal"
+import Link from "next/link"
+import { usePauseMotion } from "@/hooks/usePauseMotion"
+import { routes } from "@/config/routes"
 import { getImageUrls, getImageUrlsFromBucket } from "@/config/firebaseStorage"
 
-const ACC = "#E07800"
-const HN = "var(--font-helvetica), Helvetica, Arial, sans-serif"
-const CH = "var(--font-charter), Georgia, serif"
+const TICKER_ITEMS = ["Music Connecting People", "Palermo", "Electronic", "Underground", "Community", "Since 2022"]
 
 const PHOTOS = [
-  { bg: "#2a1808", label: "Club atmosphere" },
-  { bg: "#0c0c22", label: "DJ set · dancefloor" },
-  { bg: "#220a10", label: "Crowd · connection" },
-  { bg: "#181806", label: "Light show" },
-  { bg: "#121111", label: "Night ritual" },
+  { label: "Club atmosphere" },
+  { label: "DJ set · dancefloor" },
+  { label: "Crowd · connection" },
+  { label: "Light show" },
+  { label: "Night ritual" },
 ]
 const SHOWCASE_FOLDER = "foto/showcase"
 const SHOWCASE_PROD_BUCKET =
@@ -35,7 +33,7 @@ function pickRandomImages(urls, count) {
 
 export function AboutUs() {
   const [showcaseImages, setShowcaseImages] = useState([])
-  useReveal()
+  const { paused } = usePauseMotion()
 
   useEffect(() => {
     let alive = true
@@ -59,90 +57,73 @@ export function AboutUs() {
     }
   }, [])
 
+  const tickerText = `${TICKER_ITEMS.join(" ✳ ")} ✳ `
+
   return (
-    <section id="about-anchor" style={{ background: "#080808", paddingTop: "120px" }}>
-      <Ticker
-        items={["Music Connecting People", "Palermo", "Electronic", "Underground", "Community", "Since 2022"]}
-        color="rgba(224,120,0,0.35)"
-        speed={36}
-      />
+    <div data-ws9-reset className="ab-page" id="about-anchor">
+      <section className="c-ink ab-hero">
+        <p className="ab-label">Our Philosophy</p>
+        <h1 className="d">Where music becomes connection</h1>
+        <div className="ab-sub">
+          <p>
+            Music Connecting People was born to find a safe, emotionally immersive, sonorously and visually stunning
+            way of partying.
+          </p>
+        </div>
+      </section>
 
-      <div className="about-inner">
-        <div className="about-grid">
-          {/* Text */}
-          <div className="reveal">
-            <SectionLabel text="Our Philosophy" />
-            <h2 style={{
-              fontFamily: HN, fontWeight: 900,
-              fontSize: "clamp(36px,4vw,58px)", letterSpacing: "-0.03em",
-              textTransform: "uppercase", color: "#F5F3EF", lineHeight: 0.88,
-              marginBottom: "36px",
-            }}>
-              Where music<br />becomes<br />connection
-            </h2>
-            <p style={{ fontFamily: CH, fontSize: "17px", lineHeight: 1.82, color: "rgba(245,243,239,0.62)", marginBottom: "22px" }}>
-              Music Connecting People was born to find a safe, emotionally immersive, sonorously and visually stunning way of partying.
-            </p>
-            <p style={{ fontFamily: CH, fontSize: "16px", lineHeight: 1.82, color: "rgba(245,243,239,0.48)", marginBottom: "36px" }}>
-              We believe that through music, it is possible to reconnect with our inner essence and share it in real life. Electronic music offers not only the best journey when celebrating but also a way of self-reconciliation and embracing new horizons.
-            </p>
-            <blockquote style={{ borderLeft: `2px solid ${ACC}`, paddingLeft: "22px", marginBottom: "40px" }}>
-              <p style={{ fontFamily: CH, fontSize: "15px", fontStyle: "italic", lineHeight: 1.78, color: "rgba(245,243,239,0.4)", margin: 0 }}>
-                "We are drawn toward the future, while finding a guide in the past, lost in the present."
-              </p>
-            </blockquote>
-            <Image
-              src="/patterns/pattern-orange.png"
-              alt=""
-              width={200}
-              height={24}
-              style={{ height: "24px", width: "auto", opacity: 0.6 }}
-            />
-          </div>
+      <section className={`c-orange ab-marquee${paused ? " is-paused" : ""}`}
+        aria-hidden="true"
+      >
+        <div className="track d">
+          {tickerText}
+          {tickerText}
+        </div>
+      </section>
 
-          {/* Photo grid */}
-          <div className="about-photos-grid reveal reveal-delay-2">
+      <section className="c-paper ab-story">
+        <p className="ab-lead">
+          We believe that through music, it is possible to reconnect with our inner essence and share it in real life.
+          Electronic music offers not only the best journey when celebrating but also a way of self-reconciliation and
+          embracing new horizons.
+        </p>
+        <blockquote className="ab-quote">
+          <p>&ldquo;We are drawn toward the future, while finding a guide in the past, lost in the present.&rdquo;</p>
+        </blockquote>
+        <span className="ab-pattern" aria-hidden="true" />
+
+        {showcaseImages.length > 0 && (
+          <div className="ab-photos">
             {PHOTOS.map((p, i) => {
               const src = showcaseImages[i]
+              if (!src) return null
               return (
-                <div key={p.label} style={{
-                  background: p.bg, position: "relative", overflow: "hidden",
-                  gridColumn: i === 0 ? "1/3" : "auto",
-                  borderTop: i === 0 ? `3px solid ${ACC}` : "none",
-                }}>
-                  {src && (
+                <figure key={p.label}>
+                  <div className="ph">
                     <Image
                       src={src}
                       alt={p.label}
                       fill
-                      sizes={i === 0 ? "(max-width: 768px) 100vw, 50vw" : "(max-width: 768px) 50vw, 25vw"}
+                      sizes={i === 0 ? "(max-width: 860px) 100vw, 60vw" : "(max-width: 860px) 100vw, 40vw"}
                       style={{ objectFit: "cover" }}
                       priority={i === 0}
                       unoptimized
                     />
-                  )}
-                  <div style={{
-                    position: "absolute", inset: 0,
-                    background: "linear-gradient(to bottom, rgba(8,8,8,0.05), rgba(8,8,8,0.3))",
-                  }} />
-                  <div style={{
-                    position: "absolute", inset: 0,
-                    backgroundImage: `repeating-linear-gradient(45deg,
-                      rgba(255,255,255,0.012) 0px,rgba(255,255,255,0.012) 1px,
-                      transparent 1px,transparent 18px)`,
-                  }} />
-                  <div style={{
-                    position: "absolute", bottom: "10px", left: "12px",
-                    fontFamily: HN, fontSize: "7px",
-                    letterSpacing: "0.22em", textTransform: "uppercase",
-                    color: "rgba(245,243,239,0.32)",
-                  }}>{p.label}</div>
-                </div>
+                  </div>
+                  <figcaption>{p.label}</figcaption>
+                </figure>
               )
             })}
           </div>
-        </div>
-      </div>
-    </section>
+        )}
+      </section>
+
+      <section className="c-green ab-cta">
+        <h2 className="d">See you on the dancefloor</h2>
+        <Link className="btn" href={routes.events.allevents}>
+          Upcoming events →
+        </Link>
+      </section>
+    </div>
   )
 }
