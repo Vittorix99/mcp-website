@@ -6,8 +6,8 @@ import { useUser } from "@/contexts/userContext"
 import { logout } from "@/config/firebase"
 import { moreSections, navItems } from "@/lib/admin-next/nav"
 
-// On a phone this is also where Eventi, Tessere and Messaggi live.
-const PHONE_ONLY = new Set(["eventi", "tessere", "messaggi"])
+// On a phone this is also where Eventi, Tessere, Messaggi and Analytics live.
+const PHONE_ONLY = new Set(["eventi", "tessere", "messaggi", "analytics"])
 const HINT = {
   eventi: "Crea e modifica le serate, la guida e i codici sconto",
   tessere: "Soci, validità, rinnovi e wallet",
