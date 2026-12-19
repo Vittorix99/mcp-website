@@ -11,7 +11,7 @@ import { ambiguousSend, hasEmail, omaggioRecipients, omaggioSummary, sendAllowed
 // Confirmation for the omaggio email: one person (`participant`) or every gift ticket of the event.
 // Mounted only while open, so "skip already sent" is on again every time.
 // `eventId` is the event at opening; `currentEventId` / `listEventId` are what the screen shows now.
-export function OmaggioEmailDialog({ eventId, currentEventId, listEventId, participant, participants, entryTime, onEntryTime, refresh, reload, onClose, onSent }) {
+export function OmaggioEmailDialog({ eventId, currentEventId, listEventId, participant, participants, entryTime, onEntryTime, refresh, reload, onClose, onSendOne, onSent }) {
   const [skipAlreadySent, setSkip] = useState(true)
   const [openedSent] = useState(() => Boolean(participant?.omaggio_email_sent))
   const [unsure, setUnsure] = useState(false)
@@ -27,8 +27,7 @@ export function OmaggioEmailDialog({ eventId, currentEventId, listEventId, parti
   const allowed = !unsure && sendAllowed({ openedFor: eventId, eventId: currentEventId, listEventId, check })
 
   async function deliver() {
-    const res = await sendOmaggioEmailsService(eventId, entryTime.trim() || null,
-      participant ? { participantId: participant.id, skipAlreadySent: singleSendSkip(openedSent) } : { skipAlreadySent })
+    const res = await sendOmaggioEmailsService(eventId, entryTime.trim() || null, { skipAlreadySent })
     const ambiguous = ambiguousSend(res)
     // No second attempt from this dialog: the operator has to close it and look at the list first.
     if (ambiguous) setUnsure(true)
@@ -36,14 +35,13 @@ export function OmaggioEmailDialog({ eventId, currentEventId, listEventId, parti
     await reload()
     if (ambiguous) throw new Error(`${res.error} L'email potrebbe essere già partita: chiudi, controlla lo stato e riapri prima di rimandare.`)
     unwrap(res)
-    if (!participant) return { text: omaggioSummary(res), warn: res?.failed !== 0 }
-    if (res?.skipped === 1) return { text: `${participant.email} l'aveva già ricevuta: non è stata rimandata.`, warn: true }
-    // The server answers 200 even when the email did not leave.
-    if (res?.sent !== 1) throw new Error("L'email non risulta inviata. Controlla l'indirizzo e riprova.")
-    return { text: `Email omaggio inviata a ${participant.email}.`, warn: false }
+    return { text: omaggioSummary(res), warn: res?.failed !== 0 }
   }
 
   async function send() {
+    // One person: the dialog closes at once, the row shows the progress and the outcome.
+    if (participant) return onSendOne(person, openedSent, () => sendOmaggioEmailsService(eventId, entryTime.trim() || null,
+      { participantId: participant.id, skipAlreadySent: singleSendSkip(openedSent) }))
     try {
       const done = await deliver()
       if (mounted.current) onSent(done)

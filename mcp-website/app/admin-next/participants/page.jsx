@@ -18,6 +18,7 @@ import { createParticipant, deleteParticipant, sendLocationToParticipant, sendTi
 import { unwrap } from "@/lib/admin-next/api"
 import { useAdminFilters } from "@/hooks/use-admin-filters"
 import { useSelectedEvent } from "@/hooks/use-selected-event"
+import { useRowSends } from "@/hooks/use-row-sends"
 import { exportParticipantsToExcel } from "@/lib/excel"
 import { downloadStorageFile } from "@/config/firebaseStorage"
 import { formatEuro } from "@/lib/admin-next/format"
@@ -50,6 +51,13 @@ const SendResult = ({ result }) => (
   <div className="an-note" role={result.warn ? "alert" : "status"} style={result.warn ? { border: "2px solid var(--an-red)", background: "var(--an-white)", fontWeight: 700 } : undefined}><p>{result.text}</p></div>
 )
 
+const SEND_NAME = { ticket: "Biglietto", omaggio: "Email omaggio", location: "Posizione" }
+const CHIP = { sending: ["info", "in invio…"], uncertain: ["todo", "esito incerto"], failed: ["bad", "invio non riuscito"], busy: ["info", "invio già in corso"] }
+function SendChip({ kind, send }) {
+  const chip = CHIP[send?.phase]
+  return chip ? <StatusLabel tone={chip[0]}>{SEND_NAME[kind]}: {chip[1]}</StatusLabel> : null
+}
+
 function FlagSelect({ label, value, onChange }) {
   return (
     <label className="an-field">
@@ -72,7 +80,8 @@ function ParticipantsScreen() {
   const [selected, setSelected] = useState(null)
   const [form, setForm] = useState({ open: false, initial: null })
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const [sending, setSending] = useState(false)
+  const [resend, setResend] = useState(null) // { kind, id }: an uncertain send to repeat
+  const sends = useRowSends(eventId, data)
   const [entryTime, setEntryTime] = useState("")
   const [omaggioSend, setOmaggioSend] = useState(null) // { participant } for one, { participant: null } for all
   const [omaggioDone, setOmaggioDone] = useState(null) // { participantId, text }
@@ -83,6 +92,7 @@ function ParticipantsScreen() {
     setOmaggioDone(null)
     setOmaggioSend(null)
     setConfirmDelete(false)
+    setResend(null)
     setForm((f) => (f.open ? { ...f, open: false } : f))
   }, [eventId])
 
@@ -102,6 +112,7 @@ function ParticipantsScreen() {
       <span className="an-chips">
         {isOmaggio(p) ? <OmaggioStatus sent={p.omaggio_email_sent} /> : <StatusLabel tone={TICKET_TONE[ticketState(p)]}>{TICKET_TEXT[ticketState(p)]}</StatusLabel>}
         <StatusLabel tone={p.location_sent ? "ok" : "off"}>{p.location_sent ? "Posizione inviata" : "Posizione non inviata"}</StatusLabel>
+        {["ticket", "omaggio", "location"].map((kind) => <SendChip key={kind} kind={kind} send={sends.of(kind, p)} />)}
       </span>
     ) },
     { key: "price", label: "Importo", money: true, render: (p) => (p.price == null || p.price === "" ? "—" : formatEuro(p.price)) },
@@ -124,25 +135,18 @@ function ParticipantsScreen() {
     }
   }
 
-  async function ticket(p) {
-    setSending(true)
-    try {
-      unwrap(await sendTicketToParticipant(p.id, eventId))
-      await data.syncParticipant(eventId, p.id)
-    } catch (e) {
-      window.dispatchEvent(new CustomEvent("errorToast", { detail: e.message }))
-    } finally { setSending(false) }
+  const REQUESTS = {
+    ticket: (p) => () => sendTicketToParticipant(p.id, eventId),
+    location: (p) => () => sendLocationToParticipant({ eventId, participantId: p.id }),
   }
-
-  async function location(p) {
-    setSending(true)
-    try {
-      unwrap(await sendLocationToParticipant({ eventId, participantId: p.id }))
-      await data.syncParticipant(eventId, p.id)
-    } catch (e) {
-      window.dispatchEvent(new CustomEvent("errorToast", { detail: e.message }))
-    } finally { setSending(false) }
+  const wasSent = (kind, p) => Boolean(kind === "ticket" ? p.ticket_sent : p.location_sent)
+  // An uncertain outcome is repeated only after an explicit confirmation.
+  function send(kind, p) {
+    if (sends.of(kind, p)?.phase === "uncertain") setResend({ kind, id: p.id })
+    else sends.start(kind, p, wasSent(kind, p), REQUESTS[kind](p))
   }
+  const resendPerson = resend ? participants.find((p) => p.id === resend.id) ?? null : null
+  const busy = (kind, p) => sends.of(kind, p)?.phase === "sending"
 
   // Editing starts from a list read now: until then (or if that fails) nothing can be saved.
   async function openEdit(p) {
@@ -233,7 +237,7 @@ function ParticipantsScreen() {
           <span className="an-count">{omaggi.filter((p) => !p.omaggio_email_sent).length} email omaggio da inviare</span>
         </div>
       ) : null}
-      {omaggioDone && !omaggioDone.participantId ? <SendResult result={omaggioDone} /> : null}
+      {omaggioDone ? <SendResult result={omaggioDone} /> : null}
 
       {(failed && ready) || eventsFailed ? <StaleNotice onRetry={() => { loadAll(); refreshEvents() }} busy={refreshing} /> : null}
       {failed && !ready ? <ErrorState onRetry={loadAll}>I partecipanti non si sono caricati.</ErrorState> : loading && !participants.length ? <LoadingList /> : page.total === 0 ? (
@@ -263,12 +267,17 @@ function ParticipantsScreen() {
               {current.membershipId || current.membership_id ? <Link href={`/admin-next/memberships?id=${encodeURIComponent(current.membershipId || current.membership_id)}`}>Vai alla tessera</Link> : null}
               {current.ticket_pdf_url ? <button type="button" className="an-btn quiet" onClick={() => downloadStorageFile(current.ticket_pdf_url)}>Scarica il biglietto (PDF)</button> : null}
             </div>
-            {omaggioDone?.participantId === current.id ? <SendResult result={omaggioDone} /> : null}
+            {["ticket", "omaggio", "location"].map((kind) => {
+              const state = sends.of(kind, current)
+              if (!state) return null
+              const warn = state.phase === "uncertain" || state.phase === "failed"
+              return <SendResult key={kind} result={{ warn, text: `${SEND_NAME[kind]}: ${state.text}` }} />
+            })}
             <div className="an-actions">
               {isOmaggio(current)
-                ? <button type="button" className="an-btn primary" disabled={!hasEmail(current)} onClick={() => { setOmaggioDone(null); setOmaggioSend({ eventId, participant: current }) }}>{current.omaggio_email_sent ? "Reinvia l'email omaggio" : "Invia l'email omaggio"}</button>
-                : <button type="button" className="an-btn primary" disabled={sending} onClick={() => ticket(current)}>{current.ticket_sent ? "Reinvia il biglietto" : "Invia il biglietto"}</button>}
-              <button type="button" className="an-btn" disabled={sending} onClick={() => location(current)}>{current.location_sent ? "Reinvia la posizione" : "Invia la posizione"}</button>
+                ? <button type="button" className="an-btn primary" disabled={!hasEmail(current) || busy("omaggio", current)} onClick={() => { setOmaggioDone(null); setOmaggioSend({ eventId, participant: current }) }}>{busy("omaggio", current) ? "In invio…" : current.omaggio_email_sent ? "Reinvia l'email omaggio" : "Invia l'email omaggio"}</button>
+                : <button type="button" className="an-btn primary" disabled={busy("ticket", current)} onClick={() => send("ticket", current)}>{busy("ticket", current) ? "In invio…" : current.ticket_sent ? "Reinvia il biglietto" : "Invia il biglietto"}</button>}
+              <button type="button" className="an-btn" disabled={busy("location", current)} onClick={() => send("location", current)}>{busy("location", current) ? "In invio…" : current.location_sent ? "Reinvia la posizione" : "Invia la posizione"}</button>
               <button type="button" className="an-btn" onClick={() => openEdit(current)}>Modifica</button>
               <button type="button" className="an-btn danger" onClick={() => setConfirmDelete(true)}>Elimina…</button>
             </div>
@@ -287,15 +296,26 @@ function ParticipantsScreen() {
         <p>L&apos;eliminazione è definitiva. Il sistema la rifiuta se la persona ha pagato, ha un acquisto collegato o è già entrata.</p>
       </ConfirmDialog>
 
+      <ConfirmDialog
+        open={Boolean(resendPerson)}
+        onOpenChange={(o) => !o && setResend(null)}
+        title="Rimandare l'email?"
+        confirmLabel="Rimanda comunque"
+        onConfirm={async () => { sends.start(resend.kind, resendPerson, wasSent(resend.kind, resendPerson), REQUESTS[resend.kind](resendPerson)) }}
+      >
+        <p>L&apos;esito dell&apos;invio precedente è incerto: l&apos;email potrebbe essere già arrivata a {resendPerson?.name} {resendPerson?.surname} (<span style={{ overflowWrap: "anywhere" }}>{resendPerson?.email}</span>) per «{event?.title}». Rimandando, potrebbe riceverla due volte.</p>
+      </ConfirmDialog>
+
       <ParticipantForm open={form.open} onOpenChange={(o) => setForm((f) => ({ ...f, open: o }))} initial={form.initial} preset={form.preset} defaultPrice={event?.price} onSubmit={save} check={form.check} onRetry={() => openEdit(form.initial)} />
 
       {omaggioSend && omaggioSend.eventId === eventId ? (
         <OmaggioEmailDialog
           eventId={omaggioSend.eventId} currentEventId={eventId} listEventId={listEventId} refresh={loadAll} participant={omaggioSend.participant} participants={participants}
           entryTime={entryTime} onEntryTime={setEntryTime}
-          reload={() => (omaggioSend.participant ? data.syncParticipant(eventId, omaggioSend.participant.id) : loadAll())}
+          reload={loadAll}
           onClose={() => setOmaggioSend(null)}
-          onSent={(done) => setOmaggioDone({ participantId: omaggioSend.participant?.id ?? null, ...done })}
+          onSendOne={(p, openedSent, request) => { sends.start("omaggio", p, openedSent, request) }}
+          onSent={(done) => setOmaggioDone(done)}
         />
       ) : null}
     </>
