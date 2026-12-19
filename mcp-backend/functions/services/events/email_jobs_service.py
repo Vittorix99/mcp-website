@@ -89,7 +89,7 @@ class EmailJobsService:
             mail_service_instance=mail,
         )
         self.omaggio_service = OmaggioEmailService(
-            self.participant_repository, location_repository or EventLocationRepository(), self.ticket_service, mail)
+            self.participant_repository, location_repository or EventLocationRepository(), mail)
 
     # ── Start (admin request) ──────────────────────────────────────────────────
 
@@ -194,7 +194,7 @@ class EmailJobsService:
 
     @staticmethod
     def _refusal(job: EmailJob, participant: Optional[EventParticipant]) -> Optional[DeliveryOutcome]:
-        """Checks that need no PDF. The claim repeats the delivery one atomically before the provider call."""
+        """Checks before building the email. The claim repeats the delivery one atomically before the provider call."""
         if participant is None:
             return DeliveryOutcome.FAILED
         wants_omaggio = job.type == OMAGGIO_JOB_TYPE

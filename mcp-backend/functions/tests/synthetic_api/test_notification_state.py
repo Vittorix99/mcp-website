@@ -1,5 +1,4 @@
-"""OPS-03: trigger replay and delivery metadata, without live mail or PDF upload."""
-from io import BytesIO
+"""OPS-03: trigger replay and delivery metadata, without live mail."""
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from types import SimpleNamespace
@@ -8,6 +7,7 @@ import pytest
 
 from config.firebase_config import db
 from models import EventParticipant
+from services.events import ticket_service
 from services.events.ticket_service import TicketService
 from services.memberships.memberships_service import MembershipsService
 from triggers import registration_trigger
@@ -17,15 +17,15 @@ from triggers import registration_trigger
 def notifications(monkeypatch):
     sent = []
     rendered = []
+    prepare = ticket_service.get_ticket_email_text
 
-    def render(participant, event, path):
-        rendered.append((participant, path))
-        return SimpleNamespace(storage_path=path, public_url='https://example.com/stub.pdf',
-                               buffer=BytesIO(b'PDF-STUB'))
+    def render(*args):
+        rendered.append(args)
+        return prepare(*args)
 
+    monkeypatch.setattr(ticket_service, 'get_ticket_email_text', render)
     mail = SimpleNamespace(send=lambda message: sent.append(message) or True)
-    ticket = TicketService(documents_service=SimpleNamespace(create_ticket_document=render),
-                           mail_service_instance=mail)
+    ticket = TicketService(mail_service_instance=mail)
     monkeypatch.setattr(registration_trigger, 'ticket_service', ticket)
     monkeypatch.setattr(registration_trigger, 'mail_service', mail)
     monkeypatch.setattr(registration_trigger, 'build_gender_lookup',
@@ -44,60 +44,38 @@ def participant_ref(sample):
     return ref
 
 
-@pytest.mark.parametrize('send', [False, True])
-def test_ticket_delivery_does_not_overwrite_changes_during_pdf_generation(sample, notifications, send):
+def while_preparing(monkeypatch, action):
+    """Run something after the ticket email is built and before it is claimed."""
+    prepare = ticket_service.get_ticket_email_text
+
+    def build(*args):
+        text = prepare(*args)
+        action()
+        return text
+
+    monkeypatch.setattr(ticket_service, 'get_ticket_email_text', build)
+
+
+def test_ticket_delivery_keeps_changes_made_meanwhile_and_the_old_pdf_link(sample, notifications, monkeypatch):
     ref = participant_ref(sample)
+    ref.update({'ticket_pdf_url': 'https://example.com/old.pdf'})
     before = ref.get().to_dict()
-    original = notifications.ticket.documents_service.create_ticket_document
+    while_preparing(monkeypatch, lambda: ref.update({'entered': True, 'price': 17, 'membershipId': 'current-member'}))
 
-    def render_and_change(*args):
-        document = original(*args)
-        ref.update({'entered': True, 'price': 17, 'membershipId': 'current-member'})
-        return document
-
-    notifications.ticket.documents_service.create_ticket_document = render_and_change
-    result = notifications.ticket.process_new_ticket(ref.id, before, send=send)
-
-    assert result == {'success': True}
+    assert notifications.ticket.process_new_ticket(ref.id, before, send=True) == {'success': True}
     data = ref.get().to_dict()
     assert (data['entered'], data['price'], data['membershipId']) == (True, 17, 'current-member')
-    assert data['ticket_pdf_url'] == 'https://example.com/stub.pdf'
-    assert data['ticket_sent'] is send
-    assert len(notifications.rendered) == 1
-    assert len(notifications.sent) == int(send)
+    assert data['ticket_pdf_url'] == 'https://example.com/old.pdf'
+    assert data['ticket_sent'] is True and len(notifications.sent) == 1
 
 
-def test_ticket_delivery_does_not_recreate_deleted_participant(sample, notifications):
+def test_ticket_delivery_does_not_recreate_deleted_participant(sample, notifications, monkeypatch):
     ref = participant_ref(sample)
     before = ref.get().to_dict()
-    original = notifications.ticket.documents_service.create_ticket_document
+    while_preparing(monkeypatch, ref.delete)
 
-    def render_and_delete(*args):
-        document = original(*args)
-        ref.delete()
-        return document
-
-    notifications.ticket.documents_service.create_ticket_document = render_and_delete
-    result = notifications.ticket.process_new_ticket(ref.id, before, send=False)
-
-    assert result['success'] is False
+    assert notifications.ticket.process_new_ticket(ref.id, before, send=True)['success'] is False
     assert not ref.get().exists
-    assert notifications.sent == []
-
-
-def test_pdf_only_generation_preserves_a_concurrent_confirmed_delivery(sample, notifications):
-    ref = participant_ref(sample)
-    before = ref.get().to_dict()
-    original = notifications.ticket.documents_service.create_ticket_document
-
-    def render_and_confirm(*args):
-        document = original(*args)
-        ref.update({'ticket_sent': True})
-        return document
-
-    notifications.ticket.documents_service.create_ticket_document = render_and_confirm
-    assert notifications.ticket.process_new_ticket(ref.id, before, send=False) == {'success': True}
-    assert ref.get().to_dict()['ticket_sent'] is True
     assert notifications.sent == []
 
 
@@ -113,10 +91,9 @@ def test_participant_trigger_replay_preserves_gender_and_suppresses_duplicate_de
     data = ref.get().to_dict()
     assert (data['gender'], data['gender_probability']) == ('male', 1.0)
     assert data['ticket_sent'] is send
-    assert data['ticket_pdf_url'] == 'https://example.com/stub.pdf'
+    assert data.get('ticket_pdf_url') is None
     assert len(notifications.sent) == int(send)
-    # With sending disabled, replay is allowed to regenerate the PDF stub.
-    assert len(notifications.rendered) == (1 if send else 2)
+    assert len(notifications.rendered) == int(send)
 
 
 def test_uncertain_ticket_delivery_requires_manual_retry(sample, notifications):
@@ -149,7 +126,7 @@ def test_confirmed_email_with_failed_status_write_is_not_automatically_resent(sa
     def failed_write(*args):
         raise OSError('simulated status persistence failure')
 
-    monkeypatch.setattr(notifications.ticket.participant_repository, 'update_ticket_delivery', failed_write,
+    monkeypatch.setattr(notifications.ticket.participant_repository, 'mark_ticket_sent', failed_write,
                         raising=False)
     registration_trigger.on_participant_created.__wrapped__(event)
     registration_trigger.on_participant_created.__wrapped__(event)
@@ -160,19 +137,13 @@ def test_confirmed_email_with_failed_status_write_is_not_automatically_resent(sa
     assert len(notifications.sent) == 1
 
 
-def test_concurrent_ticket_triggers_send_only_once(sample, notifications):
+def test_concurrent_ticket_triggers_send_only_once(sample, notifications, monkeypatch):
     ref = participant_ref(sample)
     ref.update({'send_ticket_on_create': True})
     event = SimpleNamespace(data=ref.get(), params={'eventId': sample.event.id, 'participantId': ref.id})
     both_rendering = Barrier(2, timeout=5)
-    original = notifications.ticket.documents_service.create_ticket_document
+    while_preparing(monkeypatch, both_rendering.wait)
 
-    def synchronized_render(*args):
-        document = original(*args)
-        both_rendering.wait()
-        return document
-
-    notifications.ticket.documents_service.create_ticket_document = synchronized_render
     with ThreadPoolExecutor(max_workers=2) as pool:
         futures = [pool.submit(registration_trigger.on_participant_created.__wrapped__, event) for _ in range(2)]
         for future in futures:

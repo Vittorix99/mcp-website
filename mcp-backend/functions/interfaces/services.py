@@ -139,9 +139,6 @@ class EventsServiceProtocol(Protocol):
 class DocumentsServiceProtocol(Protocol):
     storage: Any
 
-    def create_ticket_document(self, ticket_data: Any, event_data: Dict[str, Any], storage_path: str) -> Any:
-        ...
-
 
 class TicketServiceProtocol(Protocol):
     def process_new_ticket(self, participant_id: str, participant_data: Any, send: bool = True,

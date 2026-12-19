@@ -1,5 +1,4 @@
 import logging
-from io import BytesIO
 from types import SimpleNamespace
 
 import pytest
@@ -115,15 +114,6 @@ class _DummyParticipantRepo:
 class _DummyTicketService:
     def __init__(self, result=None):
         self.result = result or {"success": True}
-
-    def _event_payload(self, event):
-        return {}
-
-    def create_ticket_document(self, participant, event_payload):
-        return SimpleNamespace(buffer=BytesIO(b"PDF"))
-
-    def _build_attachment_filename(self, title):
-        return "ticket.pdf"
 
     def process_new_ticket(self, participant_id, participant):
         return self.result

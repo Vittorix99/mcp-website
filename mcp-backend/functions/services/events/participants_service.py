@@ -381,7 +381,7 @@ class ParticipantsService:
 
         mode = DeliveryMode.PENDING if skip_already_sent else DeliveryMode.RESEND
         omaggio_service = OmaggioEmailService(
-            self.participant_repository, self.location_repository, self.ticket_service, self.mail_service)
+            self.participant_repository, self.location_repository, self.mail_service)
 
         for p in omaggi:
             outcome = delivery_refusal(OMAGGIO, p.to_firestore(), mode=mode, now=datetime.now(timezone.utc),

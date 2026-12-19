@@ -266,12 +266,10 @@ class ParticipantRepository:
     def _settled(kind: DeliveryKind, outcome: DeliveryOutcome) -> dict:
         return {kind.status_field: outcome.value, kind.at_field: datetime.now(timezone.utc)}
 
-    def update_ticket_delivery(self, event_id: str, participant_id: str, pdf_url: str, sent: bool) -> None:
-        fields = {'ticket_pdf_url': pdf_url}
-        # Generating a PDF alone must not clear a concurrently confirmed delivery.
-        if sent:
-            fields.update({'ticket_sent': True, **self._settled(TICKET, DeliveryOutcome.SENT)})
-        self._collection(event_id).document(participant_id).update(fields)
+    def mark_ticket_sent(self, event_id: str, participant_id: str) -> None:
+        # ticket_pdf_url is left alone: old rows keep the link to the PDF they received.
+        self._collection(event_id).document(participant_id).update(
+            {'ticket_sent': True, **self._settled(TICKET, DeliveryOutcome.SENT)})
 
     def mark_omaggio_email_sent(self, event_id: str, participant_id: str) -> None:
         self._collection(event_id).document(participant_id).update({

@@ -186,7 +186,7 @@ class ParticipantRepositoryProtocol(Protocol):
     def mark_location_sent(self, event_id: str, participant_id: str, job_id: Optional[str] = None) -> None:
         ...
 
-    def update_ticket_delivery(self, event_id: str, participant_id: str, pdf_url: str, sent: bool) -> None:
+    def mark_ticket_sent(self, event_id: str, participant_id: str) -> None:
         ...
 
     def mark_omaggio_email_sent(self, event_id: str, participant_id: str) -> None:

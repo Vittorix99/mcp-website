@@ -4,12 +4,13 @@ from typing import Optional
 
 from domain.delivery_rules import OMAGGIO, DeliveryMode, DeliveryOutcome
 from interfaces.repositories import ParticipantRepositoryProtocol
-from interfaces.services import TicketServiceProtocol
 from models import Event, EventParticipant
 from repositories.event_location_repository import EventLocationRepository
-from services.communications.mail_service import EmailAttachment, EmailMessage, MailService
+from services.communications.mail_service import EmailMessage, MailService
 from services.events.delivery import deliver_once
+from services.events.ticket_service import LOCATION_TO_FOLLOW
 from utils.templates_mail import get_omaggio_email_template, get_omaggio_email_text
+from utils.templates_mail.nominal import is_members_only
 
 
 class OmaggioEmailService:
@@ -19,13 +20,11 @@ class OmaggioEmailService:
         self,
         participant_repository: ParticipantRepositoryProtocol,
         location_repository: EventLocationRepository,
-        ticket_service: TicketServiceProtocol,
         mail_service_instance: MailService,
     ) -> None:
         self.logger = logging.getLogger("OmaggioEmailService")
         self.participant_repository = participant_repository
         self.location_repository = location_repository
-        self.ticket_service = ticket_service
         self.mail_service = mail_service_instance
 
     def deliver(
@@ -65,43 +64,30 @@ class OmaggioEmailService:
             location_address = location.address or None
             location_url = location.maps_url or None
 
-        # A failure stops this email: an invitation without its ticket would count as sent and never be repeated.
-        event_payload = self.ticket_service._event_payload(event_model)
-        ticket_doc = self.ticket_service.create_ticket_document(participant, event_payload)
-        if not ticket_doc.buffer:
-            raise RuntimeError("Ticket PDF is empty")
-        pdf_attachment = EmailAttachment(
-            content=ticket_doc.buffer.getvalue(),
-            filename=self.ticket_service._build_attachment_filename(event_model.title),
-        )
-
         name = f"{participant.name or ''} {participant.surname or ''}".strip() or "Ospite"
-        html_content = get_omaggio_email_template(
+        details = dict(
             participant_name=name,
             event_title=event_model.title or "",
             event_date=event_model.date or "",
-            event_location=event_model.location_hint or "",
+            # Without any place to show, say that it will follow.
+            event_location=(event_model.location_hint or "").strip()
+            or ("" if location_label or location_address else LOCATION_TO_FOLLOW),
             entry_time=entry_time,
             location_label=location_label,
             location_address=location_address,
             location_url=location_url,
+            start_time=event_model.start_time or "",
+            end_time=event_model.end_time or "",
+            membership_id=participant.membership_id,
+            members_only=is_members_only(event_model.purchase_mode.value if event_model.purchase_mode else None),
         )
-        text_content = get_omaggio_email_text(
-            participant_name=name,
-            event_title=event_model.title or "",
-            event_date=event_model.date or "",
-            event_location=event_model.location_hint or "",
-            entry_time=entry_time,
-            location_label=location_label,
-            location_address=location_address,
-            location_url=location_url,
-        )
+        html_content = get_omaggio_email_template(**details)
+        text_content = get_omaggio_email_text(**details)
         subject = f"Il tuo invito – {event_model.title}"
         return EmailMessage(
             to_email=participant.email,
             subject=subject,
             text_content=text_content,
             html_content=html_content,
-            attachment=pdf_attachment,
             category="omaggio",
         )

@@ -1,7 +1,6 @@
 """Bulk email worker with in-memory persistence and a controlled clock; no provider, PDF or Firestore."""
 from dataclasses import replace
 from datetime import datetime, timezone
-from io import BytesIO
 from types import SimpleNamespace
 
 import pytest
@@ -69,7 +68,7 @@ class People:
         self.settle_delivery(event_id, participant_id, OMAGGIO, DeliveryOutcome.SENT)
         self.change(participant_id, omaggio_email_sent=True)
 
-    def update_ticket_delivery(self, event_id, participant_id, pdf_url, sent):
+    def mark_ticket_sent(self, event_id, participant_id):
         from domain.delivery_rules import TICKET
         self.settle_delivery(event_id, participant_id, TICKET, DeliveryOutcome.SENT)
         self.change(participant_id, ticket_sent=True)
@@ -133,17 +132,15 @@ def clock(monkeypatch):
 
 @pytest.fixture
 def build(clock):
-    def build(*people, mail=None, render_seconds=0):
-        def render(ticket, event, path):
-            clock.sleep(render_seconds)
-            return SimpleNamespace(storage_path=path, public_url="https://stub.invalid/t.pdf", buffer=BytesIO(b"PDF"))
-
+    def build(*people, mail=None, prepare_seconds=0):
         from services.events.ticket_service import TicketService
         events = SimpleNamespace(get_model=lambda event_id: Event(id="e1", title="Evento", date="01-01-2027")
                                  if event_id == "e1" else None)
         repo, jobs, mail = People(*people), Jobs(), mail or Mail()
-        tickets = TicketService(documents_service=SimpleNamespace(create_ticket_document=render),
-                                event_repository=events, participant_repository=repo,
+        # Time spent on each person before the claim: loading, event and location reads.
+        get = repo.get
+        repo.get = lambda event_id, pid: clock.sleep(prepare_seconds) or get(event_id, pid)
+        tickets = TicketService(event_repository=events, participant_repository=repo,
                                 message_repository=SimpleNamespace(), mail_service_instance=mail)
         service = EmailJobsService(event_repository=events, participant_repository=repo, job_repository=jobs,
                                    location_repository=SimpleNamespace(get=lambda event_id: None),
@@ -210,7 +207,7 @@ def test_a_redelivered_event_does_not_run_the_job_again(build):
 
 def test_long_job_continues_in_batches_until_everyone_is_handled(build):
     names = [f"p{n}" for n in range(9)]
-    env = build(*map(person, names), render_seconds=10, mail=Mail(p1=False))
+    env = build(*map(person, names), prepare_seconds=10, mail=Mail(p1=False))
     env.service.start_omaggio_job(omaggio())
     remaining = []
     while not remaining or env.jobs.job.status == "queued":
@@ -223,9 +220,9 @@ def test_long_job_continues_in_batches_until_everyone_is_handled(build):
     assert all(env.mail.sent.count(name) == 1 for name in names if name != "p1")
 
 
-@pytest.mark.parametrize("render_seconds", [42, 48])
-def test_a_batch_never_claims_anyone_without_time_for_the_provider(build, clock, render_seconds):
-    env = build(person("a"), render_seconds=render_seconds)
+@pytest.mark.parametrize("prepare_seconds", [42, 48])
+def test_a_batch_never_claims_anyone_without_time_for_the_provider(build, clock, prepare_seconds):
+    env = build(person("a"), prepare_seconds=prepare_seconds)
     env.service.start_omaggio_job(omaggio())
     env.service.run("job-1")
     assert env.mail.sent == [] and env.jobs.job.status == "queued"
@@ -325,7 +322,7 @@ def test_an_answer_from_the_provider_restarts_the_unknown_count(build):
     assert (env.jobs.job.status, env.jobs.job.uncertain, env.jobs.job.sent) == ("completed", 4, 2)
 
 
-@pytest.mark.parametrize("during", ["send", "render"])
+@pytest.mark.parametrize("during", ["send", "prepare"])
 def test_a_superseded_worker_stops_sending_and_leaves_the_job_alone(build, during):
     env = build(*map(person, "abc"))
     if during == "send":
@@ -352,33 +349,17 @@ def test_a_delivery_running_elsewhere_is_not_reported_as_needing_a_resend(build)
     assert env.mail.sent == []
 
 
-def test_an_omaggio_without_its_ticket_is_not_sent(build):
-    env = build(person("a"), person("b"))
-    render = env.service.ticket_service.documents_service.create_ticket_document
-
-    def broken(ticket, event, path):
-        if ticket["id"] == "a":
-            raise RuntimeError("synthetic PDF failure")
-        return render(ticket, event, path)
-
-    env.service.ticket_service.documents_service.create_ticket_document = broken
-    env.service.start_omaggio_job(omaggio())
-    env.service.run("job-1")
-    assert env.mail.sent == ["b"] and env.jobs.job.failed_ids == ["a"]
-    assert env.people.rows["a"].omaggio_email_sent is False
-    assert env.people.rows["a"].omaggio_delivery_status is None
-
-
-def test_one_broken_ticket_does_not_stop_the_others(build):
+def test_one_broken_ticket_does_not_stop_the_others(build, monkeypatch):
+    from services.events import ticket_service
     env = build(person("a", omaggio=False), person("b", omaggio=False))
-    render = env.service.ticket_service.documents_service.create_ticket_document
+    real = ticket_service.get_ticket_email_text
 
-    def broken(ticket, event, path):
+    def broken(ticket, event):
         if ticket["id"] == "a":
-            raise RuntimeError("synthetic PDF failure")
-        return render(ticket, event, path)
+            raise RuntimeError("synthetic rendering failure")
+        return real(ticket, event)
 
-    env.service.ticket_service.documents_service.create_ticket_document = broken
+    monkeypatch.setattr(ticket_service, "get_ticket_email_text", broken)
     env.service.start_ticket_job(tickets(all_pending=True))
     env.service.run("job-1")
     assert env.mail.sent == ["b"] and env.jobs.job.failed_ids == ["a"]

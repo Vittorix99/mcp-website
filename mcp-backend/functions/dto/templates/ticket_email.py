@@ -12,6 +12,6 @@ class TicketEmailPayload(EmailTemplateBasePayload):
     participant_name: str
     participant_surname: str = ""
     membership_id: Optional[str] = None
-    pdf_url: Optional[str] = None
-    has_attachment: bool = False
+    price: Optional[str] = None
+    members_only: bool = False
     is_community_event: bool = False

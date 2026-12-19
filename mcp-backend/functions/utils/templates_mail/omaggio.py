@@ -4,6 +4,7 @@ from dto.templates import OmaggioEmailPayload
 from services.templates import render_template
 
 from .assets import resolve_instagram_url, resolve_logo_url
+from .nominal import MEMBERS_ONLY_NOTICE, NOMINAL_NOTICE, time_range
 
 
 def get_omaggio_email_template(
@@ -15,6 +16,10 @@ def get_omaggio_email_template(
     location_label: Optional[str] = None,
     location_address: Optional[str] = None,
     location_url: Optional[str] = None,
+    start_time: str = "",
+    end_time: str = "",
+    membership_id: Optional[str] = None,
+    members_only: bool = False,
 ) -> str:
     payload = OmaggioEmailPayload(
         logo_url=resolve_logo_url(),
@@ -27,6 +32,10 @@ def get_omaggio_email_template(
         location_label=location_label,
         location_address=location_address,
         location_url=location_url,
+        start_time=start_time,
+        end_time=end_time,
+        membership_id=membership_id,
+        members_only=members_only,
     )
     return render_template("emails/omaggio.html", payload)
 
@@ -40,14 +49,23 @@ def get_omaggio_email_text(
     location_label: Optional[str] = None,
     location_address: Optional[str] = None,
     location_url: Optional[str] = None,
+    start_time: str = "",
+    end_time: str = "",
+    membership_id: Optional[str] = None,
+    members_only: bool = False,
 ) -> str:
     venue = location_label or event_location
     text = f"""Ciao {participant_name},
 
 sei stato invitato come nostro ospite speciale all'evento "{event_title}".
 
+Nominativo: {participant_name}
 Data: {event_date}
 """
+    if time_range(start_time, end_time):
+        text += f"Orario: {time_range(start_time, end_time)}\n"
+    if membership_id:
+        text += f"Membership ID: {membership_id}\n"
     if venue:
         text += f"Luogo: {venue}\n"
     if location_address:
@@ -57,5 +75,8 @@ Data: {event_date}
     if location_url:
         text += f"\nApri in Google Maps: {location_url}\n"
 
+    text += f"\n{NOMINAL_NOTICE}\n"
+    if members_only:
+        text += f"{MEMBERS_ONLY_NOTICE}\n"
     text += "\nTi aspettiamo!\n\nMusic Connecting People"
     return text

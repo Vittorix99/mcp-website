@@ -68,7 +68,7 @@ def on_participant_created(event: Event[DocumentSnapshot | None]):
         snapshot.reference.update({"gender": gender, "gender_probability": probability})
         logger.info("on_participant_created: gender=%s (%.1f) for %s", gender, probability, participant_id)
 
-        # Generazione ticket: PDF sempre creato; send=True invia anche l'email.
+        # Biglietto: solo email, e solo se send=True.
         send = participant_model.send_ticket_on_create
         if ticket_already_sent or current_data.get("ticket_delivery_started"):
             logger.info("on_participant_created: ticket already sent or attempted for %s, skipping", participant_id)

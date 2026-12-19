@@ -1,6 +1,5 @@
 """OPS-06: provider policy through real triggers and emulator persistence."""
 import importlib
-from io import BytesIO
 from types import SimpleNamespace
 
 import pytest
@@ -41,12 +40,7 @@ def configure(monkeypatch, *, wallet='disabled', gender='fake'):
     mail = mail_module.build_mail_service(settings)
     monkeypatch.setattr(registration_trigger, 'mail_service', mail)
 
-    def render(participant, event, path):
-        return SimpleNamespace(storage_path=path, public_url='https://example.com/ops06-stub.pdf',
-                               buffer=BytesIO(b'PDF-STUB'))
-
-    monkeypatch.setattr(registration_trigger, 'ticket_service', TicketService(
-        documents_service=SimpleNamespace(create_ticket_document=render), mail_service_instance=mail))
+    monkeypatch.setattr(registration_trigger, 'ticket_service', TicketService(mail_service_instance=mail))
     return mail
 
 
@@ -102,7 +96,7 @@ def test_participant_trigger_respects_gender_policy_without_sender_or_mail(
 
     data = ref.get().to_dict()
     assert (data['gender'], data['gender_probability']) == (want_gender, want_probability)
-    assert data['ticket_pdf_url'] == 'https://example.com/ops06-stub.pdf'
+    assert data.get('ticket_pdf_url') is None
     assert data['ticket_sent'] is False
     assert mail.sent_messages == []
     assert {k: v for k, v in data.items() if k not in ('gender', 'gender_probability', 'ticket_pdf_url')} == {
@@ -130,7 +124,7 @@ def test_wallet_failure_keeps_membership_and_binding(sample, monkeypatch, raises
     assert mail.sent_messages == []
 
 
-def test_gender_failure_keeps_participant_and_generates_ticket_without_sending(sample, monkeypatch):
+def test_gender_failure_keeps_participant_without_sending_the_ticket(sample, monkeypatch):
     mail = configure(monkeypatch)
     participant = EventParticipant(id='ops06-gender-failure', event_id=sample.event.id, name='Giulia',
                                    email='ops06-failure@example.com', price=17, entered=True,
@@ -149,6 +143,6 @@ def test_gender_failure_keeps_participant_and_generates_ticket_without_sending(s
     data = ref.get().to_dict()
     assert (data['gender'], data['gender_probability']) == ('N/A', 0.0)
     assert (data['entered'], data['price'], data['membershipId']) == (True, 17, sample.people[0].id)
-    assert data['ticket_pdf_url'] == 'https://example.com/ops06-stub.pdf'
+    assert data.get('ticket_pdf_url') is None
     assert data['ticket_sent'] is False
     assert mail.sent_messages == []

@@ -173,7 +173,7 @@ mcp-backend/functions/
 │   ├── memberships/              # Iscrizioni, merge, wallet pass
 │   ├── payments/                 # PayPal, acquisti
 │   ├── sender/                   # Sync con Sender.net
-│   └── templates/                # Rendering template email/PDF
+│   └── templates/                # Rendering template email
 ├── triggers/                     # Cloud Function triggers Firestore
 ├── scripts/                      # Script di migrazione/utility (non deployati)
 │   └── migrate_locations.py      # Migra events.location → event_locations
@@ -371,7 +371,7 @@ Job (`location_jobs/{jobId}`, lettura admin): `type` (`send_ticket` | `send_omag
 
 ##### Mai due volte alla stessa persona
 
-Prima di chiamare il provider il destinatario viene riservato (`ticket_delivery_status` / `omaggio_delivery_status` = `sending`, con `*_delivery_at`). Esiti: `sent`; `failed` (rifiuto certo, si può riprovare); `uncertain` (timeout, istanza terminata, esito non registrato: nessun nuovo tentativo automatico, serve il reinvio esplicito a quella persona). Un `sending` più vecchio di 5 minuti vale `uncertain`. Sono incerti anche gli errori del provider `>= 500` diversi da `503` e il suo `408`. I due stati compaiono nelle risposte partecipante. `send_ticket` singolo risponde `409` se un invio è già in corso. Il flag storico `ticket_delivery_started` senza stato e con `ticket_sent` falso vale `uncertain`: escluso dall'invio massivo, inviabile una persona alla volta; blocca anche l'invio automatico alla creazione. Un omaggio il cui PDF non si riesce a generare non viene inviato.
+Prima di chiamare il provider il destinatario viene riservato (`ticket_delivery_status` / `omaggio_delivery_status` = `sending`, con `*_delivery_at`). Esiti: `sent`; `failed` (rifiuto certo, si può riprovare); `uncertain` (timeout, istanza terminata, esito non registrato: nessun nuovo tentativo automatico, serve il reinvio esplicito a quella persona). Un `sending` più vecchio di 5 minuti vale `uncertain`. Sono incerti anche gli errori del provider `>= 500` diversi da `503` e il suo `408`. I due stati compaiono nelle risposte partecipante. `send_ticket` singolo risponde `409` se un invio è già in corso. Il flag storico `ticket_delivery_started` senza stato e con `ticket_sent` falso vale `uncertain`: escluso dall'invio massivo, inviabile una persona alla volta; blocca anche l'invio automatico alla creazione. Le email biglietto e omaggio sono solo email: nessun PDF generato, allegato, caricato o collegato. Il testo porta evento, data, orario, location ("Comunicata via email" se non c'è), nome, membership se presente, prezzo (biglietti di eventi pubblici) e la dicitura di invito nominale. `ticket_pdf_url` resta sulle righe vecchie e non viene più scritto.
 
 #### Gestione Iscrizioni (Membership) — `api/admin/members_api.py`
 
@@ -487,7 +487,7 @@ Tutte queste integrazioni sono best-effort: loggano e non bloccano il flusso pri
 | `GET` | `/member_get_me` | Profilo socio: `name`, `subscription_valid`, `end_date`, `renewals`, `wallet_url`, `newsletter_consent`. |
 | `GET` | `/member_get_events` | Lista eventi a cui il socio ha partecipato (da `attended_events[]`). |
 | `GET` | `/member_get_purchases` | Lista acquisti del socio (da `purchases[]`), con `event_title` per acquisti evento. |
-| `GET` | `/member_get_ticket` | Ticket del socio per un evento. Query: `event_id`. Ritorna `ticket_pdf_url` e `wallet_url`. |
+| `GET` | `/member_get_ticket` | Ticket del socio per un evento. Query: `event_id`. Ritorna `ticket_pdf_url` (solo partecipazioni vecchie, altrimenti `null`) e `wallet_url`. |
 | `PATCH` | `/member_patch_preferences` | Aggiorna `newsletter_consent`. Body: `{newsletter_consent}`. Sincronizza su Sender.net (best-effort). |
 
 #### Location Evento — `api/member/location_api.py`
@@ -577,11 +577,11 @@ Comportamenti non banali di `update()`:
 - `start_send_location_job(event_id, link, message)` — Asincrono, tutti; carica `event_locations` una volta prima del loop
 
 #### `TicketService` — `services/events/ticket_service.py`
-- `generate_ticket_pdf()` — Genera PDF biglietto con `reportlab`/`weasyprint`
+- `deliver_ticket()` — Invia il biglietto come sola email
 - `send_ticket_email()` — Invia via `MailService`
 
 #### `DocumentsService` — `services/events/documents_service.py`
-- `generate_membership_card()` — Genera PDF tessera associativa
+- Espone solo lo storage, per rimuovere i documenti dei soci
 
 ---
 
@@ -949,8 +949,6 @@ Funzioni Firebase reattive a eventi Firestore.
   - `send_location` → `LocationService`; `send_ticket` e `send_omaggio` → `EmailJobsService`
   - La scrittura di `queued` a fine blocco riattiva il trigger, che continua
 
-Le funzioni che generano biglietti (`send_ticket`, `send_omaggio_emails`, `on_participant_created`, `process_send_location_job`) caricano le librerie PDF all'avvio dell'istanza (`main.py`).
-
 ### `new_year_trigger.py`
 
 - **`invalidate_memberships_new_year`** (Scheduled — 1° Gennaio):
@@ -1128,9 +1126,9 @@ Non esiste al momento una API admin pubblicata per consultarli. La scelta attual
 | `mailersend` | latest | Invio email transazionale |
 | `requests` | 2.32.3 | Client HTTP generico |
 | `paypal-server-sdk` | 0.6.1 | Pagamenti PayPal |
-| `reportlab` | 4.0.4 | Generazione PDF |
+| `reportlab` | 4.0.4 | Non più usata (biglietti PDF rimossi) |
 | `pillow` | 10.3.0 | Elaborazione immagini |
-| `weasyprint` | latest | HTML → PDF |
+| `weasyprint` | latest | Non più usata (biglietti PDF rimossi) |
 | `python-dotenv` | latest | Variabili d'ambiente |
 
 ### API/Servizi Esterni

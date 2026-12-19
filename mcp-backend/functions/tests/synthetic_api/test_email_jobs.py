@@ -1,7 +1,6 @@
 """Background omaggio and ticket jobs on the demo emulator: exclusive start, atomic claims, no double sends."""
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from io import BytesIO
 from threading import Barrier, Event as Signal
 from types import SimpleNamespace
 
@@ -42,9 +41,7 @@ def env(http, sample, monkeypatch):
     monkeypatch.setattr(email_jobs_service, "LOCATION_MIN_INTERVAL", 0)
     monkeypatch.setattr(location_service, "LOCATION_MIN_INTERVAL", 0)
     mail = Mail()
-    documents = SimpleNamespace(create_ticket_document=lambda person, event, path: SimpleNamespace(
-        storage_path=path, public_url="https://stub.invalid/ticket.pdf", buffer=BytesIO(b"PDF-STUB")))
-    tickets = TicketService(documents_service=documents, mail_service_instance=mail)
+    tickets = TicketService(mail_service_instance=mail)
     jobs = EmailJobsService(ticket_service=tickets, mail_service_instance=mail)
     people = ParticipantsService(ticket_service=tickets, mail_service_instance=mail)
     monkeypatch.setattr(participants_api, "email_jobs_service", jobs)
@@ -90,7 +87,7 @@ def test_background_omaggio_contract_and_result(env):
     assert (job["type"], job["status"], job["sent"], job["remaining"], job["percent"]) == (
         "send_omaggio", "completed", 2, 0, 100)
     assert all(ref.get().to_dict()["omaggio_email_sent"] is True for ref in refs)
-    assert all(m.category == "omaggio" and m.attachment.content == b"PDF-STUB" for m in env.mail.messages)
+    assert all(m.category == "omaggio" and m.attachment is None for m in env.mail.messages)
     assert env.mail.count("pagante") == 0
 
 
@@ -277,18 +274,18 @@ def test_retry_during_a_running_single_send_is_not_a_second_email(env, path, oma
     assert env.mail.count("uno") == 1
 
 
-def test_resend_prepared_while_the_first_send_finished_is_not_a_second_email(env):
+def test_resend_prepared_while_the_first_send_finished_is_not_a_second_email(env, monkeypatch):
+    from services.events import ticket_service
     env.add("uno", omaggio=False)
-    render = env.people.ticket_service.documents_service.create_ticket_document
-    nested = []
+    prepare, nested = ticket_service.get_ticket_email_text, []
 
-    def render_while_another_request_sends(*args):
+    def prepare_while_another_request_sends(*args):
         if not nested:
             nested.append(True)
             assert env.post("/ticket", participantId="uno").status_code == 200
-        return render(*args)
+        return prepare(*args)
 
-    env.people.ticket_service.documents_service.create_ticket_document = render_while_another_request_sends
+    monkeypatch.setattr(ticket_service, "get_ticket_email_text", prepare_while_another_request_sends)
     assert env.post("/ticket", participantId="uno").status_code == 409
     assert env.mail.count("uno") == 1
 
