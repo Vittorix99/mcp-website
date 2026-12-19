@@ -223,8 +223,9 @@ def test_long_job_continues_in_batches_until_everyone_is_handled(build):
     assert all(env.mail.sent.count(name) == 1 for name in names if name != "p1")
 
 
-def test_a_batch_never_claims_anyone_without_time_for_the_provider(build, clock):
-    env = build(person("a"), render_seconds=48)
+@pytest.mark.parametrize("render_seconds", [42, 48])
+def test_a_batch_never_claims_anyone_without_time_for_the_provider(build, clock, render_seconds):
+    env = build(person("a"), render_seconds=render_seconds)
     env.service.start_omaggio_job(omaggio())
     env.service.run("job-1")
     assert env.mail.sent == [] and env.jobs.job.status == "queued"

@@ -19,7 +19,7 @@ logger = logging.getLogger("EmailDelivery")
 # Budget of one provider call outside the bulk jobs, well inside the 60 s function timeout.
 SINGLE_SEND_SECONDS = 30.0
 # A shorter remaining budget would turn a normal answer into a timeout, that is an uncertain delivery.
-MIN_SEND_SECONDS = 5.0
+MIN_SEND_SECONDS = 10.0
 
 
 def deliver_once(
