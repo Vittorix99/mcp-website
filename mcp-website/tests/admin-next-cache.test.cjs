@@ -232,3 +232,22 @@ test("rows: update, add, remove and reconcile one row", async () => {
   assert.equal(rows.reconcileMembership([card], { ...card, membership_years: [2025] }, "2026").length, 0)
   assert.equal(rows.reconcileMembership([], { id: "z", membership_years: [] }, "all").length, 1)
 })
+
+test("cache: a forced refresh does not join the older request in flight", async () => {
+  const { createListCache } = await load("lib/admin-next/list-cache.js")
+  const cache = createListCache()
+  const key = "u|participants|e1"
+  const before = gate()
+  const after = gate()
+  const first = cache.load(key, before.fetcher, { owner: "u" })
+  const forced = cache.load(key, after.fetcher, { owner: "u", force: true })
+  assert.equal(after.fetcher.calls, 1)
+  before.resolve([{ id: "p1", sent: false }])
+  await tick()
+  assert.equal(cache.get(key).data, null) // the older answer is dropped
+  after.resolve([{ id: "p1", sent: true }])
+  const [a, b] = await Promise.all([first, forced])
+  assert.deepEqual(b.data, [{ id: "p1", sent: true }])
+  assert.equal(b.status, "fresh")
+  assert.equal(a, b)
+})

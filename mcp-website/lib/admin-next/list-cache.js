@@ -49,7 +49,11 @@ export function createListCache({ now = () => Date.now() } = {}) {
   // the entry settled; it never rejects: a failure is in `snapshot.status === "failed"`.
   function load(key, fetcher, { owner = null, force = false, maxAge = 0 } = {}) {
     const e = ensure(key, owner)
-    if (e.run && e.run.gen === e.gen) return e.run.promise
+    if (e.run && e.run.gen === e.gen) {
+      if (!force) return e.run.promise
+      // A forced refresh asks for the state after "now": the request in flight may predate a change.
+      e.gen += 1
+    }
     if (!force && !e.dirty && e.status === "fresh" && maxAge > 0 && now() - e.updatedAt < maxAge) return Promise.resolve(get(key))
 
     const gen = e.gen
@@ -68,7 +72,8 @@ export function createListCache({ now = () => Date.now() } = {}) {
       .then((result) => {
         const current = entries.get(key)
         // The entry was removed (logout, user change) or a newer request took over: drop this answer.
-        if (!current || current.run !== run) return get(key)
+        // Whoever waited on a replaced request gets the newer one's outcome.
+        if (!current || current.run !== run) return current?.run ? current.run.promise : get(key)
         current.run = null
         if (current.gen !== gen) {
           // A change landed while this was in flight: the answer may predate it.
