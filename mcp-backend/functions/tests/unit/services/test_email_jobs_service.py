@@ -293,6 +293,31 @@ def test_silent_provider_stops_the_job_before_everybody_is_uncertain(build):
     assert env.people.rows["d"].omaggio_delivery_status is None
 
 
+def test_slow_silent_provider_is_counted_across_batches(build, clock):
+    class Hung(Mail):
+        def send(self, message):
+            clock.sleep((message.deadline - clock.monotonic()) / 2)
+            self.sent.append(message.to_email)
+            raise MailDeliveryUnknownError("read timeout")
+
+    env = build(*map(person, "abcdefgh"), mail=Hung())
+    env.service.start_omaggio_job(omaggio())
+    batches = 0
+    while env.jobs.job.status == "queued":
+        env.service.run("job-1")
+        batches += 1
+    assert batches > 1 and len(env.mail.sent) == 3
+    assert (env.jobs.job.status, env.jobs.job.uncertain, env.jobs.job.remaining) == ("failed", 3, 5)
+
+
+def test_an_answer_from_the_provider_restarts_the_unknown_count(build):
+    unknown = MailDeliveryUnknownError("timeout")
+    env = build(*map(person, "abcdef"), mail=Mail(a=unknown, b=unknown, d=unknown, e=unknown))
+    env.service.start_omaggio_job(omaggio())
+    env.service.run("job-1")
+    assert (env.jobs.job.status, env.jobs.job.uncertain, env.jobs.job.sent) == ("completed", 4, 2)
+
+
 def test_one_broken_ticket_does_not_stop_the_others(build):
     env = build(person("a", omaggio=False), person("b", omaggio=False))
     render = env.service.ticket_service.documents_service.create_ticket_document

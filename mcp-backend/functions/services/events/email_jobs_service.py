@@ -148,7 +148,6 @@ class EmailJobsService:
             event = self._load_event(job.event_id)
             first = job.cursor
             last_send: Optional[float] = None
-            unknown = 0
 
             while job.cursor < len(job.participant_ids):
                 now = time.monotonic()
@@ -158,7 +157,8 @@ class EmailJobsService:
                 participant_id = job.participant_ids[job.cursor]
                 participant = self.participant_repository.get(job.event_id, participant_id)
                 outcome = self._refusal(job, participant)
-                if outcome is None:
+                attempted = outcome is None
+                if attempted:
                     if last_send is not None and now - last_send < LOCATION_MIN_INTERVAL:
                         time.sleep(LOCATION_MIN_INTERVAL - (now - last_send))
                     outcome = self._deliver(job, event, participant, send_deadline)
@@ -166,9 +166,8 @@ class EmailJobsService:
                         self._pause(job_id, job, first)
                         return
                     last_send = time.monotonic()
-                    unknown = unknown + 1 if outcome is DeliveryOutcome.UNCERTAIN else 0
-                job = self._record(job_id, job, participant_id, outcome)
-                if unknown >= MAX_CONSECUTIVE_UNKNOWN and job.remaining:
+                job = self._record(job_id, job, participant_id, outcome, attempted)
+                if job.consecutive_unknown >= MAX_CONSECUTIVE_UNKNOWN and job.remaining:
                     self._fail(job_id, job, "Il servizio email non risponde: invio interrotto")
                     return
 
@@ -210,7 +209,8 @@ class EmailJobsService:
             logger.error("Error processing ticket: %s for %s: %s", job.type, participant.id, redact_sensitive(str(exc)))
             return DeliveryOutcome.FAILED
 
-    def _record(self, job_id: str, job: EmailJob, participant_id: str, outcome: DeliveryOutcome) -> EmailJob:
+    def _record(self, job_id: str, job: EmailJob, participant_id: str, outcome: DeliveryOutcome,
+                attempted: bool) -> EmailJob:
         counter = _COUNTERS[outcome]
         cursor = job.cursor + 1
         changes = {
@@ -219,6 +219,10 @@ class EmailJobsService:
             "remaining": job.total - cursor,
             "percent": int(cursor / max(job.total, 1) * 100),
         }
+        # Kept on the job: a hung provider leaves room for only one or two people in each batch.
+        if attempted:
+            changes["consecutive_unknown"] = (job.consecutive_unknown + 1
+                                              if outcome is DeliveryOutcome.UNCERTAIN else 0)
         if counter in ("failed", "uncertain"):
             ids: List[str] = getattr(job, f"{counter}_ids")
             changes[f"{counter}_ids"] = [*ids, participant_id]

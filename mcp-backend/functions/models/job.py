@@ -54,6 +54,8 @@ class EmailJob(Job):
     uncertain_ids: List[str] = field(default_factory=list)
     # Consecutive batches that reached nobody: stops a job that would re-queue itself forever.
     idle_batches: int = 0
+    # Unknown provider outcomes in a row, across batches.
+    consecutive_unknown: int = 0
 
 
 @dataclass
