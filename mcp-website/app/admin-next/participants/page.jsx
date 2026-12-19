@@ -12,6 +12,7 @@ import { DetailPanel, Facts } from "@/components/admin-next/DetailPanel"
 import { ConfirmDialog } from "@/components/admin-next/ConfirmDialog"
 import { EventPicker } from "@/components/admin-next/EventPicker"
 import { ParticipantForm } from "@/components/admin-next/ParticipantForm"
+import { OmaggioEmailDialog } from "@/components/admin-next/OmaggioEmailDialog"
 import { useAdminEvents } from "@/hooks/useAdminEvents"
 import { useAdminParticipants } from "@/hooks/useAdminParticipants"
 import { createParticipant, deleteParticipant, sendLocationToParticipant, sendTicketToParticipant, updateParticipant } from "@/services/admin/participants"
@@ -23,8 +24,8 @@ import { downloadStorageFile } from "@/config/firebaseStorage"
 import { formatEuro } from "@/lib/admin-next/format"
 import { paginate } from "@/lib/admin-next/list"
 import {
-  PARTICIPANT_FILTER_DEFAULTS, PAYMENT_OPTIONS, filterParticipants, isLinked, isMember, participantDiff,
-  paymentLabel, sortNewestFirst, splitParticipants, ticketState, txtNames,
+  OMAGGIO_PRESET, PARTICIPANT_FILTER_DEFAULTS, PAYMENT_OPTIONS, filterParticipants, hasEmail, isLinked, isMember,
+  isOmaggio, omaggioRecipients, participantDiff, paymentLabel, sortNewestFirst, splitParticipants, ticketState, txtNames,
 } from "@/lib/admin-next/participants"
 
 function downloadText(text, filename) {
@@ -43,6 +44,8 @@ const TICKET_TEXT = { sent: "Biglietto inviato", pending: "Biglietto da inviare"
 const TICKET_FACT = { sent: "Inviato", pending: "Da inviare", skipped: "Non inviato (scelta fatta all'aggiunta o omaggio)" }
 
 const FLAG = [["all", "Tutti"], ["yes", "Sì"], ["no", "No"]]
+
+const OmaggioStatus = ({ sent }) => <StatusLabel tone={sent ? "ok" : "todo"}>{sent ? "Email omaggio inviata" : "Email omaggio non inviata"}</StatusLabel>
 
 function FlagSelect({ label, value, onChange }) {
   return (
@@ -66,6 +69,12 @@ function ParticipantsScreen() {
   const [form, setForm] = useState({ open: false, initial: null })
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [sending, setSending] = useState(false)
+  const [entryTime, setEntryTime] = useState("")
+  const [omaggioSend, setOmaggioSend] = useState(null) // { participant } for one, { participant: null } for all
+  const [omaggioDone, setOmaggioDone] = useState(null) // { participantId, text }
+
+  // The entry time and the last result belong to one event only.
+  useEffect(() => { setEntryTime(""); setOmaggioDone(null) }, [eventId])
 
   useEffect(() => { if (params.get("add") === "1" && eventId) setForm({ open: true, initial: null }) }, [params, eventId])
 
@@ -81,7 +90,7 @@ function ParticipantsScreen() {
     { key: "entered", label: "Ingresso", render: (p) => (p.entered ? <StatusLabel tone="ok">Entrato</StatusLabel> : <StatusLabel tone="off">Non entrato</StatusLabel>) },
     { key: "sent", label: "Invii", render: (p) => (
       <span className="an-chips">
-        <StatusLabel tone={TICKET_TONE[ticketState(p)]}>{TICKET_TEXT[ticketState(p)]}</StatusLabel>
+        {isOmaggio(p) ? <OmaggioStatus sent={p.omaggio_email_sent} /> : <StatusLabel tone={TICKET_TONE[ticketState(p)]}>{TICKET_TEXT[ticketState(p)]}</StatusLabel>}
         <StatusLabel tone={p.location_sent ? "ok" : "off"}>{p.location_sent ? "Posizione inviata" : "Posizione non inviata"}</StatusLabel>
       </span>
     ) },
@@ -120,6 +129,23 @@ function ParticipantsScreen() {
     } finally { setSending(false) }
   }
 
+  // Close the menu and keep focus on its button, so the form returns focus there.
+  function openAdd(e, preset) {
+    const menu = e.currentTarget.closest("details")
+    if (menu) { menu.open = false; menu.querySelector("summary")?.focus() }
+    setForm({ open: true, initial: null, preset })
+  }
+
+  const addMenu = (
+    <details className="an-menu">
+      <summary className="an-btn primary">Aggiungi</summary>
+      <div role="menu">
+        <button type="button" onClick={(e) => openAdd(e)}>Aggiungi partecipante</button>
+        <button type="button" onClick={(e) => openAdd(e, OMAGGIO_PRESET)}>Aggiungi omaggio</button>
+      </div>
+    </details>
+  )
+
   const exportMenu = (
     <details className="an-menu">
       <summary className="an-btn">Esporta</summary>
@@ -141,7 +167,7 @@ function ParticipantsScreen() {
         title="Partecipanti"
         description={`${regular.length} partecipanti${omaggi.length ? ` · ${omaggi.length} omaggi` : ""}`}
         actions={<>
-          <button type="button" className="an-btn primary" onClick={() => setForm({ open: true, initial: null })}>Aggiungi</button>
+          {addMenu}
           {exportMenu}
         </>}
       />
@@ -178,6 +204,15 @@ function ParticipantsScreen() {
         </div>
       ) : null}
 
+      {filters.omaggi ? (
+        <div className="an-actions" style={{ marginBottom: 12 }}>
+          <button type="button" className="an-btn primary" onClick={(e) => openAdd(e, OMAGGIO_PRESET)}>Aggiungi omaggio</button>
+          <button type="button" className="an-btn" disabled={!omaggioRecipients(participants, { skipAlreadySent: false }).send} onClick={() => { setOmaggioDone(null); setOmaggioSend({ participant: null }) }}>Invia email omaggi…</button>
+          <span className="an-count">{omaggi.filter((p) => !p.omaggio_email_sent).length} email omaggio da inviare</span>
+        </div>
+      ) : null}
+      {omaggioDone && !omaggioDone.participantId ? <div className="an-note" role="status"><p>{omaggioDone.text}</p></div> : null}
+
       {loading && !participants.length ? <LoadingList /> : page.total === 0 ? (
         <EmptyState title={participants.length ? "Nessun risultato" : "Ancora nessun partecipante"} action={participants.length ? <button type="button" className="an-btn" onClick={reset}>Azzera filtri</button> : null}>
           {participants.length ? "Nessuno corrisponde a ricerca e filtri." : "Aggiungi il primo partecipante o aspetta le vendite."}
@@ -197,7 +232,7 @@ function ParticipantsScreen() {
               ["Genere", current.gender === "male" ? "Maschio" : current.gender === "female" ? "Femmina" : "—"],
               ["Pagamento", paymentLabel(current)], ["Importo", current.price == null || current.price === "" ? "—" : formatEuro(current.price)],
               ["Riduzione", current.riduzione ? "Sì" : "No"], ["Socio", isMember(current) || isLinked(current) ? "Sì" : "No"],
-              ["Biglietto", TICKET_FACT[ticketState(current)]], ["Posizione", current.location_sent ? "Inviata" : "Non inviata"],
+              isOmaggio(current) ? ["Email omaggio", current.omaggio_email_sent ? "Inviata" : "Non inviata"] : ["Biglietto", TICKET_FACT[ticketState(current)]], ["Posizione", current.location_sent ? "Inviata" : "Non inviata"],
               ["Ingresso", current.entered ? "Entrato" : "Non entrato"],
             ]} />
             <div className="an-link-row">
@@ -205,8 +240,11 @@ function ParticipantsScreen() {
               {current.membershipId || current.membership_id ? <Link href={`/admin-next/memberships?id=${encodeURIComponent(current.membershipId || current.membership_id)}`}>Vai alla tessera</Link> : null}
               {current.ticket_pdf_url ? <button type="button" className="an-btn quiet" onClick={() => downloadStorageFile(current.ticket_pdf_url)}>Scarica il biglietto (PDF)</button> : null}
             </div>
+            {omaggioDone?.participantId === current.id ? <div className="an-note" role="status"><p>{omaggioDone.text}</p></div> : null}
             <div className="an-actions">
-              <button type="button" className="an-btn primary" disabled={sending} onClick={() => ticket(current)}>{current.ticket_sent ? "Reinvia il biglietto" : "Invia il biglietto"}</button>
+              {isOmaggio(current)
+                ? <button type="button" className="an-btn primary" disabled={!hasEmail(current)} onClick={() => { setOmaggioDone(null); setOmaggioSend({ participant: current }) }}>{current.omaggio_email_sent ? "Reinvia l'email omaggio" : "Invia l'email omaggio"}</button>
+                : <button type="button" className="an-btn primary" disabled={sending} onClick={() => ticket(current)}>{current.ticket_sent ? "Reinvia il biglietto" : "Invia il biglietto"}</button>}
               <button type="button" className="an-btn" disabled={sending} onClick={() => location(current)}>{current.location_sent ? "Reinvia la posizione" : "Invia la posizione"}</button>
               <button type="button" className="an-btn" onClick={() => setForm({ open: true, initial: current })}>Modifica</button>
               <button type="button" className="an-btn danger" onClick={() => setConfirmDelete(true)}>Elimina…</button>
@@ -226,7 +264,16 @@ function ParticipantsScreen() {
         <p>L&apos;eliminazione è definitiva. Il sistema la rifiuta se la persona ha pagato, ha un acquisto collegato o è già entrata.</p>
       </ConfirmDialog>
 
-      <ParticipantForm open={form.open} onOpenChange={(o) => setForm((f) => ({ ...f, open: o }))} initial={form.initial} defaultPrice={event?.price} onSubmit={save} />
+      <ParticipantForm open={form.open} onOpenChange={(o) => setForm((f) => ({ ...f, open: o }))} initial={form.initial} preset={form.preset} defaultPrice={event?.price} onSubmit={save} />
+
+      {omaggioSend ? (
+        <OmaggioEmailDialog
+          eventId={eventId} participant={omaggioSend.participant} participants={participants}
+          entryTime={entryTime} onEntryTime={setEntryTime} reload={loadAll}
+          onClose={() => setOmaggioSend(null)}
+          onSent={(text) => setOmaggioDone({ participantId: omaggioSend.participant?.id ?? null, text })}
+        />
+      ) : null}
     </>
   )
 }

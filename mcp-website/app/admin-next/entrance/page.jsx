@@ -17,9 +17,7 @@ import { unwrap } from "@/lib/admin-next/api"
 import { PAYMENT_OPTIONS } from "@/lib/admin-next/participants"
 import { deactivateScanToken, generateScanToken, manualEntry, verifyScanToken } from "@/services/admin/entrance"
 import { EMPTY_LOCATION, canSendLocation, checkinList, entryRoute, normalizeLocation, packScanToken, readScanToken, scanTokenKey } from "@/lib/admin-next/entrance"
-import { validateParticipant } from "@/lib/admin-next/participants"
-import { maskBirthdate } from "@/lib/admin-next/participants"
-import { enteredCount } from "@/lib/admin-next/participants"
+import { enteredCount, locationRecipients, maskBirthdate, priceForMethod, validateParticipant } from "@/lib/admin-next/participants"
 
 const time = (d) => d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })
 
@@ -113,7 +111,7 @@ function QuickAdd({ event, reload }) {
     if (Object.keys(found).length) return
     setBusy(true)
     try {
-      unwrap(await createParticipant({ ...form, event_id: event.id, phone: "", price: event?.price ?? null, ticket_sent: false, location_sent: false, purchase_id: null, source: "door" }))
+      unwrap(await createParticipant({ ...form, event_id: event.id, phone: "", price: priceForMethod(form.payment_method, event?.price), ticket_sent: false, location_sent: false, purchase_id: null, source: "door" }))
       await reload()
       setDone(`${form.name} ${form.surname} aggiunto.`)
       setForm({ name: "", surname: "", email: "", birthdate: "", payment_method: "cash" })
@@ -193,7 +191,8 @@ function LocationBox({ eventId, participants, send, job }) {
     } finally { setTogglingPublished(false) }
   }
 
-  const toSend = participants.filter((p) => !p.location_sent && p.payment_method !== "omaggio").length
+  const toSend = locationRecipients(participants)
+  const people = toSend === 1 ? "persona" : "persone"
 
   return (
     <section className="an-box an-form" id="posizione" aria-labelledby="an-loc-h">
@@ -211,7 +210,7 @@ function LocationBox({ eventId, participants, send, job }) {
             {note ? <span role="status">{note}</span> : null}
           </div>
           <div className="wide an-note">
-            <p><b>Invio a tutti.</b> {toSend} persone non hanno ancora ricevuto la posizione. Usa l&apos;indirizzo e il messaggio salvati.</p>
+            <p><b>Invio a tutti.</b> {toSend} {people} non {toSend === 1 ? "ha" : "hanno"} ancora ricevuto la posizione, omaggi compresi. Usa l&apos;indirizzo e il messaggio salvati.</p>
             {running ? (
               <div style={{ marginTop: 8 }}>
                 <progress value={job.percent} max="100" aria-label="Avanzamento dell'invio" />
@@ -225,8 +224,8 @@ function LocationBox({ eventId, participants, send, job }) {
           </div>
         </>
       )}
-      <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Inviare la posizione a tutti?" confirmLabel={`Invia a ${toSend} persone`} onConfirm={() => send({ message: data.message || undefined })}>
-        <p>Parte un&apos;email a {toSend} persone. Non si può annullare.</p>
+      <ConfirmDialog open={confirm} onOpenChange={setConfirm} title="Inviare la posizione a tutti?" confirmLabel={`Invia a ${toSend} ${people}`} onConfirm={() => send({ message: data.message || undefined })}>
+        <p>Parte un&apos;email a {toSend} {people}, omaggi compresi. Non si può annullare.</p>
       </ConfirmDialog>
     </section>
   )

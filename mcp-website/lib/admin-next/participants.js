@@ -107,6 +107,50 @@ export const PAYMENT_OPTIONS = [
 ]
 export const paymentLabel = (p) => PAYMENT_OPTIONS.find((o) => o.value === paymentMethodOf(p))?.label ?? (paymentMethodOf(p) || "—")
 
+// Gift tickets. Same preset as the old admin "Aggiungi omaggio", default email included.
+export const OMAGGIO_PRESET = {
+  name: "", surname: "", email: "musiconnectingpeople.to@gmail.com", phone: "", birthdate: "01-01-2000",
+  gender: "", price: 0, payment_method: "omaggio", riduzione: false, send_ticket_on_create: false,
+}
+
+// A gift costs nothing; any other method takes the fallback (usually the event price).
+export const priceForMethod = (method, fallback) => (method === "omaggio" ? 0 : fallback ?? null)
+
+// Choosing "Omaggio" sets price 0 and switches the standard ticket off. Leaving it
+// restores the fallback price: the server stores any price of 0 as a gift.
+export function applyPaymentMethod(form, method, fallbackPrice) {
+  if (method === "omaggio") return { ...form, payment_method: method, price: 0, send_ticket_on_create: false }
+  const wasGift = form.payment_method === "omaggio" && Number(form.price) === 0
+  return { ...form, payment_method: method, price: wasGift ? fallbackPrice ?? "" : form.price }
+}
+
+export const hasEmail = (p) => Boolean(String(p?.email ?? "").trim())
+
+// How many omaggio emails one "send" produces, in the server's order:
+// already sent is skipped first, then a missing address fails.
+export function omaggioRecipients(list, { skipAlreadySent = true } = {}) {
+  const count = { send: 0, skipped: 0, noEmail: 0 }
+  for (const p of list || []) {
+    if (!isOmaggio(p)) continue
+    if (skipAlreadySent && p.omaggio_email_sent) count.skipped += 1
+    else if (!hasEmail(p)) count.noEmail += 1
+    else count.send += 1
+  }
+  return count
+}
+
+export function omaggioSummary(res) {
+  const { sent, total, skipped, failed } = res || {}
+  if (![sent, total, skipped, failed].every(Number.isFinite)) {
+    return "Il server non ha confermato quante email sono partite: controlla lo stato di ogni omaggio."
+  }
+  return `Email omaggio: ${sent} ${sent === 1 ? "inviata" : "inviate"} su ${total} ${total === 1 ? "omaggio" : "omaggi"}, ${skipped} ${skipped === 1 ? "saltata perché già inviata" : "saltate perché già inviate"}, ${failed} ${failed === 1 ? "non riuscita" : "non riuscite"}.`
+}
+
+// "Invia a tutti" la posizione: the server emails everyone with an address who has not
+// received it yet, gift tickets included.
+export const locationRecipients = (list) => (list || []).filter((p) => !p.location_sent && hasEmail(p)).length
+
 // Birthdate is typed as DD-MM-YYYY; the mask adds the dashes.
 export function maskBirthdate(value) {
   const d = String(value ?? "").replace(/\D/g, "").slice(0, 8)

@@ -6,11 +6,11 @@ import { confirmationMatches } from "@/lib/admin-next/confirm"
 
 // Confirmation for risky actions. `requireText` makes the user type it first.
 // The confirm button is disabled while the action runs, so it cannot fire twice.
-export function ConfirmDialog({ open, onOpenChange, title, children, confirmLabel = "Conferma", danger = false, requireText, onConfirm }) {
+export function ConfirmDialog({ open, onOpenChange, title, children, confirmLabel = "Conferma", danger = false, requireText, disabled = false, onConfirm }) {
   const [typed, setTyped] = useState("")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const allowed = !requireText || confirmationMatches(requireText, typed)
+  const allowed = !disabled && (!requireText || confirmationMatches(requireText, typed))
 
   async function run() {
     if (!allowed || busy) return

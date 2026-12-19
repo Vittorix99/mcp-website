@@ -5,9 +5,9 @@ import * as Dialog from "@radix-ui/react-dialog"
 import { getMemberships } from "@/services/admin/memberships"
 import { matchesQuery } from "@/lib/admin-next/list"
 import { listOrFailed } from "@/lib/admin-next/api"
-import { LINKED_LOCKED, PAYMENT_OPTIONS, isLinked, maskBirthdate, validateParticipant } from "@/lib/admin-next/participants"
+import { LINKED_LOCKED, PAYMENT_OPTIONS, applyPaymentMethod, isLinked, maskBirthdate, validateParticipant } from "@/lib/admin-next/participants"
 
-const EMPTY = { name: "", surname: "", email: "", phone: "", birthdate: "", gender: "", price: "", payment_method: "", riduzione: false, send_ticket_on_create: true }
+const EMPTY = { name: "", surname: "", email: "", phone: "", birthdate: "", gender: "", price: "", payment_method: "", riduzione: false, send_ticket_on_create: false }
 
 function Field({ label, error, children }) {
   return (
@@ -19,8 +19,9 @@ function Field({ label, error, children }) {
   )
 }
 
-// Add or edit one participant. `initial` set = edit. Adding can start from a membership card.
-export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onSubmit }) {
+// Add or edit one participant. `initial` set = edit; `preset` pre-fills a new one (omaggio).
+// Adding can start from a membership card.
+export function ParticipantForm({ open, onOpenChange, initial, preset, defaultPrice, onSubmit }) {
   const editing = Boolean(initial)
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState({})
@@ -36,8 +37,8 @@ export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onS
     setErrors({})
     setSubmitError("")
     setCardQuery("")
-    setForm(editing ? { ...EMPTY, ...initial, price: initial.price ?? "", send_ticket_on_create: false } : { ...EMPTY, price: defaultPrice ?? "" })
-  }, [open, editing, initial, defaultPrice])
+    setForm(editing ? { ...EMPTY, ...initial, price: initial.price ?? "", send_ticket_on_create: false } : { ...EMPTY, price: defaultPrice ?? "", ...preset })
+  }, [open, editing, initial, preset, defaultPrice])
 
   useEffect(() => {
     if (!open || editing || cards.length) return
@@ -56,6 +57,7 @@ export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onS
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.type === "checkbox" ? e.target.checked : e.target.value }))
   const lock = (key) => locked && LINKED_LOCKED.includes(key)
+  const setMethod = (e) => setForm((f) => applyPaymentMethod(f, e.target.value, editing ? initial.price : defaultPrice))
 
   function pickCard(card) {
     setForm((f) => ({ ...f, name: card.name ?? "", surname: card.surname ?? "", email: card.email ?? "", phone: card.phone ?? "", birthdate: card.birthdate ?? "", membership_id: card.id }))
@@ -85,7 +87,7 @@ export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onS
         <Dialog.Overlay className="an-tokens an-overlay" />
         <Dialog.Content className="an-tokens an-panel" aria-describedby={undefined}>
           <div className="an-sheet-head">
-            <Dialog.Title asChild><h2>{editing ? "Modifica partecipante" : "Aggiungi partecipante"}</h2></Dialog.Title>
+            <Dialog.Title asChild><h2>{editing ? "Modifica partecipante" : preset?.payment_method === "omaggio" ? "Aggiungi omaggio" : "Aggiungi partecipante"}</h2></Dialog.Title>
             <Dialog.Close className="an-btn" disabled={busy}>Chiudi</Dialog.Close>
           </div>
           <form className="an-sheet-body" onSubmit={submit} noValidate>
@@ -116,7 +118,7 @@ export function ParticipantForm({ open, onOpenChange, initial, defaultPrice, onS
               </Field>
               <Field label="Importo (€)" error={errors.price}><input type="number" min="0" step="0.01" value={form.price} onChange={set("price")} aria-invalid={Boolean(errors.price)} /></Field>
               <div className="wide"><Field label="Metodo di pagamento" error={errors.payment_method}>
-                <select value={form.payment_method} onChange={set("payment_method")} aria-invalid={Boolean(errors.payment_method)}>
+                <select value={form.payment_method} onChange={setMethod} aria-invalid={Boolean(errors.payment_method)}>
                   <option value="">Scegli…</option>
                   {PAYMENT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
