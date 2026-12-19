@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 
 class TemplateRenderer:
-    """Renderer unico per email, PDF e preview.
+    """Renderer unico per email e preview.
 
     La business logic prepara solo payload tipizzati. Il renderer conosce Jinja2
     e i path dei template, evitando HTML embedded nei service.

@@ -1,9 +1,11 @@
 from typing import Iterable, List, Optional
 from hashlib import sha256
 from datetime import datetime, timezone
+from domain.delivery_rules import (DELIVERY_STATE_FIELDS, OMAGGIO, TICKET, DeliveryKind, DeliveryMode,
+    DeliveryOutcome, delivery_refusal)
 from domain.registration_rules import assert_registration_available, registration_keys
 
-from google.api_core.exceptions import Aborted, AlreadyExists, FailedPrecondition
+from google.api_core.exceptions import Aborted, AlreadyExists, FailedPrecondition, NotFound
 from errors.service_errors import ConflictError, NotFoundError
 
 from google.cloud import firestore
@@ -225,39 +227,64 @@ class ParticipantRepository:
         return ref.id
 
     def update_from_model(self, event_id: str, participant_id: str, participant: EventParticipant) -> bool:
+        fields = participant.to_firestore(include_none=True)
+        for name in DELIVERY_STATE_FIELDS:
+            fields.pop(name)  # written only by the delivery claim and its outcome
         self._write(event_id, 'update', self._collection(event_id).document(participant_id),
-                    participant.to_firestore(include_none=True), expected_version=getattr(participant, '_version', None))
+                    fields, expected_version=getattr(participant, '_version', None))
         return True
 
-    def begin_ticket_delivery(self, event_id: str, participant_id: str, *, automatic: bool) -> bool:
+    def claim_delivery(self, event_id: str, participant_id: str, kind: DeliveryKind, *, mode: DeliveryMode,
+                       requested_at: Optional[datetime] = None) -> Optional[DeliveryOutcome]:
+        """Reserve the one provider call for this person: None when reserved, otherwise why not."""
         ref = self._collection(event_id).document(participant_id)
         for _ in range(4):
             snapshot = ref.get()
             if not snapshot.exists:
                 raise ConflictError('Partecipante non più presente')
-            data = snapshot.to_dict() or {}
-            if automatic and (data.get('ticket_sent') or data.get('ticket_delivery_started')):
-                return False
+            now = datetime.now(timezone.utc)
+            refusal = delivery_refusal(kind, snapshot.to_dict() or {}, mode=mode, now=now,
+                                       requested_at=requested_at)
+            if refusal is not None:
+                return refusal
+            fields = {kind.status_field: DeliveryOutcome.SENDING.value, kind.at_field: now}
+            if kind.started_field:
+                fields[kind.started_field] = True
             try:
                 # Sticky before the provider call: an uncertain send requires manual retry.
-                ref.update({'ticket_delivery_started': True},
-                           option=db.write_option(last_update_time=snapshot.update_time))
-                return True
+                ref.update(fields, option=db.write_option(last_update_time=snapshot.update_time))
+                return None
             except (Aborted, FailedPrecondition):
                 continue
         raise ConflictError('Invio modificato contemporaneamente: verificare manualmente')
 
-    def update_ticket_delivery(self, event_id: str, participant_id: str, pdf_url: str, sent: bool) -> None:
-        fields = {'ticket_pdf_url': pdf_url}
-        # Generating a PDF alone must not clear a concurrently confirmed delivery.
-        if sent:
-            fields['ticket_sent'] = True
-        self._collection(event_id).document(participant_id).update(fields)
+    def settle_delivery(self, event_id: str, participant_id: str, kind: DeliveryKind,
+                        outcome: DeliveryOutcome) -> None:
+        self._collection(event_id).document(participant_id).update(self._settled(kind, outcome))
+
+    @staticmethod
+    def _settled(kind: DeliveryKind, outcome: DeliveryOutcome) -> dict:
+        return {kind.status_field: outcome.value, kind.at_field: datetime.now(timezone.utc)}
+
+    def mark_ticket_sent(self, event_id: str, participant_id: str) -> None:
+        # ticket_pdf_url is left alone: old rows keep the link to the PDF they received.
+        self._collection(event_id).document(participant_id).update(
+            {'ticket_sent': True, **self._settled(TICKET, DeliveryOutcome.SENT)})
 
     def mark_omaggio_email_sent(self, event_id: str, participant_id: str) -> None:
         self._collection(event_id).document(participant_id).update({
             'omaggio_email_sent': True, 'omaggio_email_sent_at': firestore.SERVER_TIMESTAMP,
+            **self._settled(OMAGGIO, DeliveryOutcome.SENT),
         })
+
+    def mark_location_sent(self, event_id: str, participant_id: str, job_id: Optional[str] = None) -> None:
+        # Only these fields: a ticket or omaggio job may be updating the same person at the same time.
+        try:
+            self._collection(event_id).document(participant_id).update({
+                'location_sent': True, 'location_sent_at': firestore.SERVER_TIMESTAMP, 'location_job_id': job_id,
+            })
+        except NotFound as exc:
+            raise NotFoundError('Partecipante non più presente') from exc
 
     def delete(self, event_id: str, participant_id: str) -> None:
         from repositories.event_deletion import delete_without_history

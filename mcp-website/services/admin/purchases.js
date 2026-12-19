@@ -29,3 +29,8 @@ export async function updatePurchaseStatus(purchase_id, status) {
 export async function deletePurchase(purchase_id) {
   return safeFetch(endpoints.admin.deletePurchase, "DELETE", { purchase_id });
 }
+
+// Verifies a PayPal order that was already paid and saves it. It never charges or refunds.
+export async function recoverOrderEvent(order_id) {
+  return safeFetch(endpoints.admin.recoverOrderEvent, "POST", { order_id });
+}

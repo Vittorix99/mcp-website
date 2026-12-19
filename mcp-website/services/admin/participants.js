@@ -6,8 +6,9 @@ export async function getParticipantsByEvent(eventId) {
   return safeFetch(endpoints.admin.getParticipantsByEvent, 'POST', { eventId })
 }
 
-export async function getParticipantById(participantId) {
-  return safeFetch(endpoints.admin.getParticipantById, 'POST', { participantId })
+// The backend looks a participant up inside its event: pass `eventId` (without it the call is refused).
+export async function getParticipantById(participantId, eventId) {
+  return safeFetch(endpoints.admin.getParticipantById, 'POST', { participantId, ...(eventId ? { eventId } : {}) })
 }
 
 export async function createParticipant(participantData) {
@@ -66,4 +67,13 @@ export async function sendOmaggioEmailsService(eventId, entryTime, options = {})
     participantId,
     skipAlreadySent,
   });
+}
+
+// Background send to everyone: the server answers with the job to follow.
+export async function startTicketJobService({ eventId, participantIds }) {
+  return safeFetch(endpoints.admin.sendTicket, 'POST', { event_id: eventId, background: true, participantIds });
+}
+
+export async function startOmaggioJobService({ eventId, entryTime }) {
+  return safeFetch(endpoints.admin.sendOmaggioEmails, 'POST', { event_id: eventId, background: true, entryTime, skipAlreadySent: true });
 }

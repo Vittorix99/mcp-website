@@ -36,13 +36,8 @@ def test_send_ticket_participant_not_found_returns_404(create_event):
 @pytest.mark.email
 @pytest.mark.usefixtures("mailersend_api_key")
 def test_send_ticket_sends_email_and_marks_participant(create_event, create_participant):
-    """send_ticket endpoint generates PDF, sends email, and marks ticket_sent=True."""
+    """send_ticket endpoint sends email, and marks ticket_sent=True."""
     from config.firebase_config import db
-    from services.events.documents_service import DocumentsService
-
-    if DocumentsService().storage is None:
-        pytest.skip("Storage bucket not configured for ticket generation")
-
     event_id = create_event()
     participant_id, _ = create_participant(event_id)
 

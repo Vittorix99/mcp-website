@@ -80,6 +80,7 @@ export const endpoints = {
     getAllPurchases: make("get_all_purchases"),
     getPurchase: make("get_purchase"),
     createPurchase: make("create_purchase"),
+    recoverOrderEvent: make("recover_order_event"),
     updatePurchaseStatus: make("update_purchase_status"),
     deletePurchase: make("delete_purchase"),
     getGeneralStats: make("admin_get_general_stats"),

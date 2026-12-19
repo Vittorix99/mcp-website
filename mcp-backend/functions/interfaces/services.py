@@ -3,6 +3,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Dict, Protocol
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
+    from domain.delivery_rules import DeliveryMode, DeliveryOutcome
     from dto.event_api import (
         AdminEventEnvelopeResponseDTO,
         AdminEventResponseDTO,
@@ -76,7 +79,7 @@ if TYPE_CHECKING:
         VerifyScanTokenQueryDTO,
         VerifyScanTokenResponseDTO,
     )
-    from models import Event, Membership
+    from models import Event, EventParticipant, Membership
 
 
 class AdminServiceProtocol(Protocol):
@@ -136,13 +139,15 @@ class EventsServiceProtocol(Protocol):
 class DocumentsServiceProtocol(Protocol):
     storage: Any
 
-    def create_ticket_document(self, ticket_data: Any, event_data: Dict[str, Any], storage_path: str) -> Any:
-        ...
-
 
 class TicketServiceProtocol(Protocol):
     def process_new_ticket(self, participant_id: str, participant_data: Any, send: bool = True,
                            *, automatic: bool = False) -> Dict[str, Any]:
+        ...
+
+    def deliver_ticket(self, participant_id: str, participant: EventParticipant, event_model: Event, *,
+                       mode: DeliveryMode, requested_at: datetime | None = None, deadline: float | None = None,
+                       attempts: int = 1) -> DeliveryOutcome:
         ...
 
 

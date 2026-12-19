@@ -14,15 +14,12 @@
   {{ ui.details_row("Location", location) }}
   {{ ui.details_row("Partecipante", participant_name ~ " " ~ participant_surname) }}
   {% if membership_id %}{{ ui.details_row("Membership", membership_id) }}{% endif %}
+  {% if price %}{{ ui.details_row("Prezzo", price) }}{% endif %}
 {% endcall %}
+
+{% call ui.text() %}Questo è un <strong>invito nominale</strong>, valido solo per la persona registrata.{% if members_only %} Evento riservato ai soci dell’Associazione Music Connecting People ETS.{% endif %}{% endcall %}
 
 {% if is_community_event %}
 {% call ui.note() %}<strong style="color:#ff5a14;">Importante:</strong> Questo evento è riservato ai soci dell'Associazione MCP. L'accesso è consentito esclusivamente ai partecipanti registrati. La location verrà comunicata via email il giorno dell'evento.{% endcall %}
-{% endif %}
-
-{% if has_attachment %}
-<p style="margin:24px 0 0;color:#11100e;font-family:Helvetica Neue,Helvetica,Arial,sans-serif;font-size:16px;font-weight:700;line-height:1.5;">La tua partecipazione in PDF è allegata a questa email.</p>
-{% elif pdf_url %}
-{{ ui.cta_button(pdf_url, "Scarica la tua partecipazione") }}
 {% endif %}
 {% endblock %}

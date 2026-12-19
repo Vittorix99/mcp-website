@@ -35,7 +35,6 @@ from interfaces.repositories import (
     JobRepositoryProtocol,
     ParticipantRepositoryProtocol,
 )
-from mappers.participant_mappers import mark_participant_location_sent
 from models import Event, EventParticipant, LocationJob
 from models.event_location import EventLocation
 from repositories import EventRepository, ParticipantRepository
@@ -156,16 +155,7 @@ class LocationService:
     ) -> None:
         if not participant.id:
             return
-        updated_participant = mark_participant_location_sent(
-            participant,
-            sent_at=firestore.SERVER_TIMESTAMP,
-            job_id=job_id,
-        )
-        self.participant_repository.update_from_model(
-            event_id,
-            participant.id,
-            updated_participant,
-        )
+        self.participant_repository.mark_location_sent(event_id, participant.id, job_id)
 
     def _update_job(self, job_id: str, job: LocationJob, **changes) -> LocationJob:
         if "updated_at" not in changes:

@@ -22,7 +22,6 @@ from dto.templates import (  # noqa: E402
     NewsletterSignupEmailPayload,
     OmaggioEmailPayload,
     TicketEmailPayload,
-    TicketPdfPayload,
 )
 from services.templates.template_preview_service import TemplatePreviewService  # noqa: E402
 
@@ -78,12 +77,6 @@ PREVIEWS: dict[str, PreviewDefinition] = {
         FIXTURES_DIR / "emails" / "omaggio.json",
         OmaggioEmailPayload,
         "omaggio_email.html",
-    ),
-    "member_ticket_pdf": PreviewDefinition(
-        "pdf/member_ticket.html",
-        FIXTURES_DIR / "pdf" / "member_ticket.json",
-        TicketPdfPayload,
-        "member_ticket_pdf.html",
     ),
 }
 

@@ -11,7 +11,10 @@
 {% call ui.text() %}Ciao {{ participant_name }}, sei stato invitato come nostro ospite speciale all'evento. Ti aspettiamo!{% endcall %}
 
 {% call ui.details() %}
+  {{ ui.details_row("Nominativo", participant_name) }}
   {{ ui.details_row("Data", event_date) }}
+  {% if start_time or end_time %}{{ ui.details_row("Orario", [start_time, end_time] | select | join(" – ")) }}{% endif %}
+  {% if membership_id %}{{ ui.details_row("Membership", membership_id) }}{% endif %}
   {% if location_label %}
     {{ ui.details_row("Luogo", location_label) }}
   {% elif event_location %}
@@ -20,6 +23,8 @@
   {% if location_address %}{{ ui.details_row("Indirizzo", location_address) }}{% endif %}
   {% if entry_time %}{{ ui.details_row("Orario di entrata", "Entro le " ~ entry_time, true) }}{% endif %}
 {% endcall %}
+
+{% call ui.text() %}Questo è un <strong>invito nominale</strong>, valido solo per la persona registrata.{% if members_only %} Evento riservato ai soci dell’Associazione Music Connecting People ETS.{% endif %}{% endcall %}
 
 {% if location_url %}{{ ui.cta_button(location_url, "Apri in Google Maps") }}{% endif %}
 {% endblock %}

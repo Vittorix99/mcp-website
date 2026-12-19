@@ -4,11 +4,13 @@ from firebase_functions import firestore_fn
 
 from config.function_secrets import secrets_for_function, validate_function_providers
 from config.firebase_config import region
+from services.events.email_jobs_service import EMAIL_JOB_TYPES, EmailJobsService
 from services.events.location_service import LocationService
 from services.core.analytics_snapshot_service import AnalyticsSnapshotService
 
 logger = logging.getLogger("jobs_trigger")
 location_service = LocationService()
+email_jobs_service = EmailJobsService()
 analytics_snapshot_service = AnalyticsSnapshotService()
 
 
@@ -34,7 +36,7 @@ def _event_after_data(event):
                                   secrets=secrets_for_function("process_send_location_job"))
 def process_send_location_job(event: firestore_fn.Event):
     validate_function_providers("process_send_location_job")
-    """Trigger Firestore: avvia il worker per job location queued in location_jobs."""
+    """Trigger Firestore: avvia il worker dei job queued in location_jobs (location, omaggi, biglietti)."""
     job_dict = _event_after_data(event)
     job_type = job_dict.get("type")
     job_status = job_dict.get("status")
@@ -49,6 +51,9 @@ def process_send_location_job(event: firestore_fn.Event):
     if job_id and job_type == "send_location" and job_status == "queued":
         logger.info("process_send_location_job: processing job %s", job_id)
         location_service._worker_send_location(job_id)
+    elif job_id and job_type in EMAIL_JOB_TYPES and job_status == "queued":
+        logger.info("process_send_location_job: processing email job %s", job_id)
+        email_jobs_service.run(job_id)
     else:
         logger.info(
             "process_send_location_job: skipping job %s (type=%s status=%s)",

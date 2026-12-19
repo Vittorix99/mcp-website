@@ -9,7 +9,7 @@ from .event import Event
 from .discount_code import DiscountCode
 from .event_participant import EventParticipant
 from .event_purchase import EventPurchase
-from .job import AnalyticsJob, Job, LocationJob
+from .job import AnalyticsJob, EmailJob, Job, LocationJob
 from .membership import Membership, MembershipRef
 from .newsletter_consent import NewsletterConsent
 from .newsletter_participant import NewsletterParticipant
@@ -40,6 +40,7 @@ __all__ = [
     "EventPurchase",
     "Job",
     "AnalyticsJob",
+    "EmailJob",
     "LocationJob",
     "MembershipRef",
     "Membership",

@@ -11,10 +11,7 @@ def test_ticket_service_sends_email_and_updates_participant(
     create_event,
     create_participant,
 ):
-    """Generates a ticket, sends email, and updates participant document."""
-    if ticket_service.documents_service.storage is None:
-        pytest.skip("Storage bucket not configured for ticket generation")
-
+    """Sends the ticket email and updates the participant document."""
     event_id = create_event()
     participant_id, _participant_email = create_participant(event_id)
 
@@ -41,14 +38,3 @@ def test_ticket_service_sends_email_and_updates_participant(
         or {}
     )
     assert updated.get("ticket_sent") is True
-    assert updated.get("ticket_pdf_url")
-
-    event_payload = db.collection("events").document(event_id).get().to_dict() or {}
-    storage_path = ticket_service._build_storage_path(
-        event_payload.get("title"),
-        participant_data.get("name"),
-        participant_data.get("surname"),
-    )
-    blob = ticket_service.documents_service.storage.blob(storage_path)
-    if blob.exists():
-        blob.delete()

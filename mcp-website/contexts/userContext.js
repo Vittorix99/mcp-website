@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { auth, getIdTokenResult } from '@/config/firebase'
 import { onAuthStateChanged } from 'firebase/auth'
+import { adminCache } from '@/lib/admin-next/list-cache'
 
 const UserContext = createContext({
   user: null,
@@ -16,6 +17,8 @@ export function UserProvider({ children }) {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      // Every logout path ends here: the admin lists cached in memory go with the user.
+      adminCache.retainOwner(firebaseUser?.uid ?? null)
       try {
         if (firebaseUser) {
           const tokenResult = await getIdTokenResult()
