@@ -91,6 +91,7 @@ class Pass2UService:
         data = result.payload if isinstance(result.payload, dict) else {}
         pass_id = data.get("passId")
         if not pass_id:
+            logging.error("[Pass2U] Missing passId in success response (membership=%s, model=%s)", membership_id, model_id)
             raise Pass2UError("Pass2U non ha restituito l'id del pass")
         return MembershipPassResult.from_pass_id(pass_id)
 
