@@ -8,6 +8,7 @@ from google.cloud.firestore_v1 import FieldFilter
 from config.firebase_config import db
 from domain.registration_rules import assert_registration_available, registration_keys
 from errors.service_errors import ConflictError, NotFoundError
+from utils.events_utils import phone_comparison_key, phone_lookup_values
 
 IDENTITY_FIELDS = ('name', 'surname', 'email', 'phone', 'birthdate')
 MAX_WRITES = 400
@@ -50,20 +51,23 @@ def validate_registration(event_id, data, participant_id, transaction, *, ignore
 def contact_fences(data, transaction=None):
     """Serialize contact claims even when concurrent creations have different event IDs."""
     from hashlib import sha256
-    from utils.events_utils import normalize_email, normalize_phone
+    from utils.events_utils import normalize_email
     values = [('email', normalize_email(data.get('email') or '')),
-              ('phone', normalize_phone(data.get('phone') or ''))]
+              ('phone', phone_comparison_key(data.get('phone') or ''))]
     return [db.collection('membership_identity_fences').document(
         sha256(f'{kind}:{value}'.encode()).hexdigest()).get(transaction=transaction)
         for kind, value in values if value]
 
 
 def assert_member_contacts_available(data, exclude_ids=(), transaction=None):
-    for field in ('email', 'phone'):
-        if not data.get(field):
-            continue
-        matches = db.collection('memberships').where(filter=FieldFilter(
-            field, '==', data[field])).stream(transaction=transaction)
+    filters = []
+    if data.get('email'):
+        filters.append(FieldFilter('email', '==', data['email']))
+    phones = phone_lookup_values(data.get('phone') or '')
+    if phones:
+        filters.append(FieldFilter('phone', 'in', list(phones)))
+    for contact in filters:
+        matches = db.collection('memberships').where(filter=contact).stream(transaction=transaction)
         if any(row.id not in exclude_ids for row in matches):
             raise ConflictError('Contatto già associato a un socio: selezionare la scheda esistente')
 

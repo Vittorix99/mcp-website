@@ -13,6 +13,7 @@ from repositories.membership_integrity import (identity, registrations, validate
     check_write_limit, operation_record, contact_fences, assert_member_contacts_available, touch_contact_fences,
     assert_no_active_holds, prepare_identity_cascade)
 from repositories.base import BaseRepository
+from utils.events_utils import phone_lookup_values
 from utils.slug_utils import build_slug
 
 
@@ -64,9 +65,13 @@ class MembershipRepository(BaseRepository[Membership]):
         return self._model_from_snapshot(docs[0])
 
     def find_by_phone(self, phone: str) -> Optional[Membership]:
-        if not phone:
+        values = phone_lookup_values(phone)
+        if not values:
             return None
-        docs = self.collection.where(filter=FieldFilter("phone", "==", phone)).limit(1).get()
+        exact, *alternatives = values
+        docs = self.collection.where(filter=FieldFilter("phone", "==", exact)).limit(1).get()
+        if not docs and alternatives:
+            docs = self.collection.where(filter=FieldFilter("phone", "in", alternatives)).limit(1).get()
         if not docs:
             return None
         return self._model_from_snapshot(docs[0])
