@@ -217,7 +217,8 @@ class MembershipsService:
                 existing.wallet_url = wallet.wallet_url
                 self.membership_repository.update_from_model(membership_id, existing)
             except Exception as e:
-                self.logger.warning(f"[renew] Pass update failed (non-blocking): {e}")
+                # Il testo "Pass creation failed" e' cercato dall'alert membership-email-failures: non cambiarlo.
+                self.logger.warning(f"[renew] Pass creation failed (non-blocking): {e}")
         elif command.invalidate_wallet and old_wallet_id:
             try:
                 self.pass2u_service.invalidate_membership_pass(old_wallet_id)

@@ -85,6 +85,8 @@ class Pass2UService:
         payload, _ = self._pass_payload(membership_id, membership)
         result = Pass2URoutes.create_pass(model_id=model_id, api_key=self._key(), body=payload)
         if not result.ok:
+            # Il testo "on create pass" e' cercato dall'alert membership-email-failures: non cambiarlo.
+            logging.error("[Pass2U] HTTP %s on create pass (membership=%s, model=%s)", result.status_code, membership_id, model_id)
             raise self._error(result, "create_membership_pass", {"membership_id": membership_id, "model_id": model_id})
         data = result.payload if isinstance(result.payload, dict) else {}
         pass_id = data.get("passId")
