@@ -168,7 +168,7 @@ class MembershipRepository(BaseRepository[Membership]):
         payload._version = transaction.write_results[member_write_index].update_time
         return True
 
-    def merge_atomic(self, source_id: str, target_id: str):
+    def merge_atomic(self, source_id: str, target_id: str, choices=None):
         source_ref, target_ref = [self.collection.document(value) for value in (source_id, target_id)]
         audit_ref = db.collection('membership_operations').document()
 
@@ -181,10 +181,10 @@ class MembershipRepository(BaseRepository[Membership]):
             source = self._model_from_snapshot(source_snap)
             target = self._model_from_snapshot(target_snap)
             # Two different account bindings need a manual decision. An unbound survivor keeps the
-            # source binding (combine_membership_models), so the account is not orphaned by the merge.
+            # account (combine_membership_models), and the survivor email follows it.
             if source.uid and target.uid and source.uid != target.uid:
                 raise ConflictError('Entrambe le membership hanno un account diverso: verifica manuale richiesta')
-            merged = combine_membership_models(source, target)
+            merged = combine_membership_models(source, target, choices)
             linked = registrations([source_id, target_id], transaction)
             by_event = {}
             for row in linked:
@@ -248,7 +248,8 @@ class MembershipRepository(BaseRepository[Membership]):
                 target_snapshot=target_snap.to_dict(), events=sorted(set(by_event) | set(scan_events))))
             return {'participants_updated': sum((row.to_dict() or {}).get('membershipId') == source_id
                     for row in linked), 'membership_years': merged.membership_years,
-                    'old_wallet_ids': [value for value in (source.wallet_pass_id, target.wallet_pass_id) if value]}
+                    'old_wallet_ids': [source.wallet_pass_id] if source.wallet_pass_id
+                                      and source.wallet_pass_id != target.wallet_pass_id else []}
 
         return merge(db.transaction())
 

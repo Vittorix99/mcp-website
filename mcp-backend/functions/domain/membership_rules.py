@@ -179,13 +179,55 @@ def is_membership_renewable(membership: Membership, now: Optional[datetime] = No
     return membership_year < current_year
 
 
-def combine_membership_models(source: Membership, target: Membership) -> Membership:
-    """Compose a survivor; storage keeps the original source in the operation log."""
+MERGE_CHOICE_FIELDS = ('name', 'surname', 'email', 'phone', 'birthdate')
+
+
+def _email_lock(source: Membership, target: Membership) -> Optional[str]:
+    """L'account si collega per email: con un solo account l'email finale e' quella di quel lato."""
+    if source.uid and not target.uid:
+        return 'source'
+    if target.uid:
+        # Solo il target, oppure lo stesso account su entrambi: l'email del target e' quella di oggi.
+        return 'target'
+    return None
+
+
+def merge_preview(source: Membership, target: Membership) -> Dict[str, Any]:
+    """Dati mostrati dal pannello prima di unire due soci."""
+    def view(member: Membership) -> Dict[str, Any]:
+        return {field: getattr(member, field) for field in MERGE_CHOICE_FIELDS}
+    return {
+        'source': view(source),
+        'target': view(target),
+        'email_locked': _email_lock(source, target),
+        'blocked': bool(source.uid and target.uid and source.uid != target.uid),
+    }
+
+
+def combine_membership_models(source: Membership, target: Membership,
+                              choices: Optional[Dict[str, str]] = None) -> Membership:
+    """Compose a survivor; storage keeps the original source in the operation log.
+
+    `choices` maps a field of MERGE_CHOICE_FIELDS to "source" or "target"; never a new value.
+    """
     from copy import deepcopy
+    from errors.service_errors import ValidationError
+    choices = choices or {}
+    for field, side in choices.items():
+        if field not in MERGE_CHOICE_FIELDS or side not in ('source', 'target'):
+            raise ValidationError('Scelta non valida per il merge')
+    lock = _email_lock(source, target)
+    if lock and choices.get('email', lock) != lock:
+        raise ValidationError("L'email è vincolata all'account della tessera")
     merged = deepcopy(target)
     for field in ('name', 'surname', 'email', 'phone', 'birthdate', 'start_date', 'end_date',
                   'membership_type', 'purchase_id'):
         setattr(merged, field, getattr(target, field) or getattr(source, field))
+    for field in MERGE_CHOICE_FIELDS:
+        side = choices.get(field) or (lock if field == 'email' else None)
+        if side:
+            chosen, other = (source, target) if side == 'source' else (target, source)
+            setattr(merged, field, getattr(chosen, field) or getattr(other, field))
     merged.subscription_valid = bool(target.subscription_valid or source.subscription_valid)
     merged.membership_sent = bool(target.membership_sent or source.membership_sent)
     merged.membership_fee = target.membership_fee if target.membership_fee is not None else source.membership_fee
@@ -201,11 +243,9 @@ def combine_membership_models(source: Membership, target: Membership) -> Members
         except (TypeError, ValueError):
             continue
     merged.membership_years = sorted(set(years))
-    # Accounts resolve their membership by email (get_for_account), so the source binding only
-    # moves when the survivor keeps the source email; otherwise it stays unbound and the owner
-    # of the surviving email links it on their next verified login.
-    same_email = (merged.email or '').strip().lower() == (source.email or '').strip().lower()
-    merged.uid = target.uid or (source.uid if same_email else None)
-    merged.wallet_pass_id = None
-    merged.wallet_url = None
+    # L'account resta alla tessera che sopravvive; l'email segue l'account (vedi _email_lock).
+    merged.uid = target.uid or source.uid
+    # Il pass del target resta valido (il suo codice a barre e' l'id): il wallet lo aggiorna, non lo ricrea.
+    merged.wallet_pass_id = target.wallet_pass_id
+    merged.wallet_url = target.wallet_url
     return merged

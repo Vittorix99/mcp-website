@@ -26,6 +26,7 @@ from domain.membership_rules import (
     get_minor_validation_error,
     get_missing_contact_validation_error,
     is_membership_renewable,
+    merge_preview,
     membership_years_from_renewals,
     parse_membership_year,
     resolve_membership_contact_conflict,
@@ -38,6 +39,7 @@ from interfaces.repositories import (
     PurchaseRepositoryProtocol,
 )
 from interfaces.services import DocumentsServiceProtocol, Pass2UServiceProtocol
+from services.memberships.pass2u_service import Pass2UError
 from repositories.event_repository import EventRepository
 from repositories.membership_repository import MembershipRepository
 from repositories.membership_settings_repository import MembershipSettingsRepository
@@ -169,8 +171,8 @@ class MembershipsService:
         existing.send_card_on_create = command.send_card
         existing.renewals = renewals
         existing.membership_years = membership_years
-        if command.invalidate_wallet or command.create_wallet:
-            existing.wallet_pass_id = None
+        # Il riferimento al pass resta sempre: un pass annullato tiene il codice a barre e si riattiva.
+        if command.invalidate_wallet and not command.create_wallet:
             existing.wallet_url = None
         if command.fee is not None:
             existing.membership_fee = command.fee
@@ -207,21 +209,20 @@ class MembershipsService:
         existing = self.prepare_renewal(existing, command)
         self.membership_repository.update_from_model(membership_id, existing)
         # Provider effects must not precede a rejected database update.
-        if command.invalidate_wallet and old_wallet_id:
+        if command.create_wallet:
+            try:
+                wallet = self.pass2u_service.ensure_membership_pass(
+                    membership_id, existing, existing_pass_id=old_wallet_id)
+                existing.wallet_pass_id = wallet.pass_id
+                existing.wallet_url = wallet.wallet_url
+                self.membership_repository.update_from_model(membership_id, existing)
+            except Exception as e:
+                self.logger.warning(f"[renew] Pass update failed (non-blocking): {e}")
+        elif command.invalidate_wallet and old_wallet_id:
             try:
                 self.pass2u_service.invalidate_membership_pass(old_wallet_id)
             except Exception as e:
                 self.logger.warning(f"[renew] Old pass invalidation failed (non-blocking): {e}")
-
-        if command.create_wallet:
-            try:
-                wallet = self.pass2u_service.create_membership_pass(membership_id, existing)
-                if wallet:
-                    existing.wallet_pass_id = wallet.pass_id
-                    existing.wallet_url = wallet.wallet_url
-                    self.membership_repository.update_from_model(membership_id, existing)
-            except Exception as e:
-                self.logger.warning(f"[renew] Pass creation failed (non-blocking): {e}")
 
         if command.send_card and existing.email:
             try:
@@ -233,13 +234,14 @@ class MembershipsService:
         self.logger.info(f"[renew] Membership {membership_id} renewed successfully")
         return existing
 
-    def _build_mergeable_conflict(self, conflicting: Membership) -> ConflictError:
+    def _build_mergeable_conflict(self, conflicting: Membership, current: Membership) -> ConflictError:
         label = f"{(conflicting.name or '').strip()} {(conflicting.surname or '').strip()}".strip()
         err = ConflictError("Email già registrata per un altro membro")
         err.payload = {
             "mergeable": True,
             "conflicting_id": conflicting.id,
             "conflicting_name": label or conflicting.email or conflicting.id,
+            "merge_preview": merge_preview(conflicting, current),
         }
         return err
 
@@ -378,7 +380,7 @@ class MembershipsService:
         if conflict:
             field_name, conflicting_membership = conflict
             if field_name == "email":
-                raise self._build_mergeable_conflict(conflicting_membership)
+                raise self._build_mergeable_conflict(conflicting_membership, membership)
             raise ConflictError("Telefono già registrato per un altro membro")
 
         updated_membership = apply_membership_update_dto_to_model(membership, dto)
@@ -396,9 +398,11 @@ class MembershipsService:
         if not membership:
             raise NotFoundError("Membership non trovata")
 
-        wallet = self.pass2u_service.create_membership_pass(membership_id, membership)
-        if not wallet:
-            raise ExternalServiceError("Impossibile creare il wallet pass (Pass2U ha restituito None)")
+        try:
+            wallet = self.pass2u_service.ensure_membership_pass(
+                membership_id, membership, existing_pass_id=membership.wallet_pass_id)
+        except Pass2UError as exc:
+            raise ExternalServiceError(str(exc)) from exc
 
         membership.wallet_pass_id = wallet.pass_id
         membership.wallet_url = wallet.wallet_url
@@ -416,11 +420,11 @@ class MembershipsService:
 
         ok = self.pass2u_service.invalidate_membership_pass(pass_id)
         if ok:
-            membership.wallet_pass_id = None
+            # Si tiene il pass id: un pass annullato tiene il codice a barre, "Crea wallet" lo riattiva.
             membership.wallet_url = None
             self.membership_repository.update_from_model(membership_id, membership)
         return MembershipActionResponseDTO(
-            message="Wallet pass invalidato" if ok else "Invalidazione fallita (pass rimosso localmente)",
+            message="Wallet pass invalidato" if ok else "Invalidazione fallita: il pass è ancora attivo",
             id=membership_id,
         )
 
@@ -457,12 +461,12 @@ class MembershipsService:
         wallet_url = membership.wallet_url
         if not wallet_url:
             try:
-                wallet = self.pass2u_service.create_membership_pass(membership_id, membership)
-                if wallet:
-                    membership.wallet_pass_id = wallet.pass_id
-                    membership.wallet_url = wallet.wallet_url
-                    wallet_url = wallet.wallet_url
-                    self.membership_repository.update_from_model(membership_id, membership)
+                wallet = self.pass2u_service.ensure_membership_pass(
+                    membership_id, membership, existing_pass_id=membership.wallet_pass_id)
+                membership.wallet_pass_id = wallet.pass_id
+                membership.wallet_url = wallet.wallet_url
+                wallet_url = wallet.wallet_url
+                self.membership_repository.update_from_model(membership_id, membership)
             except Exception as exc:
                 self.logger.warning("[Pass2U] wallet generation failed for %s: %s", membership_id, redact_sensitive(str(exc)))
 

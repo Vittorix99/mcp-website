@@ -93,7 +93,7 @@ class MembershipRepositoryProtocol(Protocol):
     def delete_unreferenced(self, membership_id: str) -> Membership:
         ...
 
-    def merge_atomic(self, source_id: str, target_id: str) -> Dict[str, Any]:
+    def merge_atomic(self, source_id: str, target_id: str, choices: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         ...
 
     def get(self, membership_id: str) -> Optional[Membership]:

@@ -155,6 +155,9 @@ class Pass2UServiceProtocol(Protocol):
     def create_membership_pass(self, membership_id: str, membership: Any) -> Any:
         ...
 
+    def ensure_membership_pass(self, membership_id: str, membership: Any, existing_pass_id: Any = None) -> Any:
+        ...
+
     def invalidate_membership_pass(self, pass_id: str) -> bool:
         ...
 
