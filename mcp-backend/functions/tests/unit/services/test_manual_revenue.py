@@ -21,7 +21,7 @@ def services(participants, purchases=()):
     general = StatsService(event_repository=events,membership_repository=members,purchase_repository=purchase_repo,
         participant_repository=people,message_repository=SimpleNamespace(count_unanswered_since=lambda _:0,get_last_model=lambda:None))
     analytics = AnalyticsService(event_repository=events,membership_repository=members,purchase_repository=purchase_repo,
-        participant_repository=people,entrance_scan_repository=SimpleNamespace())
+        participant_repository=people,entrance_scan_repository=SimpleNamespace(list=lambda _: []))
     return general,analytics
 
 
@@ -100,3 +100,24 @@ def test_canonical_stored_methods_round_trip_without_a_compatibility_adapter(met
     assert participant.payment_method is method
     assert participant.to_firestore()['payment_method'] == method.value
     assert data['payment_method'] == method.value
+
+
+def test_cash_tickets_count_in_funnel_and_sales_without_duplicate_orders():
+    payment_time = datetime(2026, 12, 21, 12)
+    purchase = EventPurchase(
+        ref_id='event-1', participants_count=2, status='COMPLETED', capture_status='COMPLETED',
+        amount_total='44', net_amount='42.50', timestamp=payment_time,
+    )
+    cash = person('25.90')
+    cash.created_at = payment_time
+    undated = person('22.90')
+    _, analytics = services([
+        cash, undated, person(25, link='paid-online'), person(0), person(25, PaymentMethod.OMAGGIO),
+        person(25, PaymentMethod.IBAN), person(25, event='another-event'),
+    ], [purchase])
+
+    funnel = analytics.get_event_funnel('event-1')
+    assert funnel.tickets_sold == 4
+    sales = analytics.get_sales_over_time('event-1')
+    assert sales.total_sold == 4
+    assert sum(day.tickets_sold for day in sales.daily_sales) == 3
