@@ -3,7 +3,7 @@ import logging
 from flask import jsonify
 from pydantic import ValidationError as PydanticValidationError
 
-from api.decorators import admin_endpoint, public_endpoint
+from api.decorators import admin_endpoint
 from dto.setting_api import GetSettingQueryDTO, SetSettingRequestDTO
 from services.core.settings_service import SettingsService
 from utils.http_responses import handle_pydantic_error, handle_service_error
@@ -13,7 +13,7 @@ logger = logging.getLogger("SettingAPI")
 settings_service = SettingsService()
 
 
-@public_endpoint(methods=("GET",))
+@admin_endpoint(methods=("GET",))
 def get_settings(req):
     try:
         dto = GetSettingQueryDTO.model_validate(dict(req.args or {}))
