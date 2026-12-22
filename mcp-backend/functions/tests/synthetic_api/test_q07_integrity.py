@@ -7,7 +7,7 @@ import pytest
 from config.firebase_config import db
 from dto.participant_api import ParticipantCreateRequestDTO, ParticipantUpdateRequestDTO
 from dto.membership_api import UpdateMembershipRequestDTO
-from errors.service_errors import ConflictError
+from errors.service_errors import ConflictError, ValidationError
 from models import EventParticipant, EventPurchaseAccessType, PaymentMethod
 from repositories.membership_repository import MembershipRepository
 from repositories.participant_repository import ParticipantRepository
@@ -30,8 +30,11 @@ def register(sample, member=None, identifier='registration', **overrides):
 
 def wallet():
     calls = []
+    def ensure(membership_id, membership, existing_pass_id=None):
+        calls.append(('ensure', membership_id, existing_pass_id))
+        return SimpleNamespace(pass_id=existing_pass_id or 'new-pass', wallet_url='https://wallet.test')
     return calls, SimpleNamespace(invalidate_membership_pass=lambda identifier: calls.append(identifier),
-        create_membership_pass=lambda *_: None)
+        ensure_membership_pass=ensure)
 
 
 @pytest.mark.parametrize(('stored', 'entered'), [
@@ -457,14 +460,37 @@ def test_merge_moves_source_account_binding_when_survivor_keeps_source_email(sam
     assert (survivor['email'], survivor['uid']) == (source.email, 'source-account')
 
 
-def test_merge_leaves_survivor_unbound_when_emails_differ(sample):
+def test_merge_survivor_follows_source_account_email_when_emails_differ(sample):
     source, target = sample.people
     assert source.email != target.email
     db.document('memberships/' + source.id).update({'uid': 'source-account'})
     calls, provider = wallet()
     MergeService(pass2u_service=provider).merge(source.id, target.id)
     assert not db.document('memberships/' + source.id).get().exists
-    assert db.document('memberships/' + target.id).get().to_dict().get('uid') in (None, '')
+    survivor = db.document('memberships/' + target.id).get().to_dict()
+    assert (survivor['email'], survivor['uid']) == (source.email, 'source-account')
+
+
+def test_merge_applies_field_choices_and_rejects_email_against_account(sample):
+    source, target = sample.people
+    db.document('memberships/' + source.id).update({'uid': 'source-account', 'phone': '3331112223'})
+    calls, provider = wallet()
+    with pytest.raises(ValidationError):
+        MergeService(pass2u_service=provider).merge(source.id, target.id, {'email': 'target'})
+    assert db.document('memberships/' + source.id).get().exists
+    MergeService(pass2u_service=provider).merge(source.id, target.id, {'phone': 'source'})
+    assert db.document('memberships/' + target.id).get().to_dict()['phone'] == '3331112223'
+
+
+def test_merge_reuses_target_wallet_and_voids_only_the_source_pass(sample):
+    source, target = sample.people
+    db.document('memberships/' + source.id).update({'wallet_pass_id': 'source-pass'})
+    db.document('memberships/' + target.id).update({'wallet_pass_id': 'target-pass', 'wallet_url': 'u'})
+    calls, provider = wallet()
+    result = MergeService(pass2u_service=provider).merge(source.id, target.id)
+    assert calls == ['source-pass', ('ensure', target.id, 'target-pass')]
+    assert result['wallet_status'] == 'ok'
+    assert db.document('memberships/' + target.id).get().to_dict()['wallet_pass_id'] == 'target-pass'
 
 
 def test_merge_keeps_target_account_when_source_is_unbound(sample):

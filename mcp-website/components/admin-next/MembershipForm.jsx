@@ -5,6 +5,42 @@ import * as Dialog from "@radix-ui/react-dialog"
 import { detectEmailTypo } from "@/lib/emailValidation"
 import { maskBirthdate } from "@/lib/admin-next/participants"
 import { EMPTY_MEMBERSHIP, membershipPayload, membershipToForm, validateMembership } from "@/lib/admin-next/memberships"
+import { MERGE_FIELDS, defaultMergeChoices, mergeChoicesPayload } from "@/lib/membership-merge.cjs"
+
+// Una riga per dato: si sceglie quale dei due profili vince (mai un valore nuovo).
+function MergeChoices({ preview, choices, onChange }) {
+  return (
+    <table className="an-table">
+      <thead>
+        <tr><th>Dato</th><th>Profilo trovato</th><th>Profilo che stai modificando</th></tr>
+      </thead>
+      <tbody>
+        {MERGE_FIELDS.map(([field, label]) => {
+          const lockedSide = field === "email" ? preview.email_locked : null
+          return (
+            <tr key={field}>
+              <td><b>{label}</b></td>
+              {["source", "target"].map((side) => (
+                <td key={side}>
+                  <label className="an-check">
+                    <input
+                      type="radio"
+                      name={`merge-${field}`}
+                      checked={choices[field] === side}
+                      disabled={Boolean(lockedSide) && lockedSide !== side}
+                      onChange={() => onChange(field, side)}
+                    />{" "}
+                    {preview[side]?.[field] || "—"}
+                  </label>
+                </td>
+              ))}
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}
 
 function Field({ label, error, hint, children }) {
   return (
@@ -28,6 +64,12 @@ export function MembershipForm({ open, onOpenChange, member, onSubmit, onMerge }
   const [busy, setBusy] = useState(false)
   const [submitError, setSubmitError] = useState("")
   const [conflict, setConflict] = useState(null)
+  const [choices, setChoices] = useState({})
+  const preview = conflict?.preview || null
+
+  useEffect(() => {
+    setChoices(preview ? defaultMergeChoices(preview) : {})
+  }, [preview])
 
   useEffect(() => {
     if (!open) return
@@ -64,7 +106,7 @@ export function MembershipForm({ open, onOpenChange, member, onSubmit, onMerge }
   async function merge() {
     setBusy(true)
     setSubmitError("")
-    try { await onMerge(conflict); onOpenChange(false) } catch (err) { setSubmitError(err?.message || "Unione non riuscita.") } finally { setBusy(false) }
+    try { await onMerge(conflict, preview ? mergeChoicesPayload(preview, choices) : {}); onOpenChange(false) } catch (err) { setSubmitError(err?.message || "Unione non riuscita.") } finally { setBusy(false) }
   }
 
   return (
@@ -99,9 +141,12 @@ export function MembershipForm({ open, onOpenChange, member, onSubmit, onMerge }
             {conflict ? (
               <div className="an-note" role="alert" style={{ border: "2px solid var(--an-ink)", background: "var(--an-white)" }}>
                 <b>Questa email è già di un altro socio{conflict.name ? ` (${conflict.name})` : ""}.</b>
-                <p>Unendo i due profili, acquisti ed eventi partecipati vengono riuniti in un solo socio. Non si può annullare.</p>
+                <p>Unendo i due profili, acquisti ed eventi partecipati vengono riuniti in un solo socio. Non si può annullare. Scegli quali dati restano.</p>
+                {preview ? <MergeChoices preview={preview} choices={choices} onChange={(field, side) => setChoices((c) => ({ ...c, [field]: side }))} /> : null}
+                {preview?.email_locked ? <p><small>L&apos;email resta quella del profilo con l&apos;account: serve per il login.</small></p> : null}
+                {preview?.blocked ? <p role="alert"><b>Tutti e due i profili hanno un account diverso: serve una verifica manuale.</b></p> : null}
                 <div className="an-actions">
-                  <button type="button" className="an-btn primary" disabled={busy} onClick={merge}>{busy ? "Unisco…" : "Unisci i profili"}</button>
+                  <button type="button" className="an-btn primary" disabled={busy || Boolean(preview?.blocked)} onClick={merge}>{busy ? "Unisco…" : "Unisci i profili"}</button>
                   <button type="button" className="an-btn" disabled={busy} onClick={() => setConflict(null)}>Annulla</button>
                 </div>
               </div>

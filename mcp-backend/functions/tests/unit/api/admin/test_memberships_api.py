@@ -152,12 +152,32 @@ def test_merge_memberships_missing_ids(monkeypatch):
 def test_merge_memberships_happy_path(monkeypatch):
     calls = []
     monkeypatch.setattr(members_api, "merge_service", types.SimpleNamespace(
-        merge=lambda source_id, target_id: (calls.append((source_id, target_id)), {"source": source_id, "target": target_id})[1]
+        merge=lambda source_id, target_id, choices: (calls.append((source_id, target_id, choices)), {"source": source_id, "target": target_id})[1]
     ))
     resp, status = unwrap_response(members_api.merge_memberships(DummyRequest(method="POST", json={"source_id": "mem-old", "target_id": "mem-new"})))
     assert status == 200
     assert resp == {"source": "mem-old", "target": "mem-new"}
-    assert calls == [("mem-old", "mem-new")]
+    assert calls == [("mem-old", "mem-new", {})]
+
+
+def test_merge_memberships_passes_field_choices(monkeypatch):
+    calls = []
+    monkeypatch.setattr(members_api, "merge_service", types.SimpleNamespace(
+        merge=lambda source_id, target_id, choices: (calls.append(choices), {})[1]
+    ))
+    body = {"source_id": "a", "target_id": "b", "choices": {"phone": "source"}}
+    _, status = unwrap_response(members_api.merge_memberships(DummyRequest(method="POST", json=body)))
+    assert status == 200
+    assert calls == [{"phone": "source"}]
+
+
+def test_merge_memberships_rejects_unknown_choice(monkeypatch):
+    calls = []
+    monkeypatch.setattr(members_api, "merge_service", types.SimpleNamespace(merge=lambda *args: calls.append(args)))
+    body = {"source_id": "a", "target_id": "b", "choices": {"uid": "source"}}
+    _, status = unwrap_response(members_api.merge_memberships(DummyRequest(method="POST", json=body)))
+    assert status == 400
+    assert calls == []
 
 
 def test_delete_membership_missing_id(monkeypatch):

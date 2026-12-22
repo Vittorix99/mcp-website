@@ -421,6 +421,7 @@ export default function MembershipsPage() {
           sourceId: response.conflicting_id,
           targetId: form.id,
           conflictingName: response.conflicting_name,
+          preview: response.merge_preview,
         })
         return
       }
@@ -435,7 +436,7 @@ export default function MembershipsPage() {
 
   const confirmMerge = async (conflict) => {
     if (!conflict?.sourceId || !conflict?.targetId) return
-    const response = await merge(conflict.sourceId, conflict.targetId)
+    const response = await merge(conflict.sourceId, conflict.targetId, conflict.choices)
     if (response?.error) return
     setMergeConflict(null)
     closeForm()
@@ -1101,10 +1102,12 @@ export default function MembershipsPage() {
             sourceId: mergeConflict.sourceId,
             targetId: mergeConflict.targetId,
             conflicting_name: mergeConflict.conflictingName,
+            preview: mergeConflict.preview,
           } : null}
-          onConfirmMerge={(conflict) => confirmMerge({
+          onConfirmMerge={(conflict, choices) => confirmMerge({
             sourceId: conflict.sourceId,
             targetId: conflict.targetId,
+            choices,
           })}
           onCancelMerge={() => setMergeConflict(null)}
         />

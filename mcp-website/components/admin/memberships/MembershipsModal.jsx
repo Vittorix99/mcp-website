@@ -6,6 +6,47 @@ import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
 import { detectEmailTypo } from "@/lib/emailValidation"
+import { useEffect, useState } from "react"
+import { MERGE_FIELDS, defaultMergeChoices, mergeChoicesPayload } from "@/lib/membership-merge.cjs"
+
+// Una riga per dato: si sceglie quale dei due profili vince (mai un valore nuovo).
+function MergeChoices({ preview, choices, onChange }) {
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="text-left text-xs text-muted-foreground">
+          <th className="py-1">Dato</th>
+          <th>Profilo trovato</th>
+          <th>Profilo che stai modificando</th>
+        </tr>
+      </thead>
+      <tbody>
+        {MERGE_FIELDS.map(([field, label]) => {
+          const lockedSide = field === "email" ? preview.email_locked : null
+          return (
+            <tr key={field} className="border-t">
+              <td className="py-2 pr-2 font-medium">{label}</td>
+              {["source", "target"].map((side) => (
+                <td key={side} className="py-2 pr-2">
+                  <label className="flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name={`merge-${field}`}
+                      checked={choices[field] === side}
+                      disabled={!!lockedSide && lockedSide !== side}
+                      onChange={() => onChange(field, side)}
+                    />
+                    <span>{preview[side]?.[field] || "—"}</span>
+                  </label>
+                </td>
+              ))}
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}
 
 export function MembershipModal({
   isOpen,
@@ -20,6 +61,11 @@ export function MembershipModal({
   onConfirmMerge,
   onCancelMerge,
 }) {
+  const mergePreview = mergeConflict?.preview || null
+  const [mergeChoices, setMergeChoices] = useState({})
+  useEffect(() => {
+    setMergeChoices(mergePreview ? defaultMergeChoices(mergePreview) : {})
+  }, [mergePreview])
   const defaultSendCard = form.send_card_on_create === true
   const defaultSubscriptionValid = form.subscription_valid ?? true
   const emailTypo = detectEmailTypo(form.email || "")
@@ -154,23 +200,43 @@ export function MembershipModal({
       </DialogContent>
 
       <Dialog open={!!mergeConflict} onOpenChange={(open) => { if (!open) onCancelMerge?.() }}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Unire i due profili?</DialogTitle>
             <DialogDescription>
               Esiste già un membro con questa email
               {mergeConflict?.conflicting_name ? ` (${mergeConflict.conflicting_name})` : ""}.
-              Confermando, acquisti ed eventi partecipati verranno unificati.
+              Confermando, acquisti ed eventi partecipati verranno unificati. Scegli quali dati restano.
             </DialogDescription>
           </DialogHeader>
+          {mergePreview ? (
+            <>
+              <MergeChoices
+                preview={mergePreview}
+                choices={mergeChoices}
+                onChange={(field, side) => setMergeChoices((c) => ({ ...c, [field]: side }))}
+              />
+              {mergePreview.email_locked ? (
+                <p className="text-xs text-muted-foreground">
+                  L&apos;email resta quella del profilo con l&apos;account: serve per il login.
+                </p>
+              ) : null}
+              {mergePreview.blocked ? (
+                <p className="text-sm text-red-500">
+                  Tutti e due i profili hanno un account diverso: serve una verifica manuale.
+                </p>
+              ) : null}
+            </>
+          ) : null}
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => onCancelMerge?.()}>
               Annulla
             </Button>
             <Button
+              disabled={!!mergePreview?.blocked}
               onClick={() => {
                 if (!mergeConflict) return
-                onConfirmMerge?.(mergeConflict)
+                onConfirmMerge?.(mergeConflict, mergePreview ? mergeChoicesPayload(mergePreview, mergeChoices) : {})
               }}
             >
               Conferma merge

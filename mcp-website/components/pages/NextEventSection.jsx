@@ -4,6 +4,7 @@ import { useState, useEffect } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { getImageUrl } from "@/config/firebaseStorage"
+import { EVENT_STATUSES } from "@/config/events-utils"
 import { routes, getRoute } from "@/config/routes"
 import { SectionLabel } from "@/components/SectionLabel"
 import { useReveal } from "@/hooks/useReveal"
@@ -118,7 +119,7 @@ export function NextEventSection({ event }) {
               </div>
             )}
 
-            {event.status === "active" ? (
+            {event.status === EVENT_STATUSES.ACTIVE ? (
               <Link
                 className="next-event-cta"
                 href={eventHref}
@@ -140,7 +141,7 @@ export function NextEventSection({ event }) {
                   fontSize: "10px", letterSpacing: "0.3em", textTransform: "uppercase",
                   color: "rgba(245,243,239,0.45)", textDecoration: "none",
                 }}
-              >More Info →</Link>
+              >{event.status === EVENT_STATUSES.SOLD_OUT ? "Sold out · Info →" : "More Info →"}</Link>
             )}
           </div>
         </div>
