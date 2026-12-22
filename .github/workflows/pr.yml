@@ -67,11 +67,13 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          # Pull requests that touch only the site skip the slow backend scenarios; every other event runs them.
+          # Include checkout UI, deployment and provider changes in the emulator suite.
           api=true
-          if [ "$EVENT" = pull_request ] && ! git diff --name-only "$BASE_SHA"...HEAD |
-              grep -qE '^(mcp-backend/|scripts/staging/|scripts/lib/|scripts/ci/|firestore\.|storage\.rules|firebase.*\.json|emulator\.sh|\.github/workflows/pr\.yml)'; then
-            api=false
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-only "$BASE_SHA"...HEAD > "$RUNNER_TEMP/changed-paths"
+            if ! grep -qE '^(mcp-backend/|mcp-website/(services/|components/pages/events/)|scripts/deployment/|scripts/staging/|scripts/lib/|scripts/ci/|firestore\.|storage\.rules|firebase.*\.json|emulator\.sh|\.github/workflows/(pr|deploy-environment|release)\.yml)' "$RUNNER_TEMP/changed-paths"; then
+              api=false
+            fi
           fi
           echo "api=$api" >> "$GITHUB_OUTPUT"
       - name: Controlled synthetic API and statistics scenarios

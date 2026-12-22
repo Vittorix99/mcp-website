@@ -4,12 +4,16 @@ PR A basata sulla #97. Obiettivo: un solo acquisto per ordine, esito visibile al
 
 ## Sequenza di lavoro
 
-- [ ] In `scripts/deployment/release.py` e `.github/workflows/release.yml` aggiungere una verifica pagamenti dopo il deploy di staging e prima di `production-gate`. Per le modifiche a checkout, pagamenti, recupero, task e relativi controlli usare il percorso normale. Coprire anche modifiche accumulate dall'ultimo rilascio, percorsi rapidi, test saltati, falliti, annullati e risultati di un altro commit. Un esito mancante blocca la promozione.
+- [x] In `scripts/deployment/release.py` e `.github/workflows/release.yml` aggiungere una verifica pagamenti dopo il deploy di staging e prima di `production-gate`. Per le modifiche a checkout, pagamenti, recupero, task e relativi controlli usare il percorso normale. Coprire anche modifiche accumulate dall'ultimo rilascio, percorsi rapidi, test saltati, falliti, annullati e risultati di un altro commit. Un esito mancante blocca la promozione.
 - [ ] In `event_capacity_repository.py` registrare nella stessa scrittura del passaggio a capturing l'inizio del tentativo e una richiesta persistente di verifica. Conservare il collegamento ordine, prenotazione e riserva sconto. Serializzare tentativi e recupero con versioni Firestore, anche al rientro da PayPal. Nessuna chiamata al provider dentro una transazione ripetibile.
 - [ ] In `event_payment_service.py` distinguere rifiuto definitivo, cattura finale verificata, richiesta interrotta ed esito pendente. Controllare ordine, evento, importo, valuta, autorizzazioni e tutte le catture. Un ordine COMPLETED con cattura DECLINED può liberare il posto. La sola assenza di catture dopo un timeout richiede ulteriori verifiche.
 - [ ] In `dto/preorder.py`, `services/paypal.js` e `PayPalSection.jsx` introdurre la conferma esplicita «Riprova pagamento». Il server emette una prova monouso a scadenza breve legata al checkout originale solo se il retry è ammissibile. Ricontrollare PayPal e acquisire atomicamente il diritto ad un solo retry con la stessa chiave. Dopo un secondo timeout consentire solo consultazione. Nessuna cattura al refresh, alla chiusura, su doppio clic o su un ordine diverso. In caso incerto mostrare «Pagamento in verifica» e impedire nuovi tentativi concorrenti.
 - [ ] Integrare trigger Firestore con retry, coda e gestore privato autenticato. Usare identificativi deterministici, esecuzione ripetibile, scadenze basate sull'inizio della cattura e alert per mancato accodamento. Verifiche previste a 2, 5, 10 e 15 minuti da validare sui timeout effettivi. Saltare PayPal se acquisto, posti e sconto sono già coerenti. Dopo l'ultimo controllo incerto mantenere il posto e avvisare l'admin.
 - [ ] Riutilizzare `event_order_recovery_service.py` per pagamenti verificati. Riprendere anche dopo interruzioni tra acquisto, partecipanti, chiusura posti e ordine. Inviare all'admin i casi esclusi dal recupero, comprese nuove tessere e rinnovi. Con rifiuto definitivo completare anche eventuali sblocchi parziali del codice sconto. Proteggere ordini rimborsati e ordini precedenti al rilascio.
+
+## Stato del controllo di rilascio
+
+Implementato il controllo di promozione, da collaudare nel primo deploy protetto seguendo [RELEASE_FLOW](../../operations/RELEASE_FLOW.md). La prova Sandbox ripete la richiesta del cliente dopo una risposta di successo. La perdita di risposta tra provider e backend è coperta con l'emulatore. Le prove sulla coda e sul retry esplicito dipendono dai corrispondenti interventi ancora aperti.
 
 ## Prove obbligatorie
 

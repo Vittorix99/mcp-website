@@ -115,7 +115,7 @@ def validate_release_route(manifest, env):
     if mode == 'emergency':
         require(manifest['environment'] == 'production', 'emergency production route')
         validate_emergency_request(env)
-    if mode != 'fast':
+    if mode == 'normal':
         return
     require(manifest['environment'] == 'production', 'fast production route')
     for component, field, key, pattern in [
@@ -129,7 +129,7 @@ def validate_release_route(manifest, env):
 
 
 def validate_fast_scope(manifest, env, changed):
-    if env.get('RELEASE_ROUTE_MODE') == 'fast':
+    if env.get('RELEASE_ROUTE_MODE') in {'fast', 'emergency'}:
         require(manifest['environment'] == 'production' and changed.get('backend') is False,
             'fast release cannot deploy backend or rotated secrets; use a normal manual deploy')
 

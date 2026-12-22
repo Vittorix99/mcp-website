@@ -191,12 +191,23 @@ def test_manual_auto_is_normal_without_reading_cloud_or_history(routing):
     assert routing.decide(dict(env(), GITHUB_EVENT_NAME='workflow_dispatch'), **args)['mode'] == 'normal'
 
 
-def test_explicit_owner_emergency_is_pinned_to_the_run_and_skips_baseline_lookup(routing):
+def test_explicit_owner_emergency_is_pinned_to_the_run_and_requires_static_baseline(routing):
     args = dependencies(routing)
-    args['github'] = lambda _: pytest.fail('Emergency must not require a previous manifest')
     request = dict(env(), GITHUB_EVENT_NAME='workflow_dispatch', RELEASE_MODE_REQUEST='emergency',
         RELEASE_OPERATION='deploy', RELEASE_EMERGENCY_REASON='Owner requested incident correction')
-    assert routing.decide(request, **args)['mode'] == 'emergency'
+    result = routing.decide(request, **args)
+    assert result['mode'] == 'emergency' and result['fast_backend_tree'] == BACKEND
+    args['github'] = lambda _: {}
+    assert routing.decide(request, **args)['mode'] == 'normal'
+
+
+@pytest.mark.parametrize('path', ['mcp-backend/functions/main.py', 'mcp-website/services/paypal.js',
+                                  'scripts/staging/paypal_sandbox.py', '.github/workflows/release.yml'])
+def test_accumulated_checkout_changes_require_staging_even_for_emergency(routing, path):
+    request = dict(env(), GITHUB_EVENT_NAME='workflow_dispatch', RELEASE_MODE_REQUEST='emergency',
+                   RELEASE_OPERATION='deploy', RELEASE_EMERGENCY_REASON='Owner requested incident correction')
+    args = dependencies(routing, raw=raw_change(path) + raw_change('mcp-website/app/globals.css'))
+    assert routing.decide(request, **args)['mode'] == 'normal'
 
 
 @pytest.mark.parametrize('override', [

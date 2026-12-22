@@ -85,6 +85,9 @@ def assert_recovered(http, sample, gateway, order_id, discount=False):
 def test_admin_recovers_each_interruption_without_new_capture_or_duplicates(
         http, sample, gateway, monkeypatch, stage, discount):
     order_id = pending_order(http, sample, gateway, monkeypatch, stage, discount)
+    if stage == "provider_response":
+        assert http.post("/capture", json={"order_id": order_id}).status_code == 409
+        assert gateway.capture_calls == 1
     response = http.post('/recover-order', json={'order_id': order_id}, headers={'Authorization': 'Bearer test'})
     assert response.status_code == 200, response.get_json()
     purchase_id = assert_recovered(http, sample, gateway, order_id, discount)

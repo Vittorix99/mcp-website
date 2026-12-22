@@ -2,6 +2,10 @@ name: Deploy protected environment
 
 on:
   workflow_call:
+    outputs:
+      sandbox_sha:
+        description: Commit verified against PayPal Sandbox and staging Firestore
+        value: ${{ jobs.paypal-sandbox.outputs.sha }}
     inputs:
       environment:
         type: string
@@ -85,6 +89,9 @@ jobs:
         run: exec .venv/bin/python scripts/staging/email_tests.py "$EMAIL_ACTION"
 
   release:
+    outputs:
+      backend_digest: ${{ steps.identity.outputs.backend_digest }}
+      site_digest: ${{ steps.identity.outputs.site_digest }}
     if: >-
       github.repository == 'Vittorix99/mcp-website' && github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
@@ -183,6 +190,12 @@ jobs:
       - name: Post-deploy checks (public and read-only - API contract, authentication guards, site pages)
         if: success() && inputs.operation == 'deploy'
         run: .venv/bin/python scripts/staging/post_deploy_checks.py --project "$(jq -r .project .local/release/config.json)"
+      - name: Bind payment checks to the deployed staging configuration
+        id: identity
+        if: success() && inputs.operation == 'deploy' && inputs.environment == 'staging'
+        run: |
+          jq -er '.components | "backend_digest=\(.backend.digest)\nsite_digest=\(.site.digest)"' \
+            .local/release/release-staging.json >> "$GITHUB_OUTPUT"
       - name: Publish release manifest (what went live, what was skipped)
         if: success() && inputs.operation == 'deploy'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -192,3 +205,61 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 90
+
+  paypal-sandbox:
+    needs: release
+    if: >-
+      success() && needs.release.result == 'success' &&
+      inputs.environment == 'staging' && inputs.operation == 'deploy'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 20
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    outputs:
+      sha: ${{ steps.proof.outputs.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: '22'
+      - name: Native runtime libraries
+        run: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 libgl1 libglib2.0-0
+      - name: Install locked dependencies
+        run: scripts/bootstrap-dev.sh
+      - name: Require dedicated staging payment test identity
+        env:
+          BUILD: ${{ vars.BUILD_SERVICE_ACCOUNT }}
+          WEB: ${{ vars.WEB_RUNTIME_SERVICE_ACCOUNT }}
+          ACCOUNT: ${{ vars.PAYPAL_TEST_SERVICE_ACCOUNT }}
+          DEPLOY: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          RUNTIME: ${{ vars.RUNTIME_SERVICE_ACCOUNT }}
+          EMAIL_TEST: ${{ vars.EMAIL_TEST_SERVICE_ACCOUNT }}
+        run: |
+          test -n "$ACCOUNT" || { echo "::error::Missing staging PAYPAL_TEST_SERVICE_ACCOUNT"; exit 1; }
+          [[ "$ACCOUNT" != "$BUILD" && "$ACCOUNT" != "$WEB" ]]
+          [[ "$ACCOUNT" =~ ^[a-z][a-z0-9-]+@mcp-website-dev-39539\.iam\.gserviceaccount\.com$ ]]
+          [[ "$ACCOUNT" != "$DEPLOY" && "$ACCOUNT" != "$RUNTIME" && "$ACCOUNT" != "$EMAIL_TEST" ]]
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.PAYPAL_TEST_SERVICE_ACCOUNT }}
+          create_credentials_file: true
+          export_environment_variables: true
+      - name: Exercise deployed checkout against PayPal Sandbox
+        id: proof
+        env:
+          PAYPAL_CLIENT_ID: ${{ vars.PAYPAL_CLIENT_ID }}
+          RELEASE_ENVIRONMENT: staging
+          BACKEND_DIGEST: ${{ needs.release.outputs.backend_digest }}
+          SITE_DIGEST: ${{ needs.release.outputs.site_digest }}
+        run: |
+          .venv/bin/python scripts/staging/paypal_sandbox.py
+          echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"

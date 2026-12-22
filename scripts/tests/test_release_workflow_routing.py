@@ -15,8 +15,9 @@ def workflow():
 
 def runs(job, *, mode='normal', gate='success', route='success', staging='success',
          production_gate='success', needed='true', cancelled=False, staging_enabled='true',
-         production_enabled='true', event='push', operation='deploy', email='off', tests='skipped', switch='success'):
+         production_enabled='true', event='push', operation='deploy', email='off', tests='skipped', switch='success', sandbox_sha='a'*40):
     context = {
+        'needs.staging.outputs.sandbox_sha': sandbox_sha, 'github.sha': 'a'*40,
         'needs.gate.result': gate, 'needs.route.result': route, 'needs.route.outputs.mode': mode,
         'needs.staging.result': staging, 'needs.production-gate.result': production_gate,
         'needs.production-gate.outputs.needed': needed,
@@ -200,3 +201,22 @@ def test_email_tests_use_their_own_identity_on_staging_only_and_never_deploy():
     # The deploy job never runs for an email operation, so deploy credentials are never used for tests.
     for operation in ['email-tests', 'email-window']:
         assert f"inputs.operation != '{operation}'" in jobs['release']['if']
+
+
+@pytest.mark.parametrize('proof', ['', 'b'*40])
+def test_missing_or_stale_paypal_proof_stops_promotion(proof):
+    for job in ('production-gate', 'production'):
+        assert not runs(job, sandbox_sha=proof)
+
+
+def test_paypal_proof_only_after_staging_release():
+    workflow_call = yaml.safe_load((ROOT / '.github/workflows/deploy-environment.yml').read_text())
+    job = workflow_call['jobs']['paypal-sandbox']
+    assert job['needs'] == 'release' and job['environment'] == 'staging'
+    assert "inputs.operation == 'deploy'" in job['if'] and "inputs.environment == 'staging'" in job['if']
+    assert "needs.release.result == 'success'" in job['if']
+    assert job['outputs']['sha'] == '${{ steps.proof.outputs.sha }}'
+    assert workflow_call[True]['workflow_call']['outputs']['sandbox_sha']['value'] == '${{ jobs.paypal-sandbox.outputs.sha }}'
+    step = job['steps'][-1]
+    assert step['id'] == 'proof' and 'continue-on-error' not in step
+    assert step['run'].index('paypal_sandbox.py') < step['run'].index('GITHUB_OUTPUT')

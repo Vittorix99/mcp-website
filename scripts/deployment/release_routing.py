@@ -121,7 +121,7 @@ def verified_baseline(run, github, fetch, artifact_loader, trees):
 
 
 def decision(mode, reason, baseline_sha='', components=None):
-    proof = components if mode == 'fast' else None
+    proof = components if mode in {'fast', 'emergency'} else None
     return dict(mode=mode, reason=reason, baseline_sha=baseline_sha,
         fast_backend_tree=proof['backend']['tree'] if proof else '',
         fast_backend_digest=proof['backend']['digest'] if proof else '',
@@ -142,8 +142,7 @@ def decide(env, *, github=None, fetch=None, command=None, artifact_loader=None, 
     release.require(requested in {'auto', 'emergency'} and operation in {'deploy', 'verify', 'rollback'}, 'routing request')
     if requested == 'emergency':
         release.validate_emergency_request(env)
-        return decision('emergency', 'explicit owner emergency deploy')
-    if operation != 'deploy' or env['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
+    elif operation != 'deploy' or env['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
         return decision('normal', 'manual operation requires the normal route')
     try:
         run = previous_production(env['GITHUB_RUN_ID'], github or release.github)
@@ -155,6 +154,8 @@ def decide(env, *, github=None, fetch=None, command=None, artifact_loader=None, 
         if mode == 'fast':
             release.require((trees or release.component_trees)(sha)[0] == manifest['components']['backend']['tree'],
                 'fast route keeps the production backend source')
+            if requested == 'emergency':
+                return decision('emergency', 'verified static owner emergency deploy', run['head_sha'], manifest['components'])
         return decision(mode, {'none': 'no distributable changes', 'fast': 'only approved static changes',
             'normal': 'changes require staging'}[mode], run['head_sha'], manifest['components'])
     except Exception:
