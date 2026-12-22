@@ -19,9 +19,13 @@ function Frame({ label, height = 260, children }) {
 
 export function SalesBox({ read }) {
   const days = read.data?.dailySales ?? []
-  const total = days.length ? days[days.length - 1].cumulative : 0
+  const datedTotal = days.at(-1)?.cumulative ?? 0
+  const total = read.data?.totalSold ?? datedTotal
+  const undated = Math.max(0, total - datedTotal)
+  const note = undated ? `${total} biglietti totali, ${undated} senza data`
+    : days.length ? `${total} biglietti in ${days.length} giorni di vendita` : undefined
   return (
-    <Box title="Vendite nel tempo" note={days.length ? `${total} biglietti in ${days.length} giorni di vendita` : undefined} read={read} empty={days.length === 0}>
+    <Box title="Vendite nel tempo" note={note} read={read} empty={days.length === 0}>
       <Frame label={`Biglietti venduti per giorno, ${total} in totale`}>
         <ComposedChart data={days} margin={{ top: 8, right: 4, left: -16, bottom: 0 }}>
           <CartesianGrid stroke={GRID} strokeDasharray="3 3" vertical={false} />
