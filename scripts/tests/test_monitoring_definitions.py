@@ -97,7 +97,7 @@ def test_every_firestore_trigger_is_watched_for_rejected_delivery():
                 if 'on_document_' in decorators:
                     triggers.add(name.replace('_', '-'))
     watched = set(_quoted(_log_filters()['trigger-delivery-rejected'], 'resource.labels.service_name'))
-    assert len(triggers) == 8 and watched == triggers
+    assert len(triggers) == 9 and watched == triggers
 
 
 def test_matched_log_messages_still_exist_in_the_backend():
