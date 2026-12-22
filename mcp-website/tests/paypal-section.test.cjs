@@ -77,6 +77,21 @@ test('failed local order never reaches capture',async()=>{
   assert.equal(state[0],false)
 })
 
+test('a declined capture shows the retry message by the payment buttons', async () => {
+  const message = 'Pagamento rifiutato, prova un altro metodo.'
+  const {Component, calls, state} = await component({
+    hooks: true,
+    captureResult: {error: 'payment_declined', messages: [message]},
+  })
+
+  await button(Component(props)).props.onClick()
+
+  assert.deepEqual(calls.map(([action]) => action), ['create', 'capture'])
+  assert.equal(state[2], message)
+  assert.equal(state[0], false)
+  assert.equal(state[3], false)
+})
+
 test('sandbox checkout retains hosted buttons',async()=>{
   const {Component}=await component({fake:false})
   const html=renderToStaticMarkup(React.createElement(Component,props))

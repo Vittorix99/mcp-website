@@ -8,7 +8,7 @@ from config.firebase_config import db
 from dto.participant_api import ParticipantCreateRequestDTO, ParticipantUpdateRequestDTO
 from dto.membership_api import UpdateMembershipRequestDTO
 from errors.service_errors import ConflictError, ValidationError
-from models import EventParticipant, PaymentMethod
+from models import EventParticipant, EventPurchaseAccessType, PaymentMethod
 from repositories.membership_repository import MembershipRepository
 from repositories.participant_repository import ParticipantRepository
 from services.events.participants_service import ParticipantsService
@@ -35,6 +35,25 @@ def wallet():
         return SimpleNamespace(pass_id=existing_pass_id or 'new-pass', wallet_url='https://wallet.test')
     return calls, SimpleNamespace(invalidate_membership_pass=lambda identifier: calls.append(identifier),
         ensure_membership_pass=ensure)
+
+
+@pytest.mark.parametrize(('stored', 'entered'), [
+    ('3201234567', '+39 320 1234567'),
+    ('+393201234567', '320 1234567'),
+])
+def test_member_phone_formats_match_existing_cards(sample, stored, entered):
+    member = sample.people[0]
+    db.document('memberships/' + member.id).update({'phone': stored})
+    repository = MembershipRepository()
+
+    match = repository.find_by_phone(entered)
+    assert match is not None and match.id == member.id
+    assert repository.find_by_phone('+44 320 1234567') is None
+
+    other = sample.people[1]
+    other.phone = entered
+    with pytest.raises(ConflictError):
+        repository.update_from_model(other.id, other)
 
 
 def test_merge_moves_scans_purchase_links_and_keeps_payment_evidence(sample):
@@ -545,3 +564,27 @@ def test_checkout_checks_canonical_member_contacts_before_provider(http, sample,
     assert response.status_code == 409, response.get_json()
     assert gateway.create_calls == 0 and gateway.capture_calls == 0
     assert not list(db.collection('orders').stream())
+
+
+def test_member_checkout_accepts_prefix_and_spaces_with_card_email(http, sample, gateway):
+    from tests.synthetic_api.test_purchase_entrance_stats import order_payload
+
+    member = sample.people[0]
+    db.document('events/' + sample.event.id).update({
+        'type': EventPurchaseAccessType.ONLY_ALREADY_REGISTERED_MEMBERS.value,
+    })
+    db.document('memberships/' + member.id).update({'phone': '3201234567'})
+    payload = order_payload(sample)
+    participant = payload['cart'][0]['participants'][0]
+    participant['phone'] = '+39 320 1234567'
+    participant['email'] = 'another-address@example.com'
+
+    blocked = http.post('/orders', json=payload)
+    assert blocked.status_code == 400, blocked.get_json()
+    assert "usa l'email della tua tessera" in str(blocked.get_json())
+    assert gateway.create_calls == 0
+
+    participant['email'] = member.email
+    response = http.post('/orders', json=payload)
+    assert response.status_code == 201, response.get_json()
+    assert gateway.create_calls == 1
