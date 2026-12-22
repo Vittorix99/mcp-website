@@ -143,6 +143,14 @@ class _DummyPass2UService:
         self.invalidate_ok = invalidate_ok
         self.created_for = []
         self.invalidated = []
+        self.ensured = []
+
+    def ensure_membership_pass(self, membership_id, membership, existing_pass_id=None):
+        from services.memberships.pass2u_service import Pass2UError
+        self.ensured.append((membership_id, existing_pass_id))
+        if self.wallet is None:
+            raise Pass2UError("Pass2U ha risposto 500: boom")
+        return self.wallet
 
     def create_membership_pass(self, membership_id, membership):
         self.created_for.append((membership_id, membership))
@@ -340,8 +348,8 @@ def test_create_triggers_renewal_for_previous_year_member():
     assert response.renewed is True
     assert updated.membership_sent is False
     assert updated.subscription_valid is True
-    assert updated.wallet_pass_id is None
-    assert updated.wallet_url is None
+    assert updated.wallet_pass_id == "old-pass-id"  # il pass resta collegato anche se Pass2U fallisce
+    assert updated.wallet_url == "https://wallet.example/old"
     assert datetime.now(timezone.utc).year in updated.membership_years
 
 
@@ -364,7 +372,9 @@ def test_renew_creates_new_wallet_when_provider_returns_one():
 
     renewed = service.membership_repository.models[member.id]
     assert response.renewed is True
-    assert pass2u.invalidated == ["old-pass-id"]
+    # Il pass esistente si aggiorna: annullarlo e ricrearlo darebbe "barcode duplicato".
+    assert pass2u.invalidated == []
+    assert pass2u.ensured == [(member.id, "old-pass-id")]
     assert renewed.wallet_pass_id == "new-pass"
     assert renewed.wallet_url == "https://wallet.example/new"
 
@@ -394,7 +404,7 @@ def test_renew_existing_updates_history_years_purchase_and_current_state():
     assert renewed.membership_sent is False
     assert renewed.membership_type == "event"
     assert renewed.membership_fee == 20.0
-    assert renewed.wallet_pass_id is None
+    assert renewed.wallet_pass_id == "old-pass-id"  # annullato ma ancora collegato: si riattiva
     assert renewed.wallet_url is None
     assert renewed.purchases == ["pur-old", "pur-renew"]
     assert renewed.membership_years == [prev_year, curr_year]
@@ -444,7 +454,8 @@ def test_renew_existing_invalidates_old_wallet_without_creating_new_one():
 
     assert pass2u.invalidated == ["old-pass"]
     assert pass2u.created_for == []
-    assert renewed.wallet_pass_id is None
+    # Il riferimento al pass resta: un pass annullato tiene il codice a barre e va riattivato, non ricreato.
+    assert renewed.wallet_pass_id == "old-pass"
     assert renewed.wallet_url is None
 
 
@@ -477,10 +488,58 @@ def test_renew_existing_creates_new_wallet_when_requested():
 
     renewed = service.renew_existing(member, _renew_command(create_wallet=True))
 
-    assert pass2u.invalidated == ["old-pass"]
-    assert pass2u.created_for
+    assert pass2u.invalidated == []
+    assert pass2u.ensured == [("mem-prev", "old-pass")]
     assert renewed.wallet_pass_id == "new-pass"
     assert renewed.wallet_url == "https://wallet.example/new"
+
+
+def test_renew_existing_keeps_wallet_reference_when_provider_fails():
+    pass2u = _DummyPass2UService(wallet=None)
+    service = _make_service(pass2u=pass2u)
+    member = _previous_year_member(wallet_pass_id="old-pass", wallet_url="https://wallet.example/old")
+
+    renewed = service.renew_existing(member, _renew_command(create_wallet=True))
+
+    assert renewed.wallet_pass_id == "old-pass"
+    assert renewed.wallet_url == "https://wallet.example/old"
+
+
+def test_create_wallet_pass_reactivates_existing_pass():
+    wallet = MembershipPassResult(pass_id="old-pass", wallet_url="https://w/old", apple_wallet_url="https://w/old",
+                                  google_wallet_url="https://w/old")
+    pass2u = _DummyPass2UService(wallet=wallet)
+    service = _make_service(pass2u=pass2u)
+    member = _previous_year_member(wallet_pass_id="old-pass", wallet_url=None)
+    service.membership_repository.models["mem-1"] = member
+
+    response = service.create_wallet_pass("mem-1")
+
+    assert pass2u.ensured == [("mem-1", "old-pass")]
+    assert pass2u.created_for == []
+    assert response.wallet_pass_id == "old-pass"
+    assert service.membership_repository.models["mem-1"].wallet_url == "https://w/old"
+
+
+def test_create_wallet_pass_error_is_readable_not_none():
+    service = _make_service(pass2u=_DummyPass2UService(wallet=None))
+    service.membership_repository.models["mem-1"] = _previous_year_member(wallet_pass_id=None, wallet_url=None)
+
+    with pytest.raises(ExternalServiceError) as err:
+        service.create_wallet_pass("mem-1")
+
+    assert "Pass2U ha risposto 500" in str(err.value)
+    assert "None" not in str(err.value)
+
+
+def test_invalidate_wallet_pass_keeps_pass_id_for_later_reactivation():
+    service = _make_service(pass2u=_DummyPass2UService())
+    service.membership_repository.models["mem-1"] = _previous_year_member(wallet_pass_id="old-pass")
+
+    service.invalidate_wallet_pass("mem-1")
+
+    saved = service.membership_repository.models["mem-1"]
+    assert (saved.wallet_pass_id, saved.wallet_url) == ("old-pass", None)
 
 
 def test_renew_existing_send_card_is_non_blocking(monkeypatch):
@@ -516,6 +575,10 @@ def test_update_conflict_email_marks_mergeable():
 
     assert exc.value.payload["mergeable"] is True
     assert exc.value.payload["conflicting_id"] == "mem-2"
+    preview = exc.value.payload["merge_preview"]
+    assert preview["source"]["email"] == "new@example.com"
+    assert preview["target"]["email"] == "old@example.com"
+    assert preview["email_locked"] is None and preview["blocked"] is False
 
 
 def test_update_happy_path_persists_model():

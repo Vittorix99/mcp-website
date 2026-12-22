@@ -23,8 +23,10 @@ export async function updateMembership(membership_id, data) {
   return safeFetch(endpoints.admin.updateMembership, "PUT", { membership_id, ...data });
 }
 
-export async function mergeMemberships(source_id, target_id) {
-  return safeFetch(endpoints.admin.mergeMemberships, "POST", { source_id, target_id });
+// `choices`: per campo "source" | "target" (mai un valore nuovo); omesso = comportamento di default.
+export async function mergeMemberships(source_id, target_id, choices = {}) {
+  const body = Object.keys(choices).length ? { source_id, target_id, choices } : { source_id, target_id };
+  return safeFetch(endpoints.admin.mergeMemberships, "POST", body);
 }
 
 export async function deleteMembership(membership_id) {

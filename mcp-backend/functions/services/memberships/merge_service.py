@@ -6,7 +6,7 @@ from interfaces.repositories import MembershipRepositoryProtocol, ParticipantRep
 from interfaces.services import Pass2UServiceProtocol
 from repositories.membership_repository import MembershipRepository
 from repositories.participant_repository import ParticipantRepository
-from services.memberships.pass2u_service import build_pass2u_service
+from services.memberships.pass2u_service import Pass2UError, build_pass2u_service
 from utils.safe_logging import redact_sensitive
 
 
@@ -32,7 +32,7 @@ class MergeService:
     def pass2u_service(self, service):
         self._pass2u_service = service
 
-    def merge(self, source_id: str, target_id: str) -> Dict[str, object]:
+    def merge(self, source_id: str, target_id: str, choices: Optional[Dict[str, str]] = None) -> Dict[str, object]:
         source_id = (source_id or "").strip()
         target_id = (target_id or "").strip()
 
@@ -48,28 +48,36 @@ class MergeService:
         if not target:
             raise NotFoundError("Membership destinazione non trovata")
 
-        result = self.membership_repository.merge_atomic(source_id, target_id)
+        result = self.membership_repository.merge_atomic(source_id, target_id, choices)
         participants_updated = result['participants_updated']
         merged_years = result['membership_years']
         # Provider effects follow the atomic database commit, never a rejected merge.
+        source_wallet_voided = True
         for pass_id in set(result['old_wallet_ids']):
             try:
-                self.pass2u_service.invalidate_membership_pass(pass_id)
+                if not self.pass2u_service.invalidate_membership_pass(pass_id):
+                    source_wallet_voided = False
             except Exception as exc:
+                source_wallet_voided = False
                 self.logger.warning("Invalidazione wallet fallita (non bloccante): %s", redact_sensitive(str(exc)))
 
-        # 10. Crea nuovo wallet per target (non bloccante)
-        wallet_pass_id = None
-        wallet_url = None
+        # Il pass del target si riattiva e si aggiorna (il suo codice a barre e' l'id); si crea solo se manca.
+        wallet_pass_id = wallet_url = wallet_error = None
+        wallet_status = "failed"
         try:
             refreshed_target = self.membership_repository.get(target_id)
-            wallet = self.pass2u_service.create_membership_pass(target_id, refreshed_target)
-            if wallet:
-                wallet_pass_id = wallet.pass_id
-                wallet_url = wallet.wallet_url
-                self.membership_repository.set_wallet(target_id, wallet_pass_id, wallet_url)
+            wallet_pass_id, wallet_url = refreshed_target.wallet_pass_id, refreshed_target.wallet_url
+            wallet = self.pass2u_service.ensure_membership_pass(
+                target_id, refreshed_target, existing_pass_id=refreshed_target.wallet_pass_id)
+            wallet_pass_id, wallet_url = wallet.pass_id, wallet.wallet_url
+            self.membership_repository.set_wallet(target_id, wallet_pass_id, wallet_url)
+            wallet_status = "ok"
+        except Pass2UError as exc:
+            wallet_error = str(exc)
+            self.logger.warning("Wallet target non aggiornato (non bloccante): %s", wallet_error)
         except Exception as exc:
-            self.logger.warning("Creazione wallet target fallita (non bloccante): %s", redact_sensitive(str(exc)))
+            wallet_error = "Wallet non aggiornato: errore imprevisto"
+            self.logger.warning("Wallet target non aggiornato (non bloccante): %s", redact_sensitive(str(exc)))
 
         return {
             "message": "Merge completato",
@@ -78,5 +86,8 @@ class MergeService:
             "participants_updated": participants_updated,
             "wallet_pass_id": wallet_pass_id,
             "wallet_url": wallet_url,
+            "wallet_status": wallet_status,
+            "wallet_error": wallet_error,
+            "source_wallet_voided": source_wallet_voided,
             "membership_years": merged_years,
         }

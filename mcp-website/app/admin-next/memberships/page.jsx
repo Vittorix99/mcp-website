@@ -16,6 +16,7 @@ import { useAdminFilters } from "@/hooks/use-admin-filters"
 import { createMembership, getMembershipPrice, getMembershipsReport, getWalletModel, mergeMemberships, updateMembership } from "@/services/admin/memberships"
 import { downloadAsExcel } from "@/lib/excel"
 import { unwrap } from "@/lib/admin-next/api"
+import { mergeWalletNotice } from "@/lib/membership-merge.cjs"
 import { formatEuro } from "@/lib/admin-next/format"
 import { paginate } from "@/lib/admin-next/list"
 import { MEMBERSHIP_FILTER_DEFAULTS, SORT_OPTIONS, filterMemberships, honoraryExportRows, isValid, listExportRows, membershipStats, sortMemberships, walletModelMissing } from "@/lib/admin-next/memberships"
@@ -122,7 +123,7 @@ function MembershipsScreen() {
       const res = await updateMembership(form.member.id, payload)
       if (res?.status === 409 && res?.mergeable) {
         const err = new Error(res.error)
-        err.conflict = { sourceId: res.conflicting_id, targetId: form.member.id, name: res.conflicting_name }
+        err.conflict = { sourceId: res.conflicting_id, targetId: form.member.id, name: res.conflicting_name, preview: res.merge_preview }
         throw err
       }
       unwrap(res)
@@ -136,8 +137,10 @@ function MembershipsScreen() {
     }
   }
 
-  async function merge(conflict) {
-    unwrap(await mergeMemberships(conflict.sourceId, conflict.targetId))
+  async function merge(conflict, choices = {}) {
+    const result = unwrap(await mergeMemberships(conflict.sourceId, conflict.targetId, choices))
+    const notice = mergeWalletNotice(result)
+    if (notice) toast(notice)
     data.dropMembership(conflict.sourceId)
     data.purchasesChanged({ alsoPeople: true }) // the merge moves purchases and participants to the kept card
     await data.syncMembership(conflict.targetId)

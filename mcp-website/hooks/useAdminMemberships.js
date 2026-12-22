@@ -1,5 +1,6 @@
 "use client";
 
+import { mergeWalletNotice } from "@/lib/membership-merge.cjs";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useError } from "@/contexts/errorContext";
 import {
@@ -200,16 +201,18 @@ export function useAdminMemberships(options = {}) {
     }
   }, [loadAll, setError]);
 
-  const merge = useCallback(async (sourceId, targetId) => {
+  const merge = useCallback(async (sourceId, targetId, choices = {}) => {
     if (!sourceId || !targetId) return { error: "Missing source/target", status: 400 };
     setLoading(true);
     try {
-      const res = await mergeMembershipsService(sourceId, targetId);
+      const res = await mergeMembershipsService(sourceId, targetId, choices);
       if (res?.error) {
         setError(res.error);
         return res;
       }
       await loadAll();
+      const notice = mergeWalletNotice(res);
+      if (notice) setError(notice);
       return res;
     } catch (e) {
       console.error("mergeMemberships error", e);

@@ -77,7 +77,7 @@ def update_membership(req):
 def merge_memberships(req):
     try:
         dto = MergeMembershipsRequestDTO.model_validate(req.get_json(silent=True) or {})
-        payload = merge_service.merge(dto.source_id, dto.target_id)
+        payload = merge_service.merge(dto.source_id, dto.target_id, dto.choices)
         return jsonify(payload), 200
     except PydanticValidationError as err:
         return handle_pydantic_error(err)

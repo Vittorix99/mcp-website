@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Literal, Optional, Set
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
@@ -143,6 +143,16 @@ class RenewMembershipRequestDTO(MembershipApiBaseDTO):
 class MergeMembershipsRequestDTO(MembershipApiBaseDTO):
     source_id: str = Field(min_length=1)
     target_id: str = Field(min_length=1)
+    # Per campo si sceglie il lato che vince; mai un valore nuovo.
+    choices: Dict[str, Literal["source", "target"]] = Field(default_factory=dict)
+
+    @field_validator("choices")
+    @classmethod
+    def only_known_fields(cls, value):
+        unknown = set(value) - {"name", "surname", "email", "phone", "birthdate"}
+        if unknown:
+            raise ValueError(f"Campi non scegliibili: {', '.join(sorted(unknown))}")
+        return value
 
 
 class MembershipPriceSetRequestDTO(MembershipApiBaseDTO):
