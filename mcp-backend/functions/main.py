@@ -154,6 +154,7 @@ EXPORTS = {
         "admin_publish_radio_episode",
         "admin_unpublish_radio_episode",
     ),
+    "triggers.checkout_recovery_trigger": ("enqueue_checkout_recovery", "check_interrupted_checkout"),
     "triggers.jobs_trigger": ("process_send_location_job", "process_analytics_rebuild_job"),
     "triggers.new_year_trigger": ("invalidate_memberships_new_year",),
     "triggers.cleanup_trigger": ("cleanup_stale_data",),
@@ -189,16 +190,15 @@ EXPORTS = {
     "api.admin.sender.transactional_api": ("admin_sender_transactional", "admin_sender_transactional_send"),
 }
 
-# The worker and dispatcher enter the inventory only after a controlled baseline enables the queue.
-if os.environ.get("MCP_CHECKOUT_TASK_URL"):
-    EXPORTS["triggers.checkout_recovery_trigger"] = ("enqueue_checkout_recovery", "check_interrupted_checkout")
-
 # A deployed function is its own service: it imports only the module that defines it, so a cold start does not pay
 # for the whole backend. Anything else - deploy-time discovery (ADMIN_PORT), tests, an unknown target - loads all.
 _target = os.environ.get("FUNCTION_TARGET") if os.environ.get("K_SERVICE") and not os.environ.get("ADMIN_PORT") else None
 _selected = [module for module, names in EXPORTS.items() if _target in names] or list(EXPORTS)
 
 for _module in _selected:
+    # Preserve the deployment inventory until a controlled baseline enables the queue.
+    if _module == "triggers.checkout_recovery_trigger" and not os.environ.get("MCP_CHECKOUT_TASK_URL"):
+        continue
     _loaded = importlib.import_module(_module)
     for _name in EXPORTS[_module]:
         globals()[_name] = getattr(_loaded, _name)
