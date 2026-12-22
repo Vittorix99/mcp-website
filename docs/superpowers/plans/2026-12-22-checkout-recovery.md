@@ -15,6 +15,12 @@ PR A basata sulla #97. Obiettivo: un solo acquisto per ordine, esito visibile al
 
 Implementato il controllo di promozione, da collaudare nel primo deploy protetto seguendo [RELEASE_FLOW](../../operations/RELEASE_FLOW.md). La prova Sandbox ripete la richiesta del cliente dopo una risposta di successo. La perdita di risposta tra provider e backend è coperta con l'emulatore. Le prove sulla coda e sul retry esplicito dipendono dai corrispondenti interventi ancora aperti.
 
+## Avvio della cattura e verifica PayPal
+
+La scrittura atomica che porta la prenotazione a `capturing` registra `captureStartedAt` e crea `checkout_recovery_requests/{orderId}` con i riferimenti a evento, posti e codice sconto. Gli ordini storici restano invariati. Il lettore condiviso con il recupero admin distingue cattura completata, cattura finale rifiutata ed esito incerto. Autorizzazioni, rimborsi, più catture, valori incoerenti e assenza di cattura non consentono lo sblocco automatico. Gli errori di lettura PayPal si propagano al chiamante.
+
+Il prossimo blocco collega le richieste a Cloud Tasks e verifica gli esiti prima di cambiare posti o sconto. La discovery di staging riconosce oggi HTTP e trigger Firestore, ma non i trigger task queue. Il collaudo richiede la previsione del nuovo tipo nella pipeline, Cloud Tasks attivo e i permessi di accodamento e invocazione privata. I ritardi vanno verificati rispetto al timeout effettivo della richiesta di cattura.
+
 ## Prove obbligatorie
 
 | Ambiente | Verifica | Criterio di successo |

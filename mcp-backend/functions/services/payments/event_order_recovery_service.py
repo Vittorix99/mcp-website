@@ -27,7 +27,8 @@ class EventOrderRecoveryService:
         except (InvalidOperation, TypeError, ValueError) as exc:
             raise ConflictError('Invalid payment amount: manual verification required') from exc
 
-    def _read_capture(self, order):
+    def read_payment_outcome(self, order):
+        """Check PayPal without changing the order, reservation or payment."""
         try:
             response = self.payments._get_paypal_gateway().get_order(order.order_id)
         except ApiException as exc:
@@ -39,16 +40,23 @@ class EventOrderRecoveryService:
             units = body['purchase_units']
             if body['id'] != order.order_id or len(units) != 1 or units[0]['reference_id'] != order.event_id:
                 raise ValueError()
-            captures = units[0]['payments']['captures']
+            payment_records = units[0]['payments']
+            if payment_records.get('refunds') or payment_records.get('authorizations'):
+                raise ValueError()
+            captures = payment_records['captures']
             if len(captures) != 1 or captures[0].get('final_capture') is not True:
                 raise ValueError()
             info = PayPalOrderInfo.from_payload(body)
-            if info.status != 'COMPLETED' or info.capture.status != 'COMPLETED' or not info.capture.capture_id:
+            if info.status != 'COMPLETED' or not info.capture.capture_id:
                 raise ValueError()
             if info.capture.currency_code != 'EUR':
                 raise ValueError()
             gross = self._money(info.capture.amount_value)
             if gross != self._money(order.total):
+                raise ValueError()
+            if info.capture.status == 'DECLINED':
+                return 'DECLINED', None
+            if info.capture.status != 'COMPLETED':
                 raise ValueError()
             if self._money(info.capture.paypal_fee) + self._money(info.capture.net_amount) != gross:
                 raise ValueError()
@@ -59,9 +67,15 @@ class EventOrderRecoveryService:
             paid_at = datetime.fromisoformat(info.capture.create_time.replace('Z', '+00:00'))
             if paid_at.tzinfo is None or not info.payer.email:
                 raise ValueError()
-            return info
-        except (KeyError, TypeError, ValueError, AttributeError, IndexError) as exc:
-            raise ConflictError('Payment is not a verified final capture for this order') from exc
+            return 'COMPLETED', info
+        except (ConflictError, KeyError, TypeError, ValueError, AttributeError, IndexError):
+            return 'UNCERTAIN', None
+
+    def _read_capture(self, order):
+        outcome, info = self.read_payment_outcome(order)
+        if outcome != 'COMPLETED':
+            raise ConflictError('Payment is not a verified final capture for this order')
+        return info
 
     def recover_order(self, order_id):
         payments = self.payments

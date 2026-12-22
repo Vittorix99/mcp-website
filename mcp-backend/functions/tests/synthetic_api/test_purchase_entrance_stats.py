@@ -277,6 +277,11 @@ def test_provider_errors_return_502_without_provisioning(http, sample, gateway, 
     expected_orders = [row.to_dict() for row in before]
     if operation == 'capture':
         expected_orders[0]['captureStarted'] = True
+        pending = db.document('checkout_recovery_requests/' + order_id).get().to_dict()
+        assert pending['captureStartedAt'].tzinfo is not None
+        expected_orders[0]['captureStartedAt'] = pending['captureStartedAt']
+    else:
+        assert not list(db.collection('checkout_recovery_requests').stream())
     assert [row.to_dict() for row in db.collection('orders').stream()] == expected_orders
     assert gateway.create_calls == 1
     assert gateway.capture_calls == (1 if operation == 'capture' else 0)

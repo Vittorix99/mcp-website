@@ -446,3 +446,33 @@ def test_exhausted_coupon_releases_claimed_seats_without_provider_call(http, sam
     assert reservation(first).get().to_dict()['state'] == 'released'
     create_order(http, sample)
     assert gateway.capture_calls == 0
+
+
+def test_capture_records_recovery_before_calling_provider(http, sample, gateway, monkeypatch):
+    order_id = create_order(http, sample)
+    order_ref = db.document('orders/' + order_id)
+    request_ref = db.document('checkout_recovery_requests/' + order_id)
+    assert not request_ref.get().exists
+
+    def lose_provider_response(requested_order_id):
+        assert requested_order_id == order_id
+        order = order_ref.get().to_dict()
+        hold = reservation(order_id).get().to_dict()
+        recovery_request = request_ref.get().to_dict()
+        assert hold['state'] == 'capturing'
+        assert order['captureStarted'] is True
+        assert recovery_request == {
+            'orderId': order_id,
+            'eventId': sample.event.id,
+            'capacityReservationId': order['capacityReservationId'],
+            'discountCodeId': None,
+            'captureStartedAt': order['captureStartedAt'],
+        }
+        assert recovery_request['captureStartedAt'].tzinfo is not None
+        raise ApiException('Synthetic outage', SimpleNamespace(status_code=503))
+
+    monkeypatch.setattr(gateway, 'capture_order', lose_provider_response)
+    assert http.post('/capture', json={'order_id': order_id}).status_code == 502
+    original = request_ref.get().to_dict()
+    assert http.post('/capture', json={'order_id': order_id}).status_code == 409
+    assert request_ref.get().to_dict() == original

@@ -56,7 +56,7 @@ class EventCapacityRepository:
 
     @staticmethod
     def _commit(event, reservation_ref, data, *, create=False, previous=None, order=None, order_changes=None, member_fences=(),
-                superseded=()):
+                superseded=(), recovery_request=None):
         batch = db.batch()
         touch_contact_fences(batch, member_fences)
         batch.update(event.reference, {'capacityRevision': firestore.Increment(1)},
@@ -69,6 +69,9 @@ class EventCapacityRepository:
         if order is not None:
             batch.update(order.reference, order_changes,
                          option=db.write_option(last_update_time=order.update_time))
+        if recovery_request is not None:
+            request_ref = db.collection('checkout_recovery_requests').document(order.id)
+            batch.create(request_ref, recovery_request)
         for old in superseded:
             # Same atomic commit as the new hold: the old checkout can never be charged afterwards.
             batch.update(old.reference, {'state': 'released'},
@@ -170,6 +173,7 @@ class EventCapacityRepository:
             elif data.get('orderId') != order_id:
                 raise ConflictError('Prenotazione collegata a un altro ordine')
             order_changes = {'captureStarted': raw.get('captureStarted')} if order else None
+            recovery_request = None
             if operation == 'capture':
                 if state == 'released':
                     raise ConflictError('Checkout sostituito da un nuovo tentativo: ricomincia dall\'inizio')
@@ -186,7 +190,15 @@ class EventCapacityRepository:
                 assert_registration_available(reserved_keys, self._participants(event_id), holds,
                                               datetime.now(timezone.utc), own_token=token)
                 data['state'] = 'capturing'
-                order_changes = {'captureStarted': True}
+                order_changes = {'captureStarted': True, 'captureStartedAt': firestore.SERVER_TIMESTAMP}
+                # The trigger can observe this request only once the capture claim is durable.
+                recovery_request = {
+                    'orderId': order_id,
+                    'eventId': event_id,
+                    'capacityReservationId': token,
+                    'discountCodeId': raw.get('discountCodeId'),
+                    'captureStartedAt': firestore.SERVER_TIMESTAMP,
+                }
             elif operation == 'release':
                 if state not in ('reserved', 'capturing') or (order and raw.get('captured') is not False):
                     raise ConflictError('Pagamento non liberabile automaticamente')
@@ -205,5 +217,6 @@ class EventCapacityRepository:
                     if sum(p.get('purchase_id') == purchase_id for p in people) != data['count']:
                         raise ConflictError('Conversione posti incompleta: gestione manuale richiesta')
                     data['state'] = 'consumed'
-            self._commit(event, ref, data, previous=previous, order=order, order_changes=order_changes)
+            self._commit(event, ref, data, previous=previous, order=order, order_changes=order_changes,
+                         recovery_request=recovery_request)
         self._retry(change)
