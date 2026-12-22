@@ -93,6 +93,7 @@ export function PayPalSection({ event, cart, purchaseMode, disabled = false }) {
 
       if (res?.error) {
         const message = extractErrorMessage(res, "Pagamento non completato.")
+        if (res.error === "payment_declined") setOrderError(message)
         toast.error(message)
         if (analytics) {
           logEvent(analytics, "payment_failed", {

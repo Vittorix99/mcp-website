@@ -519,7 +519,7 @@ class EventPaymentService:
         order_info = PayPalOrderInfo.from_payload(order_data)
         try:
             self.validate_capture_payload(order_info)
-        except ValidationError:
+        except ValidationError as error:
             if order_info.capture.status in {"DECLINED", "FAILED"}:
                 self.capacity_repository.release(event_id, stored_order.capacity_reservation_id, order_id)
                 if reservation_token:
@@ -527,6 +527,10 @@ class EventPaymentService:
                         stored_order.discount_code_id, order_id, reservation_token)
             self._debug("Capture validation failed for %s", order_id)
             self._update_order_status(order_id, order_info.status or "UNKNOWN")
+            if order_info.capture.status == "DECLINED":
+                declined = ValidationError("payment_declined")
+                declined.details = ["Pagamento rifiutato, prova un altro metodo."]
+                raise declined from error
             raise
 
         # PayPal has completed an irreversible capture at this point. Persist
