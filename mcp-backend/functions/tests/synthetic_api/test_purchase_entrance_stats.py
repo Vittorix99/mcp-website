@@ -142,13 +142,22 @@ def test_unconfirmed_purchase_is_excluded_and_rebuilds_preserve_source_documents
     assert snapshots.rebuild_dashboard_snapshot()['kpis']['total_revenue_net'] == 42.5
 
 
-@pytest.mark.parametrize('field', ['status', 'capture_status'])
-def test_provider_rejection_does_not_create_purchase_or_participants(http, sample, gateway, field):
+@pytest.mark.parametrize(('field', 'state'), [
+    ('status', 'DECLINED'), ('capture_status', 'DECLINED'), ('capture_status', 'PENDING'),
+])
+def test_provider_rejection_does_not_create_purchase_or_participants(http, sample, gateway, field, state):
     """PAY-05: invalid provider completion, without calling an actual provider."""
     order_id = create_order(http, sample)
-    gateway.bad_field, gateway.bad_state = field, 'DECLINED'
+    gateway.bad_field, gateway.bad_state = field, state
     result = http.post('/capture', json={'order_id': order_id})
     assert result.status_code == 400, result.get_json()
+    if (field, state) == ('capture_status', 'DECLINED'):
+        assert result.get_json() == {
+            'error': 'payment_declined',
+            'messages': ['Pagamento rifiutato, prova un altro metodo.'],
+        }
+    else:
+        assert result.get_json()['error'] != 'payment_declined'
     assert not list(db.collection('purchases').stream())
     assert not list(db.collection(f'participants/{sample.event.id}/participants_event').stream())
     assert db.document('orders/' + order_id).get().to_dict()['captured'] is False

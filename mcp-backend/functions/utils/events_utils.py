@@ -235,3 +235,22 @@ def normalize_phone(value: str) -> str:
         return ""
     s = str(value).strip().replace(" ", "")
     return re.sub(r"^[A-Za-z]+", "", s)
+
+
+def phone_comparison_key(value: str) -> str:
+    """Compare Italian numbers in national form, preserving foreign prefixes."""
+    compact = normalize_phone(re.sub(r"\s+", "", str(value or "")))
+    if re.fullmatch(r"\+39[0-9]+", compact):
+        return compact[3:]
+    return compact
+
+
+def phone_lookup_values(value: str) -> tuple[str, ...]:
+    """Query existing records with either stored format, preferring the exact value."""
+    key = phone_comparison_key(value)
+    if not key:
+        return ()
+    variants = [value, key]
+    if re.fullmatch(r"[0-9]+", key):
+        variants.append(f"+39{key}")
+    return tuple(dict.fromkeys(variants))
