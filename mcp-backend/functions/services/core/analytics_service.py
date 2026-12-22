@@ -11,7 +11,7 @@ from domain.age_rules import calendar_age
 from domain.attendance_rules import summarize_attendance, build_entrance_flow
 from domain.membership_rules import is_membership_active
 from domain.purchase_rules import is_completed_event_purchase
-from domain.revenue_rules import manual_received_total
+from domain.revenue_rules import cash_paid_participants, manual_received_total
 from dto.analytics_api import (
     AgeBandDTO,
     AgeDistributionResponseDTO,
@@ -123,6 +123,15 @@ class AnalyticsService:
             day_number = max(0, int((ts.timestamp() - epoch.timestamp()) / 86400))
             by_day[day_number] += self._safe_int(getattr(purchase, "participants_count", 0))
 
+        undated_cash = 0
+        for participant in cash_paid_participants(self.participant_repository.list(event_id)):
+            ts = self._to_datetime(getattr(participant, "created_at", None))
+            if ts is None:
+                undated_cash += 1
+                continue
+            day_number = max(0, int((ts.timestamp() - epoch.timestamp()) / 86400))
+            by_day[day_number] += 1
+
         daily_sales = []
         cumulative = 0
         for day_num in sorted(by_day.keys()):
@@ -136,7 +145,7 @@ class AnalyticsService:
                 cumulative=cumulative,
             ))
 
-        total_sold = cumulative
+        total_sold = cumulative + undated_cash
 
         return SalesOverTimeResponseDTO(
             event_id=event_id,
@@ -291,6 +300,7 @@ class AnalyticsService:
         )
 
         participants = self.participant_repository.list(event_id)
+        tickets_sold += len(cash_paid_participants(participants))
         attendance = summarize_attendance(participants, self.entrance_scan_repository.list(event_id))
         entered_flag = attendance.entered_flag
         scanned = attendance.total_scanned
