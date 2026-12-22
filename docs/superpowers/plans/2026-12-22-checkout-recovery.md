@@ -27,7 +27,14 @@ Implementato il controllo di promozione, da collaudare nel primo deploy protetto
 
 La scrittura atomica che porta la prenotazione a `capturing` registra `captureStartedAt` e crea `checkout_recovery_requests/{orderId}` con i riferimenti a evento, posti e codice sconto. Gli ordini storici restano invariati. Il lettore condiviso con il recupero admin distingue cattura completata, cattura finale rifiutata ed esito incerto. Autorizzazioni, rimborsi, più catture, valori incoerenti e assenza di cattura non consentono lo sblocco automatico. Gli errori di lettura PayPal si propagano al chiamante.
 
-Il prossimo blocco collega le richieste a Cloud Tasks e verifica gli esiti prima di cambiare posti o sconto. La discovery di staging riconosce oggi HTTP e trigger Firestore, ma non i trigger task queue. Il collaudo richiede la previsione del nuovo tipo nella pipeline, Cloud Tasks attivo e i permessi di accodamento e invocazione privata. I ritardi vanno verificati rispetto al timeout effettivo della richiesta di cattura.
+Il dispatcher crea quattro task per ordine a 2, 5, 10 e 15 minuti. I nomi sono deterministici, così un errore a metà invio o una consegna ripetuta riparte senza duplicare i task. Il worker IAM legge PayPal. Un pagamento completato con emissione incompleta viene segnalato per il recupero amministrativo. Per un rifiuto finale rilascia posto e sconto insieme, dopo aver verificato che ordine e acquisti non siano cambiati. Un esito incerto lascia la prenotazione intatta e l’ultimo task registra un avviso.
+
+### Attivazione controllata della coda
+
+- Staging ha la coda `checkout-recovery` in `us-central1` e l'identità `checkout-task-invoker`. Il runtime ha il ruolo di accodamento sulla sola coda e può usare quella sola identità per autenticare le richieste.
+- `MCP_CHECKOUT_TASK_URL` è assente, quindi le due funzioni restano fuori dall'inventario attivo. L'attivazione richiede la creazione controllata del worker privato e del trigger, il permesso Cloud Run Invoker per l'identità dedicata e il collegamento al suo URL Cloud Run effettivo. Il preflight verifica identità e assenza di accesso pubblico. L'esecuzione di un deploy ordinario conserva i controlli sulla baseline.
+- Prima di abilitare il recupero del pagamento completato, serializzare gli effetti su sconto, acquisto e biglietti con l'eventuale rimborso amministrativo. Il controllo dello stato dell'ordine impedisce di riscrivere gli stati terminali, ma non costituisce una transazione unica per la materializzazione.
+- Sul nuovo inventario provare accodamento, consegna OIDC, diniego senza autenticazione, consegna duplicata, retry del trigger su errore temporaneo, risposta PayPal persa ed esito incerto. Collegare l'avviso finale agli alert operativi. Il retry esplicito del cliente resta separato dall'esecuzione dei task.
 
 ## Prove obbligatorie
 

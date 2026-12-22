@@ -1,16 +1,22 @@
-"""Admin-only recovery of verified captures; never issues a capture or refund."""
-from datetime import datetime
+"""Recovery of verified captures; never issues a capture or refund."""
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from paypalserversdk.exceptions.api_exception import ApiException
 
+from config.firebase_config import db
 from errors.service_errors import ConflictError, ExternalServiceError, NotFoundError
 from mappers.purchase_mappers import order_capture_to_response
-from models import EventPurchaseAccessType, PayPalOrderInfo, PurchaseTypes
+from models import EventOrder, EventPurchaseAccessType, PayPalOrderInfo, PurchaseTypes
+from repositories.checkout_recovery_repository import discount_release_is_complete, release_declined_checkout
+from repositories.order_repository import NON_RECOVERABLE_ORDER_STATUSES
 from repositories.participant_repository import ParticipantRepository
 from repositories.purchase_repository import PurchaseRepository
 from services.payments.event_payment_service import EventPaymentService
 from utils.events_utils import ensure_event_is_active, normalize_email
+
+
+MINIMUM_RECOVERY_AGE = timedelta(minutes=2)
 
 
 class EventOrderRecoveryService:
@@ -77,6 +83,47 @@ class EventOrderRecoveryService:
             raise ConflictError('Payment is not a verified final capture for this order')
         return info
 
+    def verify_interrupted_checkout(self, order_id):
+        """Reconcile a due checkout request. This path never issues a PayPal capture."""
+        request = db.collection('checkout_recovery_requests').document(order_id).get()
+        recovery = request.to_dict() or {}
+        snapshot = db.collection('orders').document(order_id).get()
+        raw = snapshot.to_dict() or {}
+        started = raw.get('captureStartedAt')
+        if (recovery.get('orderId') != order_id or raw.get('captureStarted') is not True
+                or not isinstance(started, datetime) or started.tzinfo is None
+                or any(not raw.get(key) or raw[key] != recovery.get(key)
+                       for key in ('captureStartedAt', 'eventId', 'capacityReservationId'))
+                or raw.get('discountCodeId') != recovery.get('discountCodeId')):
+            raise ConflictError('Missing or inconsistent checkout recovery request')
+        if snapshot.read_time - started < MINIMUM_RECOVERY_AGE:
+            return 'not_due'
+        order = EventOrder.from_firestore(raw, order_id)
+        hold_ref = db.document(f'event_capacity/{order.event_id}/reservations/{order.capacity_reservation_id}')
+        hold = hold_ref.get().to_dict() or {}
+        if hold.get('orderId') != order_id or hold.get('count') != len(order.participants):
+            raise ConflictError('Checkout recovery reservation does not match the order')
+        if order.order_status != 'DECLINED' and order.order_status in NON_RECOVERABLE_ORDER_STATUSES:
+            raise ConflictError('Checkout requires manual verification')
+        if order.order_status == 'COMPLETED' and order.captured and hold.get('state') == 'consumed':
+            purchase = self.payments.purchase_repository.find_by_order(order_id)
+            if (purchase and purchase.id == order.purchase_id == hold.get('purchaseId')
+                    and purchase.status == purchase.capture_status == 'COMPLETED'
+                    and purchase.participants_count == hold.get('count')):
+                return 'complete'
+            raise ConflictError('Checkout purchase and reservation do not match')
+        if (order.order_status == 'DECLINED' and not order.captured and hold.get('state') == 'released'
+                and discount_release_is_complete(order_id, order.discount_code_id, order.event_id)):
+            return 'released'
+        outcome, _ = self.read_payment_outcome(order)
+        if outcome == 'COMPLETED':
+            # Leave incomplete paid orders to the admin until recovery and refund writes share a fence.
+            return 'manual_paid'
+        if outcome == 'DECLINED':
+            release_declined_checkout(snapshot, hold_ref)
+            return 'released'
+        return 'uncertain'
+
     def recover_order(self, order_id):
         payments = self.payments
         order = payments.order_repository.get_model(order_id)
@@ -84,6 +131,8 @@ class EventOrderRecoveryService:
             raise NotFoundError('Order not found')
         if order.order_id != order_id or order.purchase_type != PurchaseTypes.EVENT or not order.event_id:
             raise ConflictError('Invalid event order: manual verification required')
+        if order.order_status in NON_RECOVERABLE_ORDER_STATUSES:
+            raise ConflictError('Checkout requires manual verification')
         if order.membership_targets:
             raise ConflictError('Membership creation or renewal is outside recovery scope')
         if not isinstance(order.participants, list) or any(not isinstance(p, dict) for p in order.participants):
@@ -149,8 +198,6 @@ class EventOrderRecoveryService:
                 ParticipantRepository.assert_same_checkout(person, by_email[person.email])
                 seen.add(person.email)
 
-        if order.discount_code_id:
-            payments.discount_code_repository.reconcile_usage(order.discount_code_id, order_id)
         if not order.captured:
             try:
                 payments.order_repository.mark_captured(order_id, info.payment_method)
@@ -158,8 +205,13 @@ class EventOrderRecoveryService:
                 # Another verified capture/recovery can win this claim; materializers
                 # below share stable IDs and reject incompatible persisted records.
                 current = payments.order_repository.get_model(order_id)
-                if not current or not current.captured:
+                if not current or not current.captured or current.order_status in NON_RECOVERABLE_ORDER_STATUSES:
                     raise
+        current = payments.order_repository.get_model(order_id)
+        if not current or current.order_status in NON_RECOVERABLE_ORDER_STATUSES:
+            raise ConflictError('Checkout changed during payment verification')
+        if order.discount_code_id:
+            payments.discount_code_repository.reconcile_usage(order.discount_code_id, order_id)
         purchase_id = payments.save_purchase(order_id, info, order.event_id, mode,
             discount_code_id=order.discount_code_id, discount_code=order.discount_code,
             discount_amount=order.discount_amount)

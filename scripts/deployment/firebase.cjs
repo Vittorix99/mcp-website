@@ -238,8 +238,10 @@ async function main() {
   }
   const endpoints = manifest.environment === 'staging' ? JSON.parse(execFileSync(
     path.join(root,'.venv/bin/python'), ['-c',
-      'import json; from bootstrap_staging import discover_endpoints; print(json.dumps(discover_endpoints()))'],
-    {cwd:path.join(root,'scripts/deployment'),encoding:'utf8'})) : undefined
+      'import json,os; from bootstrap_staging import discover_endpoints; ' +
+      'print(json.dumps(discover_endpoints(checkout_task_url=os.getenv("MCP_CHECKOUT_TASK_URL"))))'],
+    {cwd:path.join(root,'scripts/deployment'),encoding:'utf8',
+      env:{...process.env,MCP_CHECKOUT_TASK_URL:manifest.backend.MCP_CHECKOUT_TASK_URL || ''}})) : undefined
   const profile = releaseProfile(cliRequire,manifest,endpoints)
   installAdapters(root,cliRequire,manifest,credentialPath,profile.guards)
   limitDeployConcurrency(cliRequire)

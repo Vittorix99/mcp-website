@@ -293,3 +293,125 @@ def test_integrity_conflicts_return_409_without_any_persisted_changes(
     assert response.status_code == 409, response.get_json()
     assert snapshot() == before
     assert gateway.capture_calls == 1
+
+
+@pytest.mark.parametrize('outcome', ['COMPLETED', 'DECLINED', 'PENDING'])
+@pytest.mark.parametrize('discount', [False, True])
+def test_deferred_recovery_only_acts_on_verified_outcome(http, sample, gateway, monkeypatch, outcome, discount):
+    from datetime import timedelta
+    from services.payments import event_order_recovery_service as recovery
+
+    if outcome != 'COMPLETED':
+        gateway.bad_field = 'capture_status'
+        gateway.bad_state = outcome
+    order_id = pending_order(http, sample, gateway, monkeypatch, 'provider_response', discount)
+    order = db.document('orders/' + order_id)
+    hold = db.document(f"event_capacity/{sample.event.id}/reservations/{order.get().get('capacityReservationId')}")
+    service = recovery.EventOrderRecoveryService(event_payment_api.event_payment_service)
+
+    assert service.verify_interrupted_checkout(order_id) == 'not_due'
+    assert gateway.read_calls == 0
+    monkeypatch.setattr(recovery, 'MINIMUM_RECOVERY_AGE', timedelta())
+    if outcome == 'PENDING':
+        assert service.verify_interrupted_checkout(order_id) == 'uncertain'
+        assert hold.get().get('state') == 'capturing'
+        assert not documents('purchases')
+        if discount:
+            assert db.document('discount_codes/recovery-discount').get().get('reservations')[order_id]['state'] == 'capturing'
+    elif outcome == 'DECLINED':
+        assert service.verify_interrupted_checkout(order_id) == 'released'
+        assert service.verify_interrupted_checkout(order_id) == 'released'
+        assert hold.get().get('state') == 'released'
+        assert order.get().get('orderStatus') == 'DECLINED'
+        assert not documents('purchases')
+        if discount:
+            code = db.document('discount_codes/recovery-discount').get()
+            assert code.get('reservations') == {} and code.get('usedCount') == 0
+    else:
+        assert service.verify_interrupted_checkout(order_id) == 'manual_paid'
+        assert hold.get().get('state') == 'capturing'
+        assert not documents('purchases')
+        response = http.post('/recover-order', json={'order_id': order_id}, headers={'Authorization': 'Bearer test'})
+        assert response.status_code == 200
+        reads = gateway.read_calls
+        assert service.verify_interrupted_checkout(order_id) == 'complete'
+        assert gateway.read_calls == reads
+        assert_recovered(http, sample, gateway, order_id, discount)
+    assert gateway.capture_calls == 1
+
+
+@pytest.mark.parametrize('conflict', ['order_changed', 'discount_already_used'])
+def test_deferred_decline_does_not_partially_release_on_conflict(http, sample, gateway, monkeypatch, conflict):
+    from datetime import timedelta
+    from errors.service_errors import ConflictError
+    from services.payments import event_order_recovery_service as recovery
+
+    gateway.bad_field, gateway.bad_state = 'capture_status', 'DECLINED'
+    order_id = pending_order(http, sample, gateway, monkeypatch, 'provider_response', discount=True)
+    order = db.document('orders/' + order_id)
+    hold = db.document(f"event_capacity/{sample.event.id}/reservations/{order.get().get('capacityReservationId')}")
+    discount = db.document('discount_codes/recovery-discount')
+    service = recovery.EventOrderRecoveryService(event_payment_api.event_payment_service)
+    monkeypatch.setattr(recovery, 'MINIMUM_RECOVERY_AGE', timedelta())
+    if conflict == 'order_changed':
+        read = gateway.get_order
+
+        def concurrent_update(ident):
+            outcome = read(ident)
+            order.update({'orderStatus': 'REFUNDED'})
+            return outcome
+
+        monkeypatch.setattr(gateway, 'get_order', concurrent_update)
+    else:
+        discount.collection('reservation_receipts').document(order_id).create({'state': 'consumed'})
+
+    before = discount.get().to_dict()
+    with pytest.raises(ConflictError):
+        service.verify_interrupted_checkout(order_id)
+    assert discount.get().to_dict() == before
+    assert hold.get().get('state') == 'capturing'
+    assert gateway.capture_calls == 1
+
+
+def test_deferred_decline_repairs_discount_after_partial_release(http, sample, gateway, monkeypatch):
+    from datetime import timedelta
+    from services.payments import event_order_recovery_service as recovery
+
+    gateway.bad_field, gateway.bad_state = 'capture_status', 'DECLINED'
+    order_id = pending_order(http, sample, gateway, monkeypatch, 'provider_response', discount=True)
+    order = db.document('orders/' + order_id)
+    hold = db.document(f"event_capacity/{sample.event.id}/reservations/{order.get().get('capacityReservationId')}")
+    order.update({'orderStatus': 'DECLINED'})
+    hold.update({'state': 'released'})
+    service = recovery.EventOrderRecoveryService(event_payment_api.event_payment_service)
+    monkeypatch.setattr(recovery, 'MINIMUM_RECOVERY_AGE', timedelta())
+    assert service.verify_interrupted_checkout(order_id) == 'released'
+    discount = db.document('discount_codes/recovery-discount').get()
+    assert discount.get('reservations') == {} and discount.get('usedCount') == 0
+
+
+def test_deferred_recovery_does_not_restore_refunded_order(http, sample, gateway, monkeypatch):
+    from datetime import timedelta
+    from errors.service_errors import ConflictError
+    from services.payments import event_order_recovery_service as recovery
+
+    order_id = pending_order(http, sample, gateway, monkeypatch, 'provider_response', discount=True)
+    order = db.document('orders/' + order_id)
+    discount = db.document('discount_codes/recovery-discount')
+    before = discount.get().to_dict()
+    read = gateway.get_order
+
+    def concurrent_refund(ident):
+        outcome = read(ident)
+        order.update({'orderStatus': 'REFUNDED'})
+        return outcome
+
+    monkeypatch.setattr(gateway, 'get_order', concurrent_refund)
+    monkeypatch.setattr(recovery, 'MINIMUM_RECOVERY_AGE', timedelta())
+    service = recovery.EventOrderRecoveryService(event_payment_api.event_payment_service)
+    assert service.verify_interrupted_checkout(order_id) == 'manual_paid'
+    with pytest.raises(ConflictError):
+        service.recover_order(order_id)
+    assert order.get().get('orderStatus') == 'REFUNDED'
+    assert discount.get().to_dict() == before
+    assert not documents('purchases')

@@ -24,6 +24,7 @@ FUNCTION_PROVIDERS = {
     'create_order_event': ('paypal', 'gender'),
     'capture_order_event': ('paypal', 'pass2u', 'mail'),
     'recover_order_event': ('paypal', 'pass2u'),
+    'check_interrupted_checkout': ('paypal', 'pass2u'),
     'create_membership': ('pass2u', 'mail'),
     'update_membership': ('pass2u', 'mail'),
     'renew_membership': ('pass2u', 'mail'),

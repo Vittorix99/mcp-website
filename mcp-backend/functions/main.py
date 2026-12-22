@@ -189,6 +189,10 @@ EXPORTS = {
     "api.admin.sender.transactional_api": ("admin_sender_transactional", "admin_sender_transactional_send"),
 }
 
+# The worker and dispatcher enter the inventory only after a controlled baseline enables the queue.
+if os.environ.get("MCP_CHECKOUT_TASK_URL"):
+    EXPORTS["triggers.checkout_recovery_trigger"] = ("enqueue_checkout_recovery", "check_interrupted_checkout")
+
 # A deployed function is its own service: it imports only the module that defines it, so a cold start does not pay
 # for the whole backend. Anything else - deploy-time discovery (ADMIN_PORT), tests, an unknown target - loads all.
 _target = os.environ.get("FUNCTION_TARGET") if os.environ.get("K_SERVICE") and not os.environ.get("ADMIN_PORT") else None

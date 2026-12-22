@@ -194,3 +194,14 @@ def test_gcloud_status_message_is_allowed_but_incomplete_inventory_still_blocks(
     monkeypatch.setattr(subprocess,'run',run)
     cloud = bootstrap.operator_cloud(environment())
     with pytest.raises(ValueError): cloud({'project':'mcp-website-dev-39539'},'functions','list')
+
+
+def test_checkout_task_inventory_requires_explicit_activation():
+    default = {row['id']: row['kind'] for row in bootstrap.discover_endpoints()}
+    enabled = {row['id']: row['kind'] for row in bootstrap.discover_endpoints(
+        checkout_task_url='https://check-interrupted-checkout-synthetic-uc.a.run.app')}
+    assert {name: kind for name, kind in enabled.items() if name not in default} == {
+        'enqueue_checkout_recovery': 'event',
+        'check_interrupted_checkout': 'http',
+    }
+    assert {name: enabled[name] for name in default} == default

@@ -46,11 +46,13 @@ def source_check(env):
         on_main=True,origin=command(['git','remote','get-url','origin']).strip())
 
 
-def discover_endpoints():
+def discover_endpoints(checkout_task_url=None):
     """Inspect SDK decorators in a demo environment; block every socket connection."""
     sys.path.insert(0,str(ROOT / 'scripts'))
     from lib.runtime_guard import command_environment
     _, env = command_environment('test-unit',{})
+    if checkout_task_url:
+        env['MCP_CHECKOUT_TASK_URL'] = checkout_task_url
     code = '''import json,socket
 socket.socket.connect=lambda *a,**k: (_ for _ in ()).throw(RuntimeError("Offline SDK discovery"))
 from firebase_functions.private.serving import get_functions

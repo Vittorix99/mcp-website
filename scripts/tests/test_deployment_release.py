@@ -1683,3 +1683,31 @@ def test_trigger_account_must_belong_to_the_project_and_nothing_to_check_is_fine
                                                  serviceConfig={'service': 'w'})], {})
         with pytest.raises(ValueError, match='event trigger service and account'):
             release.verify_trigger_invokers(manifest, cloud=cloud)
+
+
+@pytest.mark.parametrize('bad', [None, 'wrong_url', 'public', 'wrong_invoker'])
+def test_checkout_task_worker_must_match_private_cloud_run_service(bad):
+    manifest = release.prepare('staging', inputs())
+    target = 'https://check-interrupted-checkout-synthetic-uc.a.run.app'
+    manifest['backend']['MCP_CHECKOUT_TASK_URL'] = target
+    member = 'serviceAccount:checkout-task-invoker@' + manifest['project'] + '.iam.gserviceaccount.com'
+
+    def cloud(_manifest, product, *args):
+        if product == 'functions':
+            assert args[:2] == ('describe', 'check_interrupted_checkout')
+            return json.dumps({'serviceConfig': {
+                'uri': target if bad != 'wrong_url' else 'https://other.run.app',
+                'service': 'projects/staging/locations/us-central1/services/check-interrupted-checkout',
+            }})
+        assert product == 'run'
+        return json.dumps({'bindings': [{
+            'role': 'roles/run.invoker',
+            'members': ([member, 'allUsers'] if bad == 'public'
+                        else ['serviceAccount:other@example.com'] if bad == 'wrong_invoker' else [member]),
+        }]})
+
+    if bad:
+        with pytest.raises(release.ValidationFailure):
+            release.verify_checkout_worker_identity(manifest, cloud=cloud)
+    else:
+        release.verify_checkout_worker_identity(manifest, cloud=cloud)
