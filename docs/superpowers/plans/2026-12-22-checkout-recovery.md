@@ -36,6 +36,12 @@ Il dispatcher crea quattro task per ordine a 2, 5, 10 e 15 minuti. I nomi sono d
 - Prima di abilitare il recupero del pagamento completato, serializzare gli effetti su sconto, acquisto e biglietti con l'eventuale rimborso amministrativo. Il controllo dello stato dell'ordine impedisce di riscrivere gli stati terminali, ma non costituisce una transazione unica per la materializzazione.
 - Sul nuovo inventario provare accodamento, consegna OIDC, diniego senza autenticazione, consegna duplicata, retry del trigger su errore temporaneo, risposta PayPal persa ed esito incerto. Collegare l'avviso finale agli alert operativi. Il retry esplicito del cliente resta separato dall'esecuzione dei task.
 
+### Perimetro del collaudo staging
+
+Usare al massimo 20 checkout sintetici per il primo collaudo. Quattro task per ordine producono 80 creazioni e 80 consegne al primo tentativo. Con il limite di cinque tentativi per task, il totale stimato è 480 operazioni Cloud Tasks, esclusi i tentativi del dispatcher di creare nuovamente un task e le letture di diagnostica. Il costo del solo Cloud Tasks è inferiore a un centesimo di dollaro anche oltre la quota gratuita. Build, worker, Firestore, Eventarc e log hanno tariffe separate. La prova non attiva job periodici.
+
+Coprire ordine pagato, rifiuto definitivo, timeout con esito pendente e consegna ripetuta dello stesso task. Controllare anche il diniego di invocazione senza credenziali IAM. Registrare come completata la prova solo dopo aver verificato le scritture e gli esiti sul progetto di staging.
+
 ## Prove obbligatorie
 
 | Ambiente | Verifica | Criterio di successo |
