@@ -15,6 +15,14 @@ PR A basata sulla #97. Obiettivo: un solo acquisto per ordine, esito visibile al
 
 Implementato il controllo di promozione, da collaudare nel primo deploy protetto seguendo [RELEASE_FLOW](../../operations/RELEASE_FLOW.md). La prova Sandbox ripete la richiesta del cliente dopo una risposta di successo. La perdita di risposta tra provider e backend è coperta con l'emulatore. Le prove sulla coda e sul retry esplicito dipendono dai corrispondenti interventi ancora aperti.
 
+### Preflight staging
+
+- Identità GitHub `PAYPAL_TEST_SERVICE_ACCOUNT` configurata e federata per il workflow protetto di staging. Il ruolo Firestore consente lettura, creazione e modifica. L'accesso a Secret Manager è limitato a `PAYPAL_CLIENT_SECRET` nel progetto di staging.
+- Cloud Tasks API abilitata in staging. Restano da creare la coda e il gestore con invocazione privata.
+- OAuth Sandbox e le due catture di prova sono state verificate tramite la API PayPal. Il checkout riuscito sul backend di staging ha verificato una singola cattura, una sola ricevuta anche dopo replay, un biglietto, la prenotazione e lo sconto.
+- Il timeout distribuito di `capture_order_event` è 60 secondi in staging e produzione. La prima verifica è prevista dopo 120 secondi e dovrà confermare l'esito con una lettura PayPal prima di qualsiasi modifica.
+- Il preflight manuale lascia aperta la verifica di rifiuto tramite backend e la prova eseguita dall'identità federata durante il deploy.
+
 ## Avvio della cattura e verifica PayPal
 
 La scrittura atomica che porta la prenotazione a `capturing` registra `captureStartedAt` e crea `checkout_recovery_requests/{orderId}` con i riferimenti a evento, posti e codice sconto. Gli ordini storici restano invariati. Il lettore condiviso con il recupero admin distingue cattura completata, cattura finale rifiutata ed esito incerto. Autorizzazioni, rimborsi, più catture, valori incoerenti e assenza di cattura non consentono lo sblocco automatico. Gli errori di lettura PayPal si propagano al chiamante.
