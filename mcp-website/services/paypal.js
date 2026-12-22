@@ -69,6 +69,6 @@ export async function onApprove(order_id) {
     return data;
   } catch (error) {
     console.error("Errore durante la cattura dell’ordine:", error.message);
-    return { success: false, error: error.message };
+    return { success: false, error: "payment_verification_pending" };
   }
 }

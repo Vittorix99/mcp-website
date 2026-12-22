@@ -98,3 +98,15 @@ test('sandbox checkout retains hosted buttons',async()=>{
   assert.match(html,/Hosted PayPal/)
   assert.doesNotMatch(html,/pagamento simulato/i)
 })
+
+test('checkout with an uncertain capture asks the buyer to wait and does not restart payment', async () => {
+  const {Component, calls, state} = await component({
+    hooks: true,
+    captureResult: {error: 'payment_verification_pending'},
+  })
+  await button(Component(props)).props.onClick()
+
+  assert.deepEqual(calls.map(([action]) => action), ['create', 'capture'])
+  assert.match(state[2], /Pagamento in verifica/)
+  assert.equal(state[3], true)
+})

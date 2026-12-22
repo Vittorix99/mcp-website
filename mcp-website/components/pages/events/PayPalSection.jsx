@@ -71,6 +71,11 @@ export function PayPalSection({ event, cart, purchaseMode, disabled = false }) {
     }
   }
 
+  const showVerificationPending = () => {
+    setLocked(true)
+    setOrderError("Pagamento in verifica. Attendi prima di riprovare.")
+  }
+
   const handleApprove = async (data, actions) => {
     setProcessing(true)
     try {
@@ -88,6 +93,12 @@ export function PayPalSection({ event, cart, purchaseMode, disabled = false }) {
         }
         setShowSuccess(true)
         setLocked(true)
+        return
+      }
+
+      if (res?.error === "payment_verification_pending" ||
+          ["ORDER_CAPTURE_CONFLICT", "ORDER_PROVISIONING_INCOMPLETE"].includes(res?.code)) {
+        showVerificationPending()
         return
       }
 
@@ -123,10 +134,10 @@ export function PayPalSection({ event, cart, purchaseMode, disabled = false }) {
         return
       }
 
-      toast.error("Pagamento non confermato. Riprova.")
+      showVerificationPending()
     } catch (err) {
       console.error(err)
-      toast.error("Si è verificato un errore durante il pagamento. Riprova.")
+      showVerificationPending()
     } finally {
       setProcessing(false)
     }
@@ -206,7 +217,7 @@ export function PayPalSection({ event, cart, purchaseMode, disabled = false }) {
         )}
 
         {orderError && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: 14, border: "1px solid rgba(209,0,0,0.35)", color: "#ffb6b6" }}>
+          <div role="alert" style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: 14, border: "1px solid rgba(209,0,0,0.35)", color: "#ffb6b6" }}>
             <AlertCircle style={{ width: 18, height: 18, marginRight: 8 }} />
             <span>{orderError}</span>
           </div>
