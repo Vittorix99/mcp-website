@@ -142,6 +142,15 @@ export default function EventPurchaseContent({ id, event, settings, membershipPr
     )
   }
 
+  if (event.status === EVENT_STATUSES.SOLD_OUT) {
+    return (
+      <section className="event-purchase-section" style={{ background: "#080808", padding: "64px 24px", textAlign: "center" }}>
+        <h2 style={{ color: ACC, fontFamily: HN, textTransform: "uppercase" }}>Sold out</h2>
+        <p style={{ color: "rgba(245,243,239,0.65)", fontFamily: CH }}>I biglietti per questo evento sono esauriti.</p>
+      </section>
+    )
+  }
+
   return (
     <div className="event-purchase-section" style={{ background: "#080808", padding: "64px 0 100px" }}>
       <div className="event-purchase-shell" style={{ maxWidth: "680px", margin: "0 auto", padding: "0 48px" }}>

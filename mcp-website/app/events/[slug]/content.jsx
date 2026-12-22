@@ -3,7 +3,7 @@
 import { useEffect, useState, Suspense } from "react"
 import Link from "next/link"
 import Image from "next/image"
-import { EVENT_CONTENT_COMPONENT, resolvePurchaseMode } from "@/config/events-utils"
+import { EVENT_CONTENT_COMPONENT, EVENT_STATUSES, resolvePurchaseMode } from "@/config/events-utils"
 import { analytics } from "@/config/firebase"
 import { getImageUrl } from "@/config/firebaseStorage"
 import { logEvent } from "firebase/analytics"
@@ -153,6 +153,11 @@ function EventHero({ event, imageUrl }) {
           fontSize: "clamp(36px,6vw,84px)", letterSpacing: "-0.035em",
           textTransform: "uppercase", color: "#F5F3EF", lineHeight: 0.88, margin: 0,
         }}>{event?.title}</h1>
+        {event.status === EVENT_STATUSES.SOLD_OUT && (
+          <p style={{ color: ACC, fontFamily: HN, fontWeight: 700, textTransform: "uppercase", marginTop: "12px" }}>
+            Sold out
+          </p>
+        )}
       </div>
     </div>
   )
@@ -479,7 +484,7 @@ export function EventContent({ id, event, settings, error }) {
       </div>
 
       <PaymentWarningModal
-        open={showInfo}
+        open={showInfo && event.status !== EVENT_STATUSES.SOLD_OUT}
         onClose={() => setShowInfo(false)}
         price={event.price ?? 18}
         iban={settings.company_iban}
