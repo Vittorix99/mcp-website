@@ -84,7 +84,7 @@ class FakePayPalGateway:
         if order_id not in self._captures:
             units = self._orders[order_id]["purchase_units"]
             self._captures[order_id] = {
-                "id": order_id, "status": "COMPLETED",
+                "id": order_id, "status": "COMPLETED", "intent": "CAPTURE",
                 "payment_source": {"paypal": {
                     "name": {"given_name": "Local", "surname": "Buyer"},
                     "email_address": "buyer@example.test",

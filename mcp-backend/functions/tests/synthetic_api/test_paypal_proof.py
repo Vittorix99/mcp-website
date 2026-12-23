@@ -29,7 +29,7 @@ def test_sandbox_probe_contract(http, gateway, monkeypatch, outcome):
         if method == 'POST' and url == endpoint + '/capture':
             assert outcome == 'DEFERRED'
             response = gateway.capture_order(order_id)
-            response.payload['intent'] = 'CAPTURE'
+            gateway._captures[order_id]['status'] = 'CREATED'
             return response.payload
         if method == 'POST':
             assert url == endpoint + '/confirm-payment-source'

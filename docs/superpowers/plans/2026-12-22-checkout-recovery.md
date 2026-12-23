@@ -21,7 +21,8 @@ Implementato il controllo di promozione, da collaudare nel primo deploy protetto
 - Cloud Tasks API abilitata in staging. Restano da creare la coda e il gestore con invocazione privata.
 - OAuth Sandbox e le due catture di prova sono state verificate tramite la API PayPal. Il checkout riuscito sul backend di staging ha verificato una singola cattura, una sola ricevuta anche dopo replay, un biglietto, la prenotazione e lo sconto.
 - Il timeout distribuito di `capture_order_event` è 60 secondi in staging e produzione. La prima verifica è prevista dopo 120 secondi e dovrà confermare l'esito con una lettura PayPal prima di qualsiasi modifica.
-- Il preflight manuale lascia aperta la verifica di rifiuto tramite backend e la prova eseguita dall'identità federata durante il deploy.
+- Eseguito il worker da una sessione operativa con Firestore di staging e PayPal Sandbox. Il rifiuto restituito nella forma `CREATED / CAPTURE / DECLINED` con cattura finale ha liberato posto e sconto. L'ordine senza cattura ha conservato entrambi. La seconda esecuzione ha lasciato invariata la prenotazione.
+- La prova durante il deploy verifica il diniego senza credenziali IAM e il rilascio del checkout dopo una consegna reale Cloud Tasks. Si attiva solo quando il worker privato entra nell'inventario di staging e il suo URL è configurato.
 
 ## Avvio della cattura e verifica PayPal
 

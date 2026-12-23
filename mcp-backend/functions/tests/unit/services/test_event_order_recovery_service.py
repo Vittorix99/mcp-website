@@ -175,6 +175,10 @@ def test_nonfinite_or_negative_stored_ticket_money_never_provisions(recovery, fi
 @pytest.mark.parametrize('scenario, expected', [
     ('paid', 'COMPLETED'),
     ('declined', 'DECLINED'),
+    ('decline_created_order', 'DECLINED'),
+    ('decline_non_final', 'UNCERTAIN'),
+    ('decline_wrong_intent', 'UNCERTAIN'),
+    ('paid_created_order', 'UNCERTAIN'),
     ('pending', 'UNCERTAIN'),
     ('missing_capture', 'UNCERTAIN'),
     ('decline_wrong_amount', 'UNCERTAIN'),
@@ -188,6 +192,13 @@ def test_read_only_recovery_classifies_verified_outcome(recovery, scenario, expe
     capture = payments['captures'][0]
     if scenario.startswith('decline'):
         capture['status'] = 'DECLINED'
+        recovery.payload['intent'] = 'CAPTURE'
+    if scenario.endswith('_created_order'):
+        recovery.payload['status'] = 'CREATED'
+    if scenario == 'decline_non_final':
+        capture['final_capture'] = False
+    if scenario == 'decline_wrong_intent':
+        recovery.payload['intent'] = 'AUTHORIZE'
     if scenario == 'pending':
         capture['status'] = 'PENDING'
     if scenario == 'missing_capture':

@@ -53,16 +53,19 @@ class EventOrderRecoveryService:
             if len(captures) != 1 or captures[0].get('final_capture') is not True:
                 raise ValueError()
             info = PayPalOrderInfo.from_payload(body)
-            if info.status != 'COMPLETED' or not info.capture.capture_id:
+            if not isinstance(info.capture.capture_id, str) or not info.capture.capture_id.strip():
                 raise ValueError()
             if info.capture.currency_code != 'EUR':
                 raise ValueError()
             gross = self._money(info.capture.amount_value)
             if gross != self._money(order.total):
                 raise ValueError()
-            if info.capture.status == 'DECLINED':
+            # Sandbox reports CREATED after a final card refusal. The capture record
+            # carries the outcome even if the order status did not advance.
+            if (info.capture.status == 'DECLINED' and body.get('intent') == 'CAPTURE'
+                    and info.status in {'CREATED', 'COMPLETED'}):
                 return 'DECLINED', None
-            if info.capture.status != 'COMPLETED':
+            if info.status != 'COMPLETED' or info.capture.status != 'COMPLETED':
                 raise ValueError()
             if self._money(info.capture.paypal_fee) + self._money(info.capture.net_amount) != gross:
                 raise ValueError()
