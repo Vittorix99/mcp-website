@@ -269,7 +269,8 @@ SCHEDULED_JOBS = {'rebuild_analytics_nightly', 'cleanup_stale_data', 'invalidate
 def test_real_sdk_inventory_matches_staging_http_and_trigger_release_profile():
     manifest = release.prepare('staging', inputs())
     names = release.expected_functions(manifest, {})
-    assert len(names) == 138
+    assert len(names) == 140
+    assert {'admin_list_active_orders', 'admin_preview_paypal_refund'} <= set(names)
     assert 'deployment_health' in names
     assert STAGING_TRIGGERS <= set(names)
     assert not SCHEDULED_JOBS & set(names)

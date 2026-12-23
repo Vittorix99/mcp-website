@@ -105,13 +105,13 @@ def test_cloud_preflight_can_use_operator_runner_without_secret_payload_access(m
 def test_real_sdk_discovery_has_exact_http_trigger_and_schedule_partition():
     from collections import Counter
     endpoints = bootstrap.discover_endpoints()
-    assert Counter(row['kind'] for row in endpoints) == {'http':130,'event':8,'schedule':3}
+    assert Counter(row['kind'] for row in endpoints) == {'http':132,'event':8,'schedule':3}
     import subprocess
     result = subprocess.run(['node',str(ROOT/'scripts/deployment/firebase-bootstrap.cjs'),'selectors'],
         input=json.dumps(endpoints),capture_output=True,text=True)
     assert result.returncode == 0
     selected = result.stdout.strip().split(',')
-    assert len(selected) == 130
+    assert len(selected) == 132
     assert {item.removeprefix('functions:python_codebase:') for item in selected} == {
         row['id'] for row in endpoints if row['kind'] == 'http'}
 

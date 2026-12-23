@@ -14,6 +14,7 @@ const HINT = {
   messaggi: "Richieste dal modulo contatti",
   newsletter: "Campagne, iscritti, consensi ed email automatiche",
   analytics: "Vendite, ingressi e pubblico per evento",
+  ordini: "Ordini attivi, recupero e anteprima rimborso PayPal",
   foto: "Album fotografici degli eventi",
   radio: "Stagioni ed episodi",
   impostazioni: "Valori del sito",

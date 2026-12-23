@@ -62,6 +62,8 @@ def http():
         '/discount-validation': discount_code_public_api.validate_discount_code,
         '/capture': event_payment_api.capture_order_event,
         '/recover-order': order_recovery_api.recover_order_event,
+        '/active-orders': order_recovery_api.admin_list_active_orders,
+        '/preview-refund': order_recovery_api.admin_preview_paypal_refund,
         '/purchase-status': purchases_api.update_purchase_status,
         '/revenue': stats_api.admin_get_revenue_breakdown,
         '/funnel': stats_api.admin_get_event_funnel,

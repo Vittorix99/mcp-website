@@ -17,6 +17,7 @@ export const navItems = [
 const MOBILE_UNDER_MORE = new Set(["eventi", "tessere", "messaggi", "analytics"])
 
 export const moreSections = [
+  { key: "ordini", label: "Ordini", href: `${ADMIN_NEXT_BASE}/more/orders` },
   { key: "newsletter", label: "Newsletter", href: `${ADMIN_NEXT_BASE}/more/newsletter` },
   { key: "foto", label: "Foto", href: `${ADMIN_NEXT_BASE}/more/photos` },
   { key: "radio", label: "Radio", href: `${ADMIN_NEXT_BASE}/more/radio` },

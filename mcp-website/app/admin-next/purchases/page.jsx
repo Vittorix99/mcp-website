@@ -160,6 +160,7 @@ function PurchasesScreen() {
             <div className="an-link-row">
               {current.ref_id ? <Link href={`/admin-next/events?event=${encodeURIComponent(current.ref_id)}`}>Vai all&apos;evento</Link> : null}
               {current.ref_id ? <Link href={`/admin-next/participants?event=${encodeURIComponent(current.ref_id)}`}>Partecipanti dell&apos;evento</Link> : null}
+              {current.order_id && !isManualPurchase(current) ? <Link href={`/admin-next/more/orders?purchase=${encodeURIComponent(current.id)}#refund-preview`}>Anteprima rimborso PayPal</Link> : null}
             </div>
             <section aria-labelledby="an-linked-h">
               <h2 id="an-linked-h">Partecipanti collegati</h2>

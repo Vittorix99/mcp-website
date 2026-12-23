@@ -118,7 +118,7 @@ EXPORTS = {
         "update_purchase_status",
         "delete_purchase",
     ),
-    "api.admin.order_recovery_api": ("recover_order_event",),
+    "api.admin.order_recovery_api": ("recover_order_event", "admin_list_active_orders", "admin_preview_paypal_refund"),
     "triggers.registration_trigger": ("on_participant_created", "on_membership_created"),
     "api.admin.stats_api": (
         "admin_get_general_stats",
