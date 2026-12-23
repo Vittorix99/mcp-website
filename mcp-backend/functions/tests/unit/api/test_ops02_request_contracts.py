@@ -108,7 +108,10 @@ def _request_context(method, raw_body=None):
 
 @pytest.mark.parametrize("module,handler_name,method,has_body,boundaries", ENDPOINTS)
 def test_exported_handler_rejects_wrong_http_method(module, handler_name, method, has_body, boundaries):
-    wrong_method = "GET" if has_body else "POST"
+    if handler_name == "recover_order_event":
+        wrong_method = "PUT"
+    else:
+        wrong_method = "GET" if has_body else "POST"
     with _request_context(wrong_method):
         payload, status = unwrap_response(getattr(module, handler_name)(request))
 

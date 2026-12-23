@@ -973,3 +973,5 @@ Due incarichi delegati.
 | GPT-6.1 Sol | Revisione indipendente di autorizzazione, dati esposti, verifiche PayPal e inventario del deploy | high | Accettata dopo la correzione del test di inventario. Verifiche locali eseguite dal coordinatore. |
 
 Due incarichi delegati. Telemetria di token e costi non disponibile.
+
+- Follow-up GPT-6.1 Sol, high, in sola lettura. Rivisto l’uso della funzione admin esistente per le nuove richieste GET, con POST invariato. Accettato dopo l’aggiornamento del test sul metodo non consentito. Tre incarichi delegati complessivi per questo blocco.
