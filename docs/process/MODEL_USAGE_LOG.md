@@ -964,3 +964,14 @@ Due incarichi delegati.
 | Sonnet 5.5 (Claude Code) | `ws9_admin_next_final_review`: review indipendente in sola lettura di tutto il ramo `feat/ws9-admin-next` (5febb85..3befac8) | high | Concluso e accettato: pronto "con correzioni" (ready to merge with fixes), 0 Critical/3 Important/8 Minor |
 | Claude Code (Sonnet 5, sottoagente diretto, nessuna delega) | Giro di fix sui rilievi della review finale: 2 Important e 8 Minor corretti (1 Important, le email omaggio, parcheggiato come workstream separato); test e fix aggiunti a `tests/admin-next-logic.test.cjs` | n/d (implementazione diretta, non delega Luna/Sol) | Concluso: `node --test tests/admin-next-logic.test.cjs` 39/39 PASS, eslint `app/admin-next components/admin-next` 0 errori/1 warning preesistente, `npm run test:config` 150/151 (unico fallimento noto e preesistente, `deployment-iam-guard.test.cjs:519`) |
 | Claude Code (19/12, admin parity ed email in background) | 19 incarichi delegati: implementazione (blocchi 1, A, B, 2-3, 4, email), 6 revisioni, giri di correzione; Sonnet medium salvo il primo giro email su Opus | medium | 4 interrotti dai limiti d'uso (email Opus e blocco A: ripresi; revisione finale e prova completa: eseguite dal coordinatore). Unit 1655/1656, synthetic_api 559/559, `test:config` 194/195 (lo stesso caso fallisce su main), contratti 0 errori, compilazione sito ok. Build ufficiale (Node 22) e click end-to-end non eseguiti in locale. Token/costi non disponibili |
+
+## 23/12/2026 — Portale ordini e anteprima rimborso
+
+| Modello | Incarico delegato | Effort | Stato ed evidenza |
+|---|---|---|---|
+| GPT-6 Luna | Vista ordini e anteprima rimborso sul contratto API definito | medium | Turno interrotto senza consegna. Interfaccia completata dal coordinatore. |
+| GPT-6.1 Sol | Revisione indipendente di autorizzazione, dati esposti, verifiche PayPal e inventario del deploy | high | Accettata dopo la correzione del test di inventario. Verifiche locali eseguite dal coordinatore. |
+
+Due incarichi delegati. Telemetria di token e costi non disponibile.
+
+- Follow-up GPT-6.1 Sol, high, in sola lettura. Rivisto l’uso della funzione admin esistente per le nuove richieste GET, con POST invariato. Accettato dopo l’aggiornamento del test sul metodo non consentito. Tre incarichi delegati complessivi per questo blocco.

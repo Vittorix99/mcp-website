@@ -25,7 +25,7 @@ def test_recovery_requires_admin_and_never_calls_service_without_it(monkeypatch)
     assert status == 401
 
 
-@pytest.mark.parametrize('method,body,status', [('GET', {'order_id': 'o'}, 405), ('POST', {}, 400)])
+@pytest.mark.parametrize('method,body,status', [('PUT', {'order_id': 'o'}, 405), ('POST', {}, 400)])
 def test_recovery_validates_method_and_order_dto(method, body, status):
     _, actual = call_api(DummyRequest(method=method, json=body))
     assert actual == status
