@@ -1,10 +1,11 @@
 """Run the deployment probe through actual checkout handlers against the emulator."""
+from datetime import timedelta
 from pathlib import Path
 import pytest
 from config.firebase_config import db
 
 
-@pytest.mark.parametrize('outcome', ['DECLINED', 'COMPLETED'])
+@pytest.mark.parametrize('outcome', ['DECLINED', 'COMPLETED', 'DEFERRED'])
 def test_sandbox_probe_contract(http, gateway, monkeypatch, outcome):
     monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[4] / 'scripts/staging'))
     import paypal_sandbox as proof
@@ -25,6 +26,11 @@ def test_sandbox_probe_contract(http, gateway, monkeypatch, outcome):
             assert result.status_code in expected, result.get_json()
             return result.get_json()
         endpoint = proof.SANDBOX + '/v2/checkout/orders/' + order_id
+        if method == 'POST' and url == endpoint + '/capture':
+            assert outcome == 'DEFERRED'
+            response = gateway.capture_order(order_id)
+            response.payload['intent'] = 'CAPTURE'
+            return response.payload
         if method == 'POST':
             assert url == endpoint + '/confirm-payment-source'
             if kwargs['json']['payment_source']['card']['name'] == 'CCREJECT-REFUSED':
@@ -36,7 +42,23 @@ def test_sandbox_probe_contract(http, gateway, monkeypatch, outcome):
     monkeypatch.setattr(gateway, 'create_order', create)
     monkeypatch.setattr(proof, 'request', transport)
     gateway.capture_net = '21.40'
-    proof.scenario(db, {}, outcome)
+    if outcome == 'DEFERRED':
+        from api.public.event_payment_api import event_payment_service
+        from services.payments import event_order_recovery_service as recovery
+
+        worker = recovery.EventOrderRecoveryService(event_payment_service)
+
+        def deliver_after_scheduler_delay(_):
+            assert worker.verify_interrupted_checkout(order_id) == 'not_due'
+            with monkeypatch.context() as due:
+                due.setattr(recovery, 'MINIMUM_RECOVERY_AGE', timedelta())
+                assert worker.verify_interrupted_checkout(order_id) == 'released'
+                assert worker.verify_interrupted_checkout(order_id) == 'released'
+
+        monkeypatch.setattr(proof, 'sleep', deliver_after_scheduler_delay)
+        proof.scenario(db, {}, 'DECLINED', deferred=True)
+    else:
+        proof.scenario(db, {}, outcome)
     assert gateway.capture_calls == 1
     event_id = gateway._orders[order_id]['purchase_units'][0]['reference_id']
     assert db.document('events/' + event_id).get().to_dict()['status'] == 'ended'

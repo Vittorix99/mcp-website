@@ -5,6 +5,7 @@ import base64
 import os
 import re
 import sys
+from time import monotonic, sleep
 import uuid
 
 import requests
@@ -98,7 +99,47 @@ def verify_records(order, hold, purchases, people, order_id, capture_id, email, 
     require(people[0].get('purchase_id') == purchase_id and people[0].get('email') == email, 'ticket mismatch')
 
 
-def scenario(db, headers, outcome):
+def simulate_interrupted_decline(db, headers, url, order, hold, discount):
+    """Use a real Sandbox decline and let the deployed dispatcher and worker release the fixture."""
+    from google.cloud import firestore
+
+    response = request('POST', url + '/capture', {201},
+                       headers={**headers, 'PayPal-Request-Id': uuid.uuid4().hex}, json={})
+    require(response.get('id') == order.id, 'wrong sandbox capture response')
+    order_snapshot, hold_snapshot, discount_snapshot = order.get(), hold.get(), discount.get()
+    order_data, hold_data = order_snapshot.to_dict(), hold_snapshot.to_dict()
+    require(order_data.get('captured') is False and order_data.get('captureStarted') is False
+            and hold_data.get('state') == 'reserved' and hold_data.get('orderId') == order.id,
+            'sandbox fixture changed before delayed verification')
+    event_id = order_data['eventId']
+    verify_capture(request('GET', url, {200}, headers=headers), order.id, event_id, 'DECLINED')
+
+    # Emulate interruption after capture. The order and its outbox enter the same Firestore commit.
+    batch = db.batch()
+    updates = [(order_snapshot, {'captureStarted': True, 'captureStartedAt': firestore.SERVER_TIMESTAMP}),
+               (hold_snapshot, {'state': 'capturing'}),
+               (discount_snapshot, {'reservations': {order.id: {
+                   'token': uuid.uuid4().hex, 'state': 'capturing',
+                   'expiresAt': datetime.now(timezone.utc) + timedelta(minutes=15)}}})]
+    for snapshot, fields in updates:
+        batch.update(snapshot.reference, fields, option=db.write_option(last_update_time=snapshot.update_time))
+    batch.create(db.document('checkout_recovery_requests/' + order.id), {
+        'orderId': order.id, 'eventId': event_id, 'capacityReservationId': hold.id,
+        'discountCodeId': discount.id, 'captureStartedAt': firestore.SERVER_TIMESTAMP,
+    })
+    batch.commit()
+
+    deadline = monotonic() + 300
+    while monotonic() < deadline:
+        if order.get().to_dict().get('orderStatus') == 'DECLINED':
+            receipt = discount.collection('reservation_receipts').document(order.id).get().to_dict() or {}
+            require(receipt.get('state') == 'released', 'worker did not close the discount reservation')
+            return
+        sleep(5)
+    raise ProofError('delayed checkout verification did not finish in staging')
+
+
+def scenario(db, headers, outcome, *, deferred=False):
     from google.cloud.firestore_v1 import FieldFilter
     now = datetime.now(timezone.utc)
     event_id = 'sandbox-' + uuid.uuid4().hex
@@ -137,7 +178,11 @@ def scenario(db, headers, outcome):
         capture = API + '/capture_order_event'
         body = {'order_id': order_id}
         purchase_id = None
-        if outcome == 'DECLINED':
+        hold = db.document(f"event_capacity/{event_id}/reservations/{stored['capacityReservationId']}")
+        if deferred:
+            require(outcome == 'DECLINED', 'deferred fixture requires a refusal')
+            simulate_interrupted_decline(db, headers, url, order, hold, discount)
+        elif outcome == 'DECLINED':
             rejected = request('POST', capture, {400}, json=body)
             require(rejected.get('error') == 'payment_declined', 'missing payment_declined response')
         else:
@@ -146,7 +191,6 @@ def scenario(db, headers, outcome):
             purchase_id = request('POST', capture, {200}, json=body).get('purchase_id')
             require(first.get('purchase_id') == purchase_id, 'replay changed receipt')
         capture_id = verify_capture(request('GET', url, {200}, headers=headers), order_id, event_id, outcome)
-        hold = db.document(f"event_capacity/{event_id}/reservations/{stored['capacityReservationId']}")
         purchases = db.collection('purchases').where(filter=FieldFilter('order_id', '==', order_id))
         participants = db.collection('participants').document(event_id).collection('participants_event')
         verify_records(order.get().to_dict(), hold.get().to_dict(),
@@ -171,6 +215,14 @@ def main():
     db = firestore.Client(project=PROJECT)
     for outcome in ('DECLINED', 'COMPLETED'):
         scenario(db, headers, outcome)
+    worker = os.environ.get('MCP_CHECKOUT_TASK_URL')
+    if worker:
+        require(re.fullmatch(r'https://check-interrupted-checkout-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.run\.app', worker),
+                'invalid private staging worker URL')
+        public = requests.post(worker, json={'orderId': 'SANDBOX-NOT-AN-ORDER', 'check': 0},
+                               allow_redirects=False, timeout=(10, 15))
+        require(public.status_code in {401, 403}, 'checkout worker accepts unauthenticated traffic')
+        scenario(db, headers, 'DECLINED', deferred=True)
     staging_identity(os.environ)
 
 

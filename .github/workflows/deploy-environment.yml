@@ -259,6 +259,7 @@ jobs:
         env:
           PAYPAL_CLIENT_ID: ${{ vars.PAYPAL_CLIENT_ID }}
           RELEASE_ENVIRONMENT: staging
+          MCP_CHECKOUT_TASK_URL: ${{ vars.MCP_CHECKOUT_TASK_URL }}
           BACKEND_DIGEST: ${{ needs.release.outputs.backend_digest }}
           SITE_DIGEST: ${{ needs.release.outputs.site_digest }}
         run: |
