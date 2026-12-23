@@ -158,7 +158,8 @@ def test_discovery_port_allows_missing_secrets_only_outside_cloud_service(monkey
 
 
 @pytest.mark.parametrize('environment', ['staging', 'production'])
-def test_real_firebase_sdk_discovers_all_functions_without_provider_credentials(environment):
+@pytest.mark.parametrize('recovery_enabled', [False, True])
+def test_real_firebase_sdk_discovers_all_functions_without_provider_credentials(environment, recovery_enabled):
     import os
     from pathlib import Path
     import subprocess
@@ -175,7 +176,17 @@ sys.modules['config.firebase_config']=config
 import os
 functions=get_functions()
 from config.function_secrets import FUNCTION_PROVIDERS
-assert set(FUNCTION_PROVIDERS)<=set(functions),set(FUNCTION_PROVIDERS)-set(functions)
+recovery_enabled = bool(os.environ.get('MCP_CHECKOUT_TASK_URL'))
+expected = set(FUNCTION_PROVIDERS) - (set() if recovery_enabled else {'check_interrupted_checkout'})
+assert expected <= set(functions), expected - set(functions)
+if recovery_enabled:
+    worker = functions['check_interrupted_checkout'].__firebase_endpoint__
+    project = os.environ['MCP_RUNTIME_SERVICE_ACCOUNT'].split('@')[1]
+    assert worker.httpsTrigger['invoker'] == ['checkout-task-invoker@' + project]
+    assert 'PAYPAL_CLIENT_SECRET' in {x['key'] for x in worker.secretEnvironmentVariables}
+    assert functions['enqueue_checkout_recovery'].__firebase_endpoint__.eventTrigger['retry'] is True
+else:
+    assert 'check_interrupted_checkout' not in functions and 'enqueue_checkout_recovery' not in functions
 assert len(functions)>120, len(functions)
 assert not functions['get_all_events'].__firebase_endpoint__.secretEnvironmentVariables
 expected_order_secrets={'PAYPAL_CLIENT_SECRET'}|({'GENDER_API_KEY'} if os.environ['MCP_ENV']=='production' else set())
@@ -192,6 +203,7 @@ print('discovery_functions',len(functions))
     result = subprocess.run([sys.executable, '-c', program], cwd=Path(__file__).resolve().parents[3],
         env={**env, 'MCP_ENV': environment, 'ADMIN_PORT': '8087',
              'MCP_BACKEND_TREE':'a' * 40,
+             'MCP_CHECKOUT_TASK_URL': 'https://check-interrupted-checkout-synthetic-uc.a.run.app' if recovery_enabled else '',
              'MCP_RUNTIME_SERVICE_ACCOUNT':'app-runtime@' + ('mcp-website-dev-39539' if environment == 'staging' else 'mcp-website-2a1ad') + '.iam.gserviceaccount.com'},
         capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr

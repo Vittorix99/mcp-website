@@ -10,6 +10,13 @@ from repositories.base import BaseRepository
 
 
 _CLAIM_ATTEMPTS = 3
+NON_RECOVERABLE_ORDER_STATUSES = frozenset({'REFUNDED', 'PARTIALLY_REFUNDED', 'CANCELLED', 'VOIDED', 'DECLINED'})
+
+
+def _require_provisionable(data):
+    if data.get('orderStatus') in NON_RECOVERABLE_ORDER_STATUSES:
+        raise ConflictError('Order no longer accepts provisioning changes')
+
 
 
 def _capture_conflict(order_id: str, data: dict) -> ConflictError:
@@ -41,7 +48,21 @@ class OrderRepository(BaseRepository[EventOrder]):
         self.collection.document(order_id).delete()
 
     def update_status(self, order_id: str, status: str) -> None:
-        self.collection.document(order_id).update({"orderStatus": status})
+        ref = self.collection.document(order_id)
+        for _ in range(_CLAIM_ATTEMPTS):
+            current = ref.get()
+            if not current.exists:
+                raise NotFoundError("Order not found")
+            data = current.to_dict() or {}
+            if data.get("orderStatus") == status:
+                return
+            _require_provisionable(data)
+            try:
+                ref.update({"orderStatus": status}, option=db.write_option(last_update_time=current.update_time))
+                return
+            except (FailedPrecondition, Aborted):
+                continue
+        raise ConflictError("Order changed concurrently, retry status update")
 
     def mark_capture_started(self, order_id: str) -> None:
         """Fence cleanup before any provider call, including calls with unknown outcome."""
@@ -76,6 +97,7 @@ class OrderRepository(BaseRepository[EventOrder]):
             if not snapshot.exists:
                 raise NotFoundError("Order not found")
             data = snapshot.to_dict() or {}
+            _require_provisionable(data)
             if data.get("captured"):
                 raise _capture_conflict(order_id, data)
             try:
@@ -98,6 +120,7 @@ class OrderRepository(BaseRepository[EventOrder]):
             if not snapshot.exists:
                 raise NotFoundError("Order not found")
             data = snapshot.to_dict() or {}
+            _require_provisionable(data)
             if data.get("purchase_id"):
                 if data["purchase_id"] != purchase_id:
                     raise ConflictError("Order already linked to a different purchase")

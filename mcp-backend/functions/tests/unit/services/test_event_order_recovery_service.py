@@ -79,6 +79,7 @@ def test_unavailable_event_recovery_requires_manual_handling(recovery, state):
     ('status', 'PENDING'), ('capture_status', 'REFUNDED'), ('capture_id', ''),
     ('final_capture', False), ('paypal_fee', ''), ('net_amount', '9.00'),
     ('create_time', 'nonsense'), ('multiple_captures', True),
+    ('refunds', [{'id': 'refund-1'}]), ('authorizations', [{'id': 'auth-1'}]),
 ])
 def test_provider_inconsistency_never_mutates_local_records(recovery, field, value):
     case = recovery
@@ -98,6 +99,8 @@ def test_provider_inconsistency_never_mutates_local_records(recovery, field, val
         capture['status'] = value
     elif field == 'capture_id':
         capture['id'] = value
+    elif field in ('refunds', 'authorizations'):
+        unit['payments'][field] = value
     elif field == 'multiple_captures':
         unit['payments']['captures'].append(deepcopy(capture))
     else:
@@ -167,3 +170,52 @@ def test_nonfinite_or_negative_stored_ticket_money_never_provisions(recovery, fi
         case.service.recover_order('order-1')
     assert case.payments.purchase_repository.created == []
     assert case.payments.participant_repository.created == []
+
+
+@pytest.mark.parametrize('scenario, expected', [
+    ('paid', 'COMPLETED'),
+    ('declined', 'DECLINED'),
+    ('decline_created_order', 'DECLINED'),
+    ('decline_non_final', 'UNCERTAIN'),
+    ('decline_wrong_intent', 'UNCERTAIN'),
+    ('paid_created_order', 'UNCERTAIN'),
+    ('pending', 'UNCERTAIN'),
+    ('missing_capture', 'UNCERTAIN'),
+    ('decline_wrong_amount', 'UNCERTAIN'),
+    ('decline_wrong_order', 'UNCERTAIN'),
+    ('decline_with_authorization', 'UNCERTAIN'),
+    ('decline_with_second_capture', 'UNCERTAIN'),
+])
+def test_read_only_recovery_classifies_verified_outcome(recovery, scenario, expected):
+    unit = recovery.payload['purchase_units'][0]
+    payments = unit['payments']
+    capture = payments['captures'][0]
+    if scenario.startswith('decline'):
+        capture['status'] = 'DECLINED'
+        recovery.payload['intent'] = 'CAPTURE'
+    if scenario.endswith('_created_order'):
+        recovery.payload['status'] = 'CREATED'
+    if scenario == 'decline_non_final':
+        capture['final_capture'] = False
+    if scenario == 'decline_wrong_intent':
+        recovery.payload['intent'] = 'AUTHORIZE'
+    if scenario == 'pending':
+        capture['status'] = 'PENDING'
+    if scenario == 'missing_capture':
+        recovery.payload['status'] = 'APPROVED'
+        payments['captures'] = []
+    if scenario == 'decline_wrong_amount':
+        capture['amount']['value'] = '9.99'
+    if scenario == 'decline_wrong_order':
+        recovery.payload['id'] = 'another-order'
+    if scenario == 'decline_with_authorization':
+        payments['authorizations'] = [{'id': 'authorization-1'}]
+    if scenario == 'decline_with_second_capture':
+        payments['captures'].append(dict(capture, id='another-capture', status='COMPLETED'))
+
+    outcome, info = recovery.service.read_payment_outcome(recovery.order)
+    assert outcome == expected
+    assert (info is not None) == (expected == 'COMPLETED')
+    assert recovery.reads == [recovery.order.order_id]
+    assert recovery.payments.purchase_repository.created == []
+    assert recovery.payments.order_repository.captured_updates == []

@@ -115,7 +115,7 @@ def validate_release_route(manifest, env):
     if mode == 'emergency':
         require(manifest['environment'] == 'production', 'emergency production route')
         validate_emergency_request(env)
-    if mode != 'fast':
+    if mode == 'normal':
         return
     require(manifest['environment'] == 'production', 'fast production route')
     for component, field, key, pattern in [
@@ -129,7 +129,7 @@ def validate_release_route(manifest, env):
 
 
 def validate_fast_scope(manifest, env, changed):
-    if env.get('RELEASE_ROUTE_MODE') == 'fast':
+    if env.get('RELEASE_ROUTE_MODE') in {'fast', 'emergency'}:
         require(manifest['environment'] == 'production' and changed.get('backend') is False,
             'fast release cannot deploy backend or rotated secrets; use a normal manual deploy')
 
@@ -187,6 +187,11 @@ def public_configuration(environment, env, sha, trees=None):
         if env.get(key):
             require(re.fullmatch(pattern, public_value(env, key)), key)
             backend[key] = env[key]
+    if env.get('MCP_CHECKOUT_TASK_URL'):
+        task_url = public_value(env, 'MCP_CHECKOUT_TASK_URL')
+        require(re.fullmatch(r'https://check-interrupted-checkout-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.run\.app', task_url),
+            'private checkout task URL')
+        backend['MCP_CHECKOUT_TASK_URL'] = task_url
     frontend = dict(NEXT_PUBLIC_ENV=environment, NEXT_PUBLIC_BASE_URL=resource['backend_url'],
         NEXT_PUBLIC_FIREBASE_PROJECT_ID=project, NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=resource['storage_bucket'],
         NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=f'{project}.firebaseapp.com',
@@ -476,8 +481,10 @@ def expected_functions(manifest, env):
     # Staging runs the HTTP endpoints and the Firestore triggers, never the scheduled jobs (they would act on their
     # own on test data). Use the same socket-blocked SDK inventory for snapshot and CLI selection.
     result = command([str(ROOT / '.venv/bin/python'), '-c',
-        'import json; from bootstrap_staging import discover_endpoints; print(json.dumps(discover_endpoints()))'],
-        cwd=ROOT / 'scripts/deployment')
+        'import json,os; from bootstrap_staging import discover_endpoints; '
+        'print(json.dumps(discover_endpoints(checkout_task_url=os.getenv("MCP_CHECKOUT_TASK_URL"))))'],
+        cwd=ROOT / 'scripts/deployment',
+        env={**env, 'MCP_CHECKOUT_TASK_URL': manifest['backend'].get('MCP_CHECKOUT_TASK_URL', '')})
     endpoints = json.loads(result)
     return sorted(row['id'] for row in endpoints if row['kind'] in STAGING_KINDS)
 
@@ -689,6 +696,25 @@ def stale_secret_versions(manifest):
     return sorted(stale)
 
 
+def verify_checkout_worker_identity(manifest, *, cloud):
+    target = manifest['backend'].get('MCP_CHECKOUT_TASK_URL')
+    if not target:
+        return
+    config = json.loads(cloud(manifest, 'functions', 'describe', 'check_interrupted_checkout', '--gen2',
+        '--region', REGION, '--format=json(serviceConfig.uri,serviceConfig.service)')).get('serviceConfig') or {}
+    service = config.get('service', '').rsplit('/', 1)[-1]
+    require(config.get('uri') == target and re.fullmatch(NAME, service), 'checkout task targets the private worker')
+    policy = json.loads(cloud(manifest, 'run', 'services', 'get-iam-policy', service, '--region', REGION,
+        '--format=json(bindings)'))
+    bindings = policy.get('bindings', [])
+    require(not any({'allUsers', 'allAuthenticatedUsers'} & set(b.get('members', [])) for b in bindings),
+        'checkout worker has no public IAM binding')
+    invoker = f'serviceAccount:checkout-task-invoker@{manifest["project"]}.iam.gserviceaccount.com'
+    invokers = {member for binding in bindings if binding.get('role') == 'roles/run.invoker'
+        and not binding.get('condition') for member in binding.get('members', [])}
+    require(invokers == {invoker}, 'only the checkout task identity invokes the private worker')
+
+
 def cloud_preflight(manifest, *, cloud=None):
     cloud = cloud or gcloud
     require(cloud(manifest, 'projects', 'describe', manifest['project'], '--format=value(projectId)').strip()
@@ -701,6 +727,9 @@ def cloud_preflight(manifest, *, cloud=None):
         'artifactregistry.googleapis.com', 'secretmanager.googleapis.com', 'firebasehosting.googleapis.com',
         'eventarc.googleapis.com', 'pubsub.googleapis.com', 'firestore.googleapis.com',
         'storage.googleapis.com', 'identitytoolkit.googleapis.com', 'cloudscheduler.googleapis.com'} <= enabled, 'pre-enabled deployment APIs')
+    if manifest['backend'].get('MCP_CHECKOUT_TASK_URL'):
+        require('cloudtasks.googleapis.com' in enabled, 'checkout Cloud Tasks API')
+        verify_checkout_worker_identity(manifest, cloud=cloud)
     for account in manifest['identities'].values():
         require(cloud(manifest, 'iam', 'service-accounts', 'describe', account, '--format=value(email)').strip()
             == account, 'existing service identity')
@@ -879,6 +908,11 @@ def execute_release(manifest, env, changed):
         serve_latest_revisions(manifest, targets)
     verify_function_releases(manifest)
     verify_trigger_invokers(manifest)
+    if manifest['backend'].get('MCP_CHECKOUT_TASK_URL'):
+        verify_checkout_worker_identity(manifest, cloud=gcloud)
+        retry_policy = gcloud(manifest, 'functions', 'describe', 'enqueue_checkout_recovery', '--gen2',
+            '--region', REGION, '--format=value(eventTrigger.retryPolicy)').strip()
+        require(retry_policy == 'RETRY_POLICY_RETRY', 'checkout dispatcher retries failed deliveries')
     verify_site_memory(manifest)
     smoke(manifest, site_sha=manifest['sha'] if changed['site'] else None)
     return targets

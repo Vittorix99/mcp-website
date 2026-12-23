@@ -249,7 +249,7 @@
       {
         "title": "Trigger Firestore rifiutati",
         "logsPanel": {
-          "filter": "resource.type=\"cloud_run_revision\"\nAND resource.labels.service_name=(\"on-entrance-scan-written\" OR \"on-membership-created\" OR \"on-membership-written\" OR \"on-participant-created\" OR \"on-participant-written\" OR \"on-purchase-written\" OR \"process-analytics-rebuild-job\" OR \"process-send-location-job\")\nAND httpRequest.status=(401 OR 403 OR 429)",
+          "filter": "resource.type=\"cloud_run_revision\"\nAND resource.labels.service_name=(\"enqueue-checkout-recovery\" OR \"on-entrance-scan-written\" OR \"on-membership-created\" OR \"on-membership-written\" OR \"on-participant-created\" OR \"on-participant-written\" OR \"on-purchase-written\" OR \"process-analytics-rebuild-job\" OR \"process-send-location-job\")\nAND httpRequest.status=(401 OR 403 OR 429)",
           "resourceNames": [
             "projects/${PROJECT_ID}"
           ]

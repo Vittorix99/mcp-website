@@ -188,7 +188,8 @@ jobs:
       !cancelled() && needs.gate.result == 'success' && needs.route.result == 'success' &&
       vars.ENABLE_PRODUCTION_DEPLOY == 'true' && needs.email-switch.result == 'success' &&
       (needs.email-switch.outputs.mode == 'off' || needs.email-tests.result == 'success') &&
-      ((needs.route.outputs.mode == 'normal' && needs.staging.result == 'success') ||
+      ((needs.route.outputs.mode == 'normal' && needs.staging.result == 'success' &&
+        needs.staging.outputs.sandbox_sha == github.sha) ||
        ((needs.route.outputs.mode == 'fast' || needs.route.outputs.mode == 'emergency') && needs.staging.result == 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -214,7 +215,8 @@ jobs:
       !cancelled() && needs.gate.result == 'success' && needs.route.result == 'success' &&
       needs.production-gate.result == 'success' && vars.ENABLE_PRODUCTION_DEPLOY == 'true' &&
       needs.production-gate.outputs.needed != 'false' &&
-      ((needs.route.outputs.mode == 'normal' && needs.staging.result == 'success') ||
+      ((needs.route.outputs.mode == 'normal' && needs.staging.result == 'success' &&
+        needs.staging.outputs.sandbox_sha == github.sha) ||
        ((needs.route.outputs.mode == 'fast' || needs.route.outputs.mode == 'emergency') && needs.staging.result == 'skipped'))
     uses: ./.github/workflows/deploy-environment.yml
     permissions:

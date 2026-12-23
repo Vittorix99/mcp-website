@@ -15,12 +15,12 @@ La pipeline attiva e la PR #79 mantengono staging → approvazione → produzion
 | Solo documentazione o test, senza cambiamenti effettivamente distribuibili | Nessun deploy |
 | Tutte le modifiche riguardano immagini, font, CSS o contenuti statici inclusi in una allowlist versionata | Rapido |
 | Backend, logica frontend, dipendenze, configurazione, workflow, cancellazioni/rinomine, modifiche miste o casi non riconosciuti | Normale |
-| Richiesta esplicita dell'owner riferita a uno specifico rilascio | Emergenza |
+| Richiesta esplicita dell'owner per un rilascio statico verificato | Emergenza |
 
 - Il confronto comprende tutte le modifiche rispetto alla produzione attuale, incluse quelle non ancora pubblicate; non solo il diff dell'ultima PR.
 - Rapido ammesso solo se ogni modifica supera l'allowlist e nessuna condizione del percorso normale si applica. Una modifica di una riga ai pagamenti resta normale.
 - Ogni caso dubbio o classificazione non verificabile segue il percorso normale, mantenendo tutti i blocchi dei controlli esistenti. Nessuna scelta rapida in assenza di prove.
-- Normale: CI/emulatori → staging → approvazione produzione → produzione.
+- Normale: CI/emulatori → staging → PayPal Sandbox → approvazione produzione → produzione.
 - Rapido ed emergenza saltano staging, conservando CI sul codice da pubblicare, review, approvazione produzione, snapshot, rollback e controlli dopo il deploy.
 - Emergenza attivata solo dall'owner per quel rilascio; mai dedotta da titoli, etichette, urgenza percepita o dimensione del diff.
 
@@ -41,6 +41,16 @@ La pipeline attiva e la PR #79 mantengono staging → approvazione → produzion
 - I dispatch ordinari (`release_mode=auto`) restano `normal`, per consentire cambi di configurazione o segreti fuori git. Verify e rollback conservano i controlli precedenti.
 - Il percorso rapido verifica i digest pubblici e il backend rispetto alla baseline prima dell'autenticazione cloud. Se il piano include backend o rotazione segreti si ferma prima di snapshot/deploy; ripartire con un dispatch normale. Anche snapshot e deploy riconfermano lo scope rapido.
 - Primo rilascio dell'implementazione: `normal`, perché modifica workflow e codice di deployment. Non usare questa PR per cambiare il percorso della #79.
+
+### Verifica PayPal Sandbox
+
+Ogni deploy normale richiede il successo di `staging / paypal-sandbox` per lo SHA della run prima della promozione. Il job verifica progetto, sorgenti e digest di configurazione prima e dopo i checkout. Anche il dispatch di emergenza può saltare staging solo per modifiche statiche consentite con baseline verificata e configurazione invariata. In caso di modifiche al checkout o baseline non verificabile passa dal percorso normale.
+
+Nell'environment GitHub `staging` configurare `PAYPAL_TEST_SERVICE_ACCOUNT` con un'identità dedicata del progetto di staging, federazione WIF limitata al workflow protetto, lettura Firestore (get/list), creazione e aggiornamento degli eventi e dei codici sconto sintetici e accesso alla sola versione del segreto sandbox `PAYPAL_CLIENT_SECRET` usata dal backend (latest). Nessun ruolo in produzione. Verificare che `PAYPAL_CLIENT_ID` corrisponda e che il merchant sandbox supporti [Expanded Checkout e carte di test](https://developer.paypal.com/sandbox-testing/card-testing/).
+
+Il job crea due eventi sintetici con prefisso `sandbox-`, chiude ciascun evento nel blocco di pulizia e conserva lo storico in staging, incluso l'incasso sintetico nelle statistiche. Se il runner viene terminato forzatamente verificare che gli eventi siano chiusi. Un rifiuto deve liberare posto e sconto senza acquisto. Il pagamento riuscito ripetuto sullo stesso ordine deve avere una sola cattura e una sola iscrizione e un solo uso dello sconto. Se la carta richiede interazione o il provider risponde con uno stato inatteso, la promozione si ferma. La perdita della risposta tra provider e backend è simulata separatamente nella suite API con emulatore.
+
+### Emergenza
 
 Emergenza solo su richiesta esplicita dell'owner per quel rilascio: `workflow_dispatch`, `operation=deploy`, `release_mode=emergency` e motivazione su una riga (1–300 caratteri). Actor e triggering actor devono essere l'owner; la run fissa e registra lo SHA. Richieste non valide fermano il workflow; non diventano automaticamente rapide o normali. CI e approvazione dell'environment produzione restano obbligatorie.
 
